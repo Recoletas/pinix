@@ -1,5 +1,35 @@
 # Pinax Mobile 日志
 
+## 2026-09-23 — 上游同步后的文档收敛
+
+- `/root` / `chore/android-trim-tooling`：统一 STATUS 当前主线与工作分支口径，移除复用台账里的个人本地源路径；记录当前上游 SHA、实际引入的功能依赖和后续“小切片”同步流程。README、文档导航、计划与验证页改为按职责/证据级别阅读，强调 Android sync 不等于 APK/真机通过。
+- 修正 Android 主线下一步为配置 JDK 21/SDK 36、构建 APK、安装设备、按模板验收；历史机器工具链检查标明为 2026-09-16 观察值，不当作当前所有组员的环境事实。
+- 验证：`npm run verify:full` exit 0（20/20 files、200/200 tests、Web/docs build、架构体积/结构门禁及 diff）；`node scripts/check-public-links.mjs` exit 0（6 个公共入口、29 条本地链接、0 断链）。
+
+## 2026-09-23 — 同步 Pinax 上游优化
+
+- `/root` / `chore/android-trim-tooling`：审阅并同步 `pinax-upstream/main@6f96c92`（相对 Pinix 固定基线 `c70c3b4` 前进 59 commits）；不做整树合并。带入写作审阅/续写、资料来源与记忆、完整工作区 ZIP、英文界面、图片模型配置校验、运行时拆分，以及依赖、许可、必要素材和架构/CI 门禁。排除不适用于 Pinix 的 Web 部署、品牌与上游文档；保留 Android 启动恢复、API 地址、持久化和分享 adapter。
+- 备份恢复耐久性：轻量 JSON 与完整 ZIP 还原后显式等待 `flushNativeStorageMirror()`；原生快照失败时保留当前会话、不自动刷新，并明确提示用户不要强杀。
+- 验证：`npm run verify:full` exit 0（20/20 files、200/200 tests、lint、Web build、架构体积/结构门禁、diff、docs build）；`npm run mobile:check` exit 0（22/22）；`npm run mobile:sync` exit 0（Web 资源构建及 5 个 Android 插件同步）；`npm run ci:authoring-smoke` 与 `npm run ci:workspace-backup-smoke` exit 0（无 Key 合成数据场景）。
+- 限制：浏览器 smoke 只验证 Web 工作流/备份合同，不证明 Android 原生写盘；此次补充了同步接缝但需设备故障矩阵复核。未构建 APK、未跑真机、未调用真实模型；未提交或推送。
+
+## 2026-09-16 — 新成员上手与 Android 文档完善
+
+- `/root` / `chore/android-trim-tooling`：新增 `docs/getting-started.md`，覆盖克隆、Node、无 Key 写作、Windows/WSL 工具链隔离、可选 Android Studio / 命令行安装、JDK 21/SDK 36、Gradle、APK 安装、可选 AI 服务及常见报错。Windows 使用 `gradlew.bat`，Bash 使用 `./gradlew`；明确 Android CLI 迁移提示与官方参考入口。
+- 新增 `docs/templates/android-acceptance.md`：构建、安装、中文输入、保存/强杀/恢复、离线/导出与真实模型分别记录，不将 Web 或 sync 通过等同于设备通过。
+- 统一 README、CONTRIBUTING、docs 导航及 VitePress 品牌/入口；修正团队文档的 Git 历史说明，补齐首个 PR、评审和维护者发布清单；历史 Web 路线图与当前 STATUS/PLAN 分开。业务入口与读写 owner、依赖、平台接口均未改变。
+- 验证：10 份文档的 79 个本地链接及 53 处 npm 命令引用检查通过；`npm run verify:full` exit 0（20/20 文件、200/200 用例、Web/docs build；lint 0 error、141 个既有 warning）；`npm run ci:authoring-smoke` exit 0，覆盖无 Key 欢迎页、低敏诊断、合成稿件导入/章名修改/刷新恢复；`git diff --check` 通过。
+- 限制：Windows 安装步骤未实机执行，未安装 JDK/SDK、未构建 APK、未做 Android 真机与真实模型验收；旧世界书间歇测试风险仍保留。文档及此前精简改动尚在本地，下一 owner 为集成维护者，发布后安排新成员按指南独立走通并填写验收模板。
+
+## 2026-09-16 — Android 工具链核查与继承工具精简
+
+- `/root` / `chore/android-trim-tooling`：删除 9 个仅用于 Electron 打包、原生预编译/安装包 smoke 和旧 PM2/Nginx 部署的文件，删除对应 package scripts/main 字段及 8 项 Electron 直接依赖。
+- 锁文件包记录 1451 → 1045，保留包版本无变化、无新增路径；`npm ci --offline --no-audit --no-fund` exit 0。服务端仍消费 better-sqlite3，桌面迁移/兼容模块仍有回归消费者，因此保留；业务读写 owner 与数据合同不变。
+- Windows PATH 实测 Java `1.8.0_121`（JRE）；检查的环境目录未发现 JDK 21 或 Android SDK，纠正原先以 WSL PATH 推断整台机器缺少 Java 的口径。未写入个人安装路径，未安装工具链或构建 APK。
+- `doctor`、旧数据迁移 smoke、协作传输矩阵（43/43）exit 0。`verify:full` 首次 exit 1：`worldBookQuickImport.test.js:239` 草稿切换期望 geography、实际 origin；未改用例或业务代码，复跑 exit 0（20/20 files、200/200 tests、Web/docs build、lint/diff 通过）。保留首次失败记录，不视为已修复该间歇问题。
+- 删除内容可从初始提交 `3b2021b` 恢复；后续由 Android 集成维护者配置同一操作系统内的 JDK 21 + SDK 36，继续 APK/真机验收。
+- `mobile:check` exit 0（22/22）；`mobile:sync` exit 0（含 mobile Web build，5 个 Android 插件同步）。这不代表 APK 或设备验收通过。
+
 ## 2026-09-15 — 独立移动基线
 
 - 选择干净且已验证的 Pinax `main@c70c3b4ae21ab4aa537227b73e2b20c2aa02824e`，导入完整源码树到 `/home/recoletas/Pinax`；无 alternates，源仓库未修改。

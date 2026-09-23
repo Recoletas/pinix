@@ -1,7 +1,6 @@
 <template>
   <div class="settings-page" @click="onGlobalClick">
-    <ContourField class="settings-page__contour" density="relation" entry="right" />
-    <div class="settings-topbar">
+    <SettingsWorkspaceHeader>
       <SettingsContextBar
         v-model="selectedWorldbookId"
         :worldbooks-index="worldbooksIndex"
@@ -15,48 +14,46 @@
           <SettingsReturnToManuscript :worldbook-id="context?.worldbookId || ''" />
         </template>
       </SettingsContextBar>
-
-      <SettingsSectionNav />
-    </div>
+    </SettingsWorkspaceHeader>
 
     <section
       v-if="focusedPlace"
       class="place-context-strip"
       data-test="settings-place-context"
-      aria-label="当前地点上下文"
+      :aria-label="tr('当前地点上下文')"
     >
       <div class="place-context-copy">
-        <span class="place-context-kicker">地点上下文</span>
+        <span class="place-context-kicker">{{ tr('地点上下文') }}</span>
         <strong>{{ focusedPlace.name || focusedPlace.placeId }}</strong>
-        <span>历史 {{ focusedPlace.historyNodeIds?.length || 0 }} · 条目 {{ focusedPlace.entryIds?.length || 0 }}</span>
+        <span>{{ tr('历史 {history} · 条目 {entries}', { history: focusedPlace.historyNodeIds?.length || 0, entries: focusedPlace.entryIds?.length || 0 }) }}</span>
       </div>
       <div class="place-context-actions">
         <button type="button" class="place-context-map-btn" @click="openFocusedPlaceMap()">
-          在地图查看
+          {{ tr('在地图查看') }}
         </button>
         <div v-if="focusedPlace.historyNodes?.length" class="place-context-links">
-          <span class="place-context-links-label">历史节点</span>
+          <span class="place-context-links-label">{{ tr('历史节点') }}</span>
           <button
             v-for="item in focusedPlace.historyNodes"
             :key="`history-${item.id}`"
             type="button"
             class="place-context-link"
             data-test="place-history-map-link"
-            :title="`在地图查看：${item.title || item.id}`"
+            :title="tr('在地图查看：{name}', { name: item.title || item.id })"
             @click="openFocusedPlaceMap('history', item.id)"
           >
             {{ item.title || item.id }}
           </button>
         </div>
         <div v-if="focusedPlace.entries?.length" class="place-context-links">
-          <span class="place-context-links-label">设定条目</span>
+          <span class="place-context-links-label">{{ tr('设定条目') }}</span>
           <button
             v-for="item in focusedPlace.entries"
             :key="`entry-${item.id}`"
             type="button"
             class="place-context-link"
             data-test="place-entry-map-link"
-            :title="`在地图查看：${item.name || item.id}`"
+            :title="tr('在地图查看：{name}', { name: item.name || item.id })"
             @click="openFocusedPlaceMap('entry', item.id)"
           >
             {{ item.name || item.id }}
@@ -66,25 +63,34 @@
     </section>
 
     <div class="settings-body">
-      <div v-if="contextLoading" class="empty-state" role="status">正在打开这本书的设定…</div>
+      <div v-if="contextLoading" class="empty-state" role="status">{{ tr('正在打开这本书的设定…') }}</div>
       <template v-else-if="projectContextStatus === 'unbound'">
         <div class="empty-state" data-test="settings-unbound">
-          <p>这本书还没有关联世界书。</p>
-          <p class="empty-state__hint">回写作工作台右栏「关联世界书」完成关联后，这里会打开它的设定。</p>
+          <p>{{ tr('这本书还没有关联世界书。') }}</p>
+          <p class="empty-state__hint">{{ tr('添加资料后会建立并关联资料库；也可在工作台关联已有世界书。') }}</p>
+          <button
+            type="button"
+            class="empty-state__action"
+            data-test="unbound-add-sources"
+            @click="router.push({ name: 'settings-worldbook-create', query: { bookId: context?.bookId || '', mode: 'sources' } })"
+          >
+            {{ tr('添加资料') }}
+          </button>
         </div>
       </template>
       <div v-else-if="projectContextStatus === 'missing-book'" class="empty-state">
-        <p>这本书已不存在。</p>
+        <p>{{ tr('这本书已不存在。') }}</p>
       </div>
       <div v-else-if="loadError" class="empty-state">
-        <p>{{ loadError }}</p>
+        <p>{{ tr(loadError) }}</p>
       </div>
-      <StructuredSettingsWorkspace
-        v-else-if="activeWorldbook"
-        :worldbook="activeWorldbook"
-      />
+      <template v-else-if="activeWorldbook">
+        <StructuredSettingsWorkspace
+          :worldbook="activeWorldbook"
+        />
+      </template>
       <div v-else class="empty-state">
-        <p>请选择一个世界书开始编辑结构化设定</p>
+        <p>{{ tr('请选择一个世界书开始编辑结构化设定') }}</p>
       </div>
     </div>
   </div>
@@ -92,15 +98,15 @@
 
 <script setup>
 import { computed, onMounted, ref } from 'vue'
+import { tr } from '../i18n/index.js'
 import { useRoute, useRouter } from 'vue-router'
 import { useWorldStore } from '../stores/worldStore'
 import { buildPlaceEntityIndex, resolvePlaceEntity } from '../services/worldHistory/placeEntity'
 import { useSettingsProjectContext } from '../composables/useSettingsProjectContext'
 import StructuredSettingsWorkspace from '../components/worldbook/StructuredSettingsWorkspace.vue'
-import SettingsSectionNav from '../components/workbench/SettingsSectionNav.vue'
+import SettingsWorkspaceHeader from '../components/workbench/SettingsWorkspaceHeader.vue'
 import SettingsContextBar from '../components/workbench/SettingsContextBar.vue'
 import SettingsReturnToManuscript from '../components/workbench/SettingsReturnToManuscript.vue'
-import ContourField from '../components/workbench/ContourField.vue'
 
 const router = useRouter()
 const route = useRoute()
@@ -151,18 +157,29 @@ onMounted(async () => {
     if (activeWorldbook.value?.id) {
       selectedWorldbookId.value = activeWorldbook.value.id
     }
-  } catch (e) {
-    console.error('[结构化设定] 初始化失败:', e)
-  }
+  } catch { /* Best-effort fallback intentionally ignores diagnostics. */ }
 })
 </script>
 
 <style scoped>
+.empty-state__action {
+  margin-top: 8px;
+  font: inherit;
+  padding: 8px 14px;
+  min-height: 44px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
 .settings-page {
-  min-height: var(--app-viewport-height, 100vh);
+  min-height: 0;
+  flex: 1;
   display: flex;
   flex-direction: column;
-  background: var(--bg-primary);
+  background: var(--archive-paper-soft);
   color: var(--text-primary);
   position: relative;
   overflow: hidden;
@@ -180,29 +197,17 @@ onMounted(async () => {
   opacity: .64;
 }
 
-.settings-topbar {
-  display: grid;
-  grid-template-columns: minmax(300px, 390px) minmax(0, 1fr);
-  min-height: 48px;
-  border-bottom: 1px solid color-mix(in srgb, var(--archive-olive) 16%, transparent);
-  background: color-mix(in srgb, var(--archive-paper-strong) 44%, var(--archive-paper-soft));
-}
 
-.settings-topbar :deep(.settings-section-nav) {
-  align-self: stretch;
-  min-width: 0;
-  padding-inline: 12px clamp(16px, 3vw, 42px);
-  border-bottom: 0;
-  background: transparent;
-}
+
+
 
 .settings-body {
   flex: 1;
   min-height: 0;
   overflow: auto;
-  width: min(1320px, 100%);
+  width: 100%;
   margin: 0 auto;
-  padding: 0 clamp(14px, 3vw, 42px) 34px;
+  padding: 0;
 }
 
 .place-context-strip {
@@ -303,18 +308,14 @@ onMounted(async () => {
   align-items: center;
   justify-content: center;
   height: 100%;
-  color: var(--text-muted);
+  color: var(--text-secondary);
   font-size: 14px;
 }
 
 @media (max-width: 760px) {
-  .settings-topbar {
-    grid-template-columns: 1fr;
-  }
 
-  .settings-topbar :deep(.settings-section-nav) {
-    padding-inline: 6px;
-  }
+
+
 
   .settings-page__contour {
     width: 100%;
@@ -331,5 +332,10 @@ onMounted(async () => {
     justify-content: flex-start;
     max-width: 100%;
   }
+}
+
+/* NB04：说明文字达到 4.5:1 */
+.empty-state__hint {
+  color: var(--text-secondary);
 }
 </style>

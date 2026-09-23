@@ -2,7 +2,7 @@
   <nav
     class="settings-section-nav"
     role="tablist"
-    aria-label="设定分区"
+    :aria-label="tr('设定分区')"
   >
     <router-link
       v-for="tab in tabs"
@@ -15,13 +15,14 @@
       :to="sectionRoute(tab)"
     >
       <WorkbenchIcon class="settings-section-tab__icon" :name="tab.icon" :size="14" />
-      <span class="settings-section-tab__label">{{ tab.label }}</span>
+      <span class="settings-section-tab__label">{{ tr(tab.label) }}</span>
     </router-link>
   </nav>
 </template>
 
 <script setup>
 import { computed } from 'vue'
+import { tr } from '../../i18n/index.js'
 import { useRoute } from 'vue-router'
 import WorkbenchIcon from './WorkbenchIcon.vue'
 
@@ -29,7 +30,8 @@ import WorkbenchIcon from './WorkbenchIcon.vue'
    世界书首页作为设定入口保留路由，但不再占用一个重复 tab。 */
 const tabs = [
   { key: 'structured', icon: 'network', label: '设定', routeNames: ['settings-structured', 'settings-worldbook'], routeName: 'settings-structured' },
-  { key: 'map', icon: 'compass', label: '地图', routeNames: ['settings-world-map'], routeName: 'settings-world-map' },
+  { key: 'sources', icon: 'sources', label: '资料', routeNames: ['settings-sources'], routeName: 'settings-sources' },
+  { key: 'map', icon: 'map', label: '地图', routeNames: ['settings-world-map'], routeName: 'settings-world-map' },
   { key: 'advanced', icon: 'settings', label: '条目', routeNames: ['settings-worldbook-advanced'], routeName: 'settings-worldbook-advanced' }
 ]
 
@@ -42,6 +44,7 @@ const currentTabKey = computed(() => tabs.find((tab) => tab.routeNames.includes(
 // 正文回程不依赖这里的 query（存在 Authoring 标签的 volatile ledger），不会被覆盖。
 const QUERY_WHITELIST_BY_TAB = {
   structured: ['bookId', 'worldbookId', 'placeId'],
+  sources: ['bookId', 'worldbookId'],
   map: ['bookId', 'worldbookId', 'placeId', 'historyNodeId', 'entryId'],
   advanced: ['bookId', 'worldbookId', 'entryId']
 }
@@ -212,5 +215,16 @@ function sectionRoute(tab) {
     min-height: 40px;
     padding-inline: 11px;
   }
+}
+.settings-section-nav { align-items: center; gap: 4px; padding: 5px 20px; background: var(--archive-paper-soft); }
+.settings-section-nav .settings-section-tab { min-height: 34px; padding: 0 12px; border: 0; border-radius: 5px; font-size: 13px; color: var(--archive-ink-soft); }
+.settings-section-nav .settings-section-tab.active { background: color-mix(in srgb, var(--archive-olive) 9%, transparent); color: var(--archive-olive); }
+.settings-section-nav .settings-section-tab::before { display: none; }
+.settings-section-tab__icon { width: 18px; height: 18px; }
+@media (max-width: 760px) { .settings-section-nav { padding: 8px 12px; } .settings-section-nav .settings-section-tab { font-size: 14px; } }
+
+/* NB04：激活标签文字用主文字色（4.5:1） */
+.router-link-active > .settings-section-tab__label {
+  color: var(--text-primary);
 }
 </style>

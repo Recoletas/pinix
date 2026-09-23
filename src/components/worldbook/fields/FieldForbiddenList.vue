@@ -1,12 +1,12 @@
 <template>
   <ul class="forbidden-list" @click="focusInput">
     <li v-for="(token, i) in tokens" :key="`${token}-${i}`" class="forbidden-item">
-      <span class="forbidden-icon" aria-hidden="true">⛔</span>
+      <span class="forbidden-icon" aria-hidden="true">−</span>
       <span class="forbidden-text">{{ token }}</span>
       <button
         type="button"
         class="forbidden-remove"
-        :aria-label="`移除 ${token}`"
+        :aria-label="tr('移除 {name}', { name: token })"
         @click.stop="remove(i)"
       >×</button>
     </li>
@@ -30,6 +30,7 @@
 </template>
 
 <script setup>
+import { tr } from '../../../i18n/index.js'
 import { ref } from 'vue'
 import { useChipInput } from '../../../composables/useChipInput'
 

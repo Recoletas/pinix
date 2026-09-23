@@ -1,5 +1,7 @@
 # 验证与发布
 
+首次安装与逐条命令见[组员上手指南](./getting-started.md)，提交结果使用[Android 验收模板](./templates/android-acceptance.md)。本页维护验收标准与证据边界。
+
 ## 证据等级
 
 每个结论只标一个实际等级：未测、已实施、合同通过、Web 通过、Android sync 通过、APK 构建通过、Android 真机通过、真实模型样本通过。后一级不由前一级自动推出。
@@ -25,13 +27,17 @@ npm run mobile:android:debug
 - context/stream/recovery：先看脚本是否需要本地 server/provider；fixture 只证明合同。
 - `mobile:check`：本地资源、配置、remote、Android 工程和 skill 链接。
 - `build:mobile` / `mobile:sync`：证明 Web 资源可打包和 Android 工程可同步，不证明 APK 或设备行为。
-- `mobile:android:debug`：需 JDK/Android SDK；产物应为 `android/app/build/outputs/apk/debug/app-debug.apk`。
+- `mobile:android:debug`：Bash 入口，需 JDK 21/Android SDK；Windows PowerShell 在 mobile:sync 后进入 android 运行 `.\gradlew.bat assembleDebug`。产物应为 `android/app/build/outputs/apk/debug/app-debug.apk`。
 
-## 当前环境记录（2026-09-15）
+当前 CI 检查 Web tests/build、mobile:check、Android sync 和无 Key 浏览器 smoke；没有 Gradle APK 构建任务，不会自动生成可下载 APK。CI 绿色不能代替本地完整门禁、APK 或真机证据。
 
-Node 22.22.3、npm 10.9.8。继承基线与适配后 `npm ci`、doctor、verify:full 通过（20/20、200/200）。无 Key authoring smoke、context lifecycle 6/6、SSE/recovery fixture 通过；Capacitor add/sync 和 mobile build 通过。UI audit 为 55 captures、0 console errors、0 scenario failures，同时保留 20 个上游既有 a11y 告警，不能解释为无障碍全绿。
+## 本地与 CI 证据（2026-09-23）
 
-`./gradlew assembleDebug` 已实际执行并以 1 退出：`JAVA_HOME` 未设置且系统无 `java`。当前机器也未发现 Android SDK 或 adb，因此 APK 和真机为未测；不能提交空 APK 路径或把 sync 称为构建成功。
+本轮同步后组合验证：`npm run verify:full` exit 0（20/20 files、200/200 tests、lint、Web/docs build、架构体积/结构门禁、diff）；`npm run mobile:check` exit 0（22/22）；`npm run mobile:sync` exit 0（移动 Web build、5 个插件同步）；`npm run ci:authoring-smoke` 与 `npm run ci:workspace-backup-smoke` exit 0。备份 smoke 用合成数据验证 ZIP 导出/清空/恢复/刷新、幂等及 IndexedDB 故障补偿。浏览器合同不证明 Android Filesystem 插件真实落盘。
+
+历史环境核查（2026-09-16）：WSL 的 `JAVA_HOME` 未设置且 PATH 无 `java`；Windows PATH 命中 Java `1.8.0_121` JRE，不满足 JDK 21 编译要求；当时检查的环境目录与默认 SDK 位置未发现可用 JDK 21 / Android SDK。该记录不是对之后环境变更的断言；组员应按自身系统重新检查。APK、真机、中文 IME、系统强杀和真实模型状态仍分别未验证。
+
+无需完整 Android Studio 的路径：在同一操作系统安装 JDK 21、Android SDK Command-line Tools、Platform 36、对应 Build Tools 与 Platform Tools，配置 JAVA_HOME / ANDROID_HOME 后调用仓库 Gradle Wrapper。WSL 使用 Linux 工具链与 `./gradlew`；Windows 使用 Windows 工具链与 `gradlew.bat`，前端也应在对应 checkout 安装依赖后 build/sync，避免混用两套 node_modules 和 SDK 可执行文件。个人安装路径不要提交。
 
 ## 真机最小矩阵
 

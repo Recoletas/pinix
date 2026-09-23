@@ -15,7 +15,7 @@ import {
   createSourceDocument,
   createWorldbookFromPayload,
   normalizeGeneratedEntry
-} from '@/services/worldbookQuickImportHelpers'
+} from '@/services/worldbook/worldbookQuickImportHelpers'
 import {
   buildWorldbookImportPreview,
   normalizeWorldbookAiResult,
@@ -55,7 +55,7 @@ import {
   hasSettingGenerationBasis,
   isSettingDraftValid,
   isStructuredSettingRevisionCurrent
-} from '@/services/settingFieldGeneration'
+} from '@/services/worldbook/settingFieldGeneration'
 import { parseCharacterCards } from '@/services/characterCard'
 import {
   buildWorldbookMaintenanceMessages,
@@ -76,7 +76,7 @@ import {
   saveCreationWorkspace,
   saveSourceArchiveBundle,
   SOURCE_ARCHIVE_CAPACITY_BYTES
-} from '@/services/worldbookSourceArchive'
+} from '@/services/worldbook/worldbookSourceArchive'
 import {
   getCreationGenerationFailure,
   getCreationGenerationLabel,
@@ -92,7 +92,7 @@ import {
   detectSourceKind,
   parseSourceFile,
   parseSourceFiles
-} from '@/services/worldbookSourceAdapters'
+} from '@/services/worldbook/worldbookSourceAdapters'
 import { parseSourceFilesWithWorker } from '@/services/worldbook/worldbookSourceParser'
 
 function createFixturePdf(text) {
@@ -127,7 +127,7 @@ import {
   buildSettingPlacesRequest,
   classifyPlaceDrafts,
   generatePlacesFromOverview
-} from '@/services/settingPlaceGeneration'
+} from '@/services/worldbook/settingPlaceGeneration'
 import { extractTextContent } from '../../server/routes/chat'
 
 const { routerPush } = vi.hoisted(() => ({ routerPush: vi.fn() }))
@@ -150,6 +150,7 @@ const router = createRouter({
     { path: '/settings/worldbook', name: 'settings-worldbook', component: WorldBookQuickImport },
     { path: '/settings/worldbook/advanced', name: 'settings-worldbook-advanced', component: { template: '<div />' } },
     { path: '/settings/structured', name: 'settings-structured', component: { template: '<div />' } },
+    { path: '/settings/sources', name: 'settings-sources', component: { template: '<div />' } },
     { path: '/settings/world-map', name: 'settings-world-map', component: { template: '<div />' } }
   ]
 })
@@ -184,7 +185,7 @@ mockWorldStoreLifecycle()
     expect(wrapper.find('.my-worldbooks').exists()).toBe(true)
     expect(wrapper.find('.preset-grid').exists()).toBe(true)
     expect(wrapper.find('.quick-extra').exists()).toBe(true)
-    expect(wrapper.findAll('.settings-section-tab')).toHaveLength(3)
+    expect(wrapper.findAll('.settings-section-tab')).toHaveLength(4)
     expect(wrapper.find('[data-test="settings-section-tab-worldbook"]').exists()).toBe(false)
     wrapper.unmount()
 
@@ -288,7 +289,7 @@ const worldStore = mockWorldStoreLifecycle()
     worldStore.setActiveWorldbook = vi.fn().mockResolvedValue(undefined)
     worldStore.loadWorldbooksIndex = vi.fn().mockResolvedValue(undefined)
     const preset = { id: 'preset-border', name: '边境王国', entries: [], groups: [] }
-    const { enterPresetWorld } = await import('@/services/worldbookQuickImportHelpers')
+    const { enterPresetWorld } = await import('@/services/worldbook/worldbookQuickImportHelpers')
     const created = await enterPresetWorld(worldStore, { push: vi.fn() }, preset)
     expect(created?.id).toBe('wb-existing')
     expect(worldStore.createWorldbook).not.toHaveBeenCalled()
@@ -309,7 +310,7 @@ const worldStore = mockWorldStoreLifecycle()
       entries: [{ name: 'c2' }, { name: 'c1' }],
       groups: []
     }
-    const { presetSignature, enterPresetWorld } = await import('@/services/worldbookQuickImportHelpers')
+    const { presetSignature, enterPresetWorld } = await import('@/services/worldbook/worldbookQuickImportHelpers')
     const sig = presetSignature(preset)
     // 旧版本产生的副本：没有 sourcePresetId，只有 presetSignature
     worldStore.worldbooksIndex = [

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest'
-import { ref } from 'vue'
+import { effectScope, ref } from 'vue'
 import { createAuthoringProjectAdapter } from '../services/agents/authoring/authoringProjectAdapter.js'
 import { createAuthoringTextWorkflow } from '../services/agents/authoring/authoringTextWorkflow.js'
 import {
@@ -13,13 +13,13 @@ import { createLegacyExperienceStateBridge } from '../services/agents/authoring/
 import { normalizeObservation } from '../services/agents/observers/authoringObservationContract.js'
 import { createAuthoringObserverWorkflow } from '../services/agents/observers/authoringObserverWorkflow.js'
 import { createAuthoringObserverScheduler } from '../services/agents/observers/authoringObserverScheduler.js'
-import { createMemoryTriggers } from '../services/memoryTriggers.js'
+import { createMemoryTriggers } from '../services/memory/memoryTriggers.js'
 import {
   createAuthoringObserverRunner,
   deriveRelationsFromDelta,
   runObserverMemoryDerivation
 } from '../services/agents/observers/authoringObserverDerivation.js'
-import { listMemoryCandidates } from '../services/memoryCandidates.js'
+import { listMemoryCandidates } from '../services/memory/memoryCandidates.js'
 import { shouldTriggerWritingAgent, useWritingAgent } from '../composables/useWritingAgent.js'
 import { useInlineWritingAgentHost } from '../composables/useInlineWritingAgentHost.js'
 import { useAuthoringReferenceSource } from '../composables/useAuthoringReferenceSource.js'
@@ -492,10 +492,7 @@ describe('authoring project adapter', () => {
     const answeredRefs = seamStopAssistant.messages.value
       .filter((m) => m.role === 'assistant').at(-1).answer.evidence.map((item) => item.sourceRef)
     const targetRef = answeredRefs.find((ref) => ref.startsWith('node:'))
-    console.log('DEBUG2:', JSON.stringify({
-      answeredRefs,
-      msgTypes: seamStopAssistant.messages.value.map((m) => [m.role, Boolean(m.answer), (m.answer?.evidence || []).length, m.answer?.answer?.slice(0, 30)])
-    }))
+
     recordKnowledgeSeamFocus(targetRef)
     const providerCallsBeforeStop = seamStopExecute.mock.calls.length
     const originalGetBook = queryRepositories.getBook
@@ -601,7 +598,7 @@ describe('authoring project adapter', () => {
     const cancelController = new AbortController()
     cancelController.abort()
     const cancellingSession = createAuthoringKnowledgeQuerySession({ repositories: queryRepositories, maxEvidence: 12 })
-    const cancellingAssistant = useAuthoringKnowledgeAssistant({
+    useAuthoringKnowledgeAssistant({
       projectId: 'book-query',
       querySession: cancellingSession,
       executeQuery: cancelProbeExecute
@@ -886,6 +883,43 @@ it('maps %s to %s with %s policy' + '（参数组合并）', async () => {
 }
 
   it('keeps review and ephemeral results as suggestions without direct text actions', async () => {
+    const { useAuthoringReviewWorkflow } = await import('../composables/useAuthoringReviewWorkflow.js')
+    const { requestAdvisorTask } = await import('../services/advisorTaskService.js')
+    const previousAdvisorImplementation = requestAdvisorTask.getMockImplementation()
+    const source = { pane: 'main', projectId: 'review-book', documentRole: 'manuscript', documentId: 'review-chapter', chapterId: 'review-chapter', documentRevision: '1', title: '审稿样本', document: createWritingDocument(Array.from({ length: 9 }, (_, i) => `第${i}段，小舟停在岸边，船夫回头看了看远处的灯。`).join('\n\n')) }
+    const scope = effectScope()
+    const owner = scope.run(() => useAuthoringReviewWorkflow({ captureSource: () => source, captureLiveSource: () => source, currentTitle: () => source.title, worldbookEntries: () => [], sceneProjection: () => null, captureSurface: () => null, closeOtherPanel: () => {}, hideTransientTools: () => {}, reconcileSources: ref(0) }))
+    owner.open({ goalMode: true })
+    const ack = { schemaVersion: 1, skillId: 'motivation-causality', skillVersion: 1, outputSchema: 'writing-skill-findings.v1', enforcement: 'applied' }
+    requestAdvisorTask.mockReset()
+    requestAdvisorTask.mockResolvedValueOnce({ meta: { writingSkill: ack }, result: { findings: [] } })
+      .mockResolvedValue({ meta: { writingSkill: { ...ack, enforcement: 'validated-only' } }, result: { findings: [] } })
+    await owner.run({ goal: '检查动机', skillId: 'motivation-causality', scope: 'chapter' })
+    expect(owner.completedBatches.value).toBe(1)
+    expect(owner.retryAvailable.value).toBe(true)
+    expect(owner.error.value).toContain('尚未执行')
+    const calls = requestAdvisorTask.mock.calls.length
+    const failedCount = owner.totalBatches.value - 1
+    expect(requestAdvisorTask.mock.calls[0][0].options.writingSkill.taskKind).toBe('goal-review')
+    requestAdvisorTask.mockResolvedValue({ meta: { writingSkill: ack }, result: { findings: [] } })
+    await owner.run({ retry: true })
+    expect(requestAdvisorTask.mock.calls.length - calls).toBe(failedCount)
+    expect(owner.completedBatches.value).toBe(owner.totalBatches.value)
+    expect(owner.retryAvailable.value).toBe(false)
+    source.document = createWritingDocument(Array.from({ length: 60 }, (_, i) => `第${i}段，小舟停在岸边，船夫回头看了看远处的灯。`).join('\n\n'))
+    source.documentRevision = '2'
+    await owner.run({ goal: '检查动机', skillId: 'motivation-causality', scope: 'chapter' })
+    expect(owner.completedBatches.value).toBe(8)
+    expect(owner.totalBatches.value).toBeGreaterThan(8)
+    expect(owner.retryAvailable.value).toBe(true)
+    const beforeContinue = requestAdvisorTask.mock.calls.length
+    const remaining = owner.totalBatches.value - 8
+    await owner.run({ retry: true })
+    expect(requestAdvisorTask.mock.calls.length - beforeContinue).toBe(remaining)
+    expect(owner.completedBatches.value).toBe(owner.totalBatches.value)
+    expect(owner.retryAvailable.value).toBe(false)
+    scope.stop()
+    requestAdvisorTask.mockReset().mockImplementation(previousAdvisorImplementation)
     const services = Object.fromEntries(['insert', 'rewrite', 'completeInline', 'reviewChapter'].map((name) => [name, vi.fn(async () => ({ text: `${name}-正文` }))]))
     const workflow = createAuthoringTextWorkflow(services)
     const review = await workflow.run({ task: { id: 'authoring.review.chapter', effectPolicy: 'review-only' }, request: { target: { revision: 'r1' }, intent: {} }, context: { envelope: {} } })
@@ -1887,7 +1921,7 @@ describe('inline writing agent page host', () => {
     {
       const signals = ref({ modalOpen: false })
       const agent = createAgentStub()
-      const host = useInlineWritingAgentHost({
+      useInlineWritingAgentHost({
         agent,
         readCursorSnapshot: () => ({ end: 0, text: '' }),
         readInteractionSignals: () => signals.value
@@ -1993,6 +2027,30 @@ describe('inline writing agent page host', () => {
 
 describe('ghost adoption consume after editor insert', () => {
   it('trusted consume survives the snapshot advance caused by the insert itself（合并2例）', async () => {
+    const { useAuthoringGhostAdoptionWorkflow } = await import('../composables/useAuthoringGhostAdoptionWorkflow.js')
+    const pending = { value: { documentRole: 'manuscript', adoptedText: '已写入正文', receipt: { id: 'receipt' }, editorResult: { unitId: 'new-unit' } } }
+    const host = {
+      preview: { value: { candidateId: 'candidate' } }, rehearsalDraftSource: { value: null },
+      pendingAdoption: pending, composer: {}, draftText: { value: '已写入正文' },
+      persistAdoption: vi.fn(() => false), observeAdoption: vi.fn(), reportObserverFailure: vi.fn(),
+      consumeCharacterIfBranch: vi.fn(), captureRehearsalAdoption: vi.fn(() => { throw new Error('memory unavailable') }),
+      clearAdoptedDraft: vi.fn(() => { pending.value = null }), commitUndoReceipt: vi.fn(),
+      finishComposer: vi.fn(), showImpact: vi.fn(), notifySuccess: vi.fn()
+    }
+    const workflow = useAuthoringGhostAdoptionWorkflow(host)
+    expect(await workflow.perform()).toBe(false)
+    expect(host.composer.failure.code).toBe('AUTHORING_PERSIST_FAILED')
+    expect(pending.value).not.toBeNull()
+    expect(host.clearAdoptedDraft).not.toHaveBeenCalled()
+    host.persistAdoption.mockReturnValue(true)
+    expect(await workflow.perform()).toBe(true)
+    expect(host.captureRehearsalAdoption).toHaveBeenCalledWith(expect.objectContaining({
+      committedReceipt: expect.objectContaining({ id: 'receipt', adoptedText: '已写入正文' })
+    }))
+    expect(pending.value).toBeNull()
+    expect(host.reportObserverFailure).toHaveBeenCalledOnce()
+    expect(host.finishComposer).toHaveBeenCalledOnce()
+    expect(host.commitUndoReceipt).toHaveBeenCalledOnce()
     const { requestAdvisorTask } = await import('../services/advisorTaskService')
     {
       // 复现：编辑器插入同步推进快照正文后，consume 的二次 revision 校验

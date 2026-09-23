@@ -8,12 +8,28 @@ Algorithm reference / Visual reference only 四级）。
 
 | 组件 | 版本 | 许可证 | 用途 | 上游 |
 |---|---|---|---|---|
+| Autosize (`autosize`) | 6.0.1 | MIT | 设定正文自适应高度，保留原生文本选择与输入；许可证随 npm 包分发 | https://github.com/jackmoore/autosize |
+| Dexie (`dexie`) | 以 package-lock.json 为准 | Apache-2.0 | 记忆历史 IndexedDB schema、查询、批量操作及事务；复用上游数据库封装 | https://github.com/dexie/Dexie.js |
 | OpenLayers (`ol`) | 10.10.0（锁定） | BSD-2-Clause | 地图视口、矢量图层、标签 declutter、选择/绘制/修改/吸附。只进入地图懒加载 chunk | https://github.com/openlayers/openlayers |
 
 BSD-2-Clause 原文（摘要）：允许使用、复制、修改、分发与商用，须保留版权声明与免责声明。
 完整许可证文本随 npm 包 `ol/LICENSE.md` 分发。
 
 ## Adapted source（复制并改写，逐文件登记）
+
+### StoryForge 跑团与漫画（2026-09-17）
+
+2026-09-19 追加移植：固定 `1935dab9670069f1336be0b09c096c1444bbada6` 的 run/hash、checkpoint 恢复分类与 KP 循环适配到 `src/services/experience/run/` 和 `roleplayKpCoordinator.js`；工具授权结构适配到 `toolExecutionAuthorization.js`。保留同一 MIT 许可与版权，数据库、同步摘要、预算和副作用 owner 按 Pinax 调整。
+
+Utopia `ca4678084da46311c1d24cb65d05f340d8903e54` 的 `crates/utopia-store/src/temporal.rs` 算法适配到 `src/services/memory/ledger/temporalCoordinator.js`，Rust/Postgres 改为 JS 纯规划及 Dexie 确认事务，修改范围在源码头说明。Apache-2.0 许可随 [utopia-LICENSE.txt](./public/third-party/utopia-LICENSE.txt) 分发，上游该版本无 NOTICE 文件。
+
+固定上游 [yuanbw2025/storyforge](https://github.com/yuanbw2025/storyforge/tree/cd1236cfa5c7cbd307ed0dfac5487f9fe5c98aed)，MIT，Copyright (c) 2026 yuanbw2025。
+
+- `src/services/experience/roleplay/third-party/storyforgeDice.js` 从 `src/lib/ttrpg/dice.ts` 移植闭合骰式解析、范围检查与 uint32 拒绝采样；去 TypeScript 类型及 SHA-256 V2 变体，保留来源。
+- `src/services/media/comicRequestGuard.js` 参考 `src/lib/comic/image-request-guard.ts` 的请求登记/未知结果策略，按 Pinax owner 重写；不是逐行复制。其余漫画与场景代码按设计语义本地实现，未导入上游媒体或规则全文。
+- [完整 MIT 文本](./public/third-party/storyforge-LICENSE.txt) 随 public 目录进入构建产物，不依赖压缩后可能被删除的源码注释。本仓库根许可证不替代该许可。
+
+### Azgaar（原计划登记）
 
 来源：Azgaar Fantasy Map Generator `1.122.12`，commit
 `fa5016a6982167f1ae169f0cdb203e281498bee7`，MIT，
@@ -38,6 +54,11 @@ NOTICE 与许可证副本；若实际移植 `riverGeometry` / `terrainPainting`�
 provenance 登记同步更新。当前阶段（P0–P1）未复制其任何代码。
 
 ## Algorithm reference（按思想重写，不复制表达）
+
+- Utopia（Apache-2.0），`deeplethe/utopia` commit `e879b7a1694c9e4eb78d2f048da361fe03905330`：
+  `migrations/0003_graph.sql` 与 `0018_a_fact_awaiting_a_nod.sql` 的事实版本、记录时间与有效时间分离、未知时间、候选隔离及来源语义。
+  本轮没有复制 Rust/PostgreSQL 服务或 SQL；数据库实现直接依赖 Dexie。Pinax 的小说纪年与同步旧接口恢复队列为本地适配。
+  2026-09-17 事实账本新增参考 `60df635d6924127c9a57e98acbd99e43bdd92d08` 的集中记录轴与分表设计，仍无源码复制；见 `docs/engineering/memory-fact-ledger.md`。
 
 - Hinterland（MIT，commit `63f5825bc068882d8af13dcfc01202d121a6fd23`）：stable
   geology stream、provenance/派生历史分层思想。
@@ -96,6 +117,7 @@ Capacitor CLI 8.5.2 是开发依赖，不进入 Web 运行时。移动依赖版�
 
 | 资产 | 位置 | 分类 | 状态 |
 |---|---|---|---|
+| pinax-cover-fold.png | `public/` | 默认封面美术 | 2026-09-16 使用内置 imagegen 生成；非商业参考截图提取，提示词与用途见 `docs/engineering/home-workspace-design.md` |
 | LXGW WenKai（霞鹜文楷）子集 woff2 | `src/assets/fonts/LXGWWenKai-Regular.woff2` | 字体 | 已登记：SIL OFL 1.1，`src/assets/fonts/OFL.txt` 为完整许可文本 |
 | authoring-image-style-presets.webp | `src/assets/media/` | 美术（随应用分发） | **unknown**：AI 生成图，生成工具与可授权性未登记 |
 | docs/demo/border-kingdom-adventure.md | `docs/demo/` | 演示手测稿 | 原创合成内容；含内部流程用语，公开前可做一次措辞清理（非阻断） |

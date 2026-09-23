@@ -10,6 +10,7 @@ const WorldBookQuickImport = () => import('../pages/WorldBookQuickImport.vue')
 const WorldbookCreationWorkspace = () => import('../pages/WorldbookCreationWorkspace.vue')
 const WorldBookEditor = () => import('../pages/WorldBookEditor.vue')
 const StructuredSettings = () => import('../pages/StructuredSettings.vue')
+const SettingsSources = () => import('../pages/SettingsSources.vue')
 const WorldMapPage = () => import('../pages/WorldMapPage.vue')
 const Authoring = () => import('../pages/Authoring.vue')
 const Notes = () => import('../pages/Notes.vue')
@@ -20,6 +21,12 @@ const CollaborationReview = () => import('../pages/CollaborationReview.vue')
 const DocsPage = () => import('../pages/DocsPage.vue')
 
 const workbenchChildren = [
+  {
+    path: 'docs/:chapterId?',
+    name: 'docs',
+    component: DocsPage,
+    meta: { hideGlobalMemory: true, title: '使用指南' }
+  },
   {
     path: '',
     name: 'welcome',
@@ -66,6 +73,12 @@ const workbenchChildren = [
     path: 'settings/worldbook/create',
     name: 'settings-worldbook-create',
     component: WorldbookCreationWorkspace,
+    beforeEnter: (to) => {
+      // 旧入口兼容：mode=sources + bookId → 重定向到资料一级页
+      if (to.query?.mode === 'sources' && to.query?.bookId && to.query?.action !== 'add') {
+        return { name: 'settings-sources', query: { bookId: to.query.bookId } }
+      }
+    },
     meta: {
       hideGlobalMemory: true,
       activityKey: 'worldbook',
@@ -88,6 +101,15 @@ const workbenchChildren = [
     meta: {
       activityKey: 'worldbook',
       title: '设定 · 结构化设定'
+    }
+  },
+  {
+    path: 'settings/sources',
+    name: 'settings-sources',
+    component: SettingsSources,
+    meta: {
+      activityKey: 'worldbook',
+      title: '设定 · 资料'
     }
   },
   {
@@ -172,17 +194,6 @@ const routes = [
     path: '/',
     component: AppShell,
     children: workbenchChildren
-  },
-  {
-    // 独立全页文档界面 —— 不套 AppShell, 对标 platform.minimaxi.com/docs。
-    // :chapterId 对应 manifest.json 里的章节 id, 缺省落到 README。
-    path: '/docs/:chapterId?',
-    name: 'docs',
-    component: DocsPage,
-    meta: {
-      hideGlobalMemory: true,
-      title: '使用指南'
-    }
   },
   { path: '/writing', redirect: { name: 'authoring' } },
   { path: '/materials', redirect: { name: 'materials' } },

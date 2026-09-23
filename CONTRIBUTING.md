@@ -7,6 +7,8 @@
 
 ## 开始之前
 
+首次加入请完整走一遍 [Pinix 上手指南](./docs/getting-started.md)，成功运行后再按[团队流程](./docs/team-workflow.md)领取任务。当前路线图是 `docs/PLAN.md`，上游历史计划只作参考。
+
 - 环境：Node 22（≥22.13，仓库带 `.nvmrc`）与 npm；运行 `npm run doctor` 可自检。
 - 安装：`npm ci`；本地开发：`npm run dev`（前端）+ `npm run server`（后端，可选）。
   前端 dev 代理默认指向 `127.0.0.1:3001`，可用 `PINAX_DEV_BACKEND_ORIGIN` 指向其他后端。

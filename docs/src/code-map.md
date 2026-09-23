@@ -17,7 +17,8 @@
 | `src/__tests__/` | Vitest 测试 |
 | `server/` | Express、WebSocket、服务端代理 |
 | `shared/` | 前后端共享的任务、文档、候选和协作合同 |
-| `electron/` | 桌面进程、项目存储、IPC和旧数据迁移 |
+| `src/platform/`, `android/` | 当前 Android adapter 与原生宿主；见[移动架构](../architecture.md) |
+| `electron/` | 继承的桌面兼容、存储与迁移源码；打包工具链已移除，不是当前发布目标 |
 | `scripts/` | 浏览器旅程、离线评测、故障矩阵和发布检查 |
 | `docs/` | 项目文档 |
 

@@ -2,20 +2,24 @@
 
 ## 来源
 
-- 选定源：`/home/recoletas/jiuguan/pinax-integration-20260906`
+- 选定源：[`Recoletas/Pinax`](https://github.com/Recoletas/Pinax)；本地 clone 路径不作为团队依赖
 - 分支/提交：`main` / `c70c3b4ae21ab4aa537227b73e2b20c2aa02824e`
+- 最近审阅的上游：`pinax-upstream/main` / `6f96c92`（2026-09-23；59 commits ahead，非整树合并）
 - 导入方式：从独立 clone 检出固定提交和移动适配后，按维护者决定压为 Pinix 单一根提交；Git ancestry 不作为上游来源记录
 - 远程：`pinax-upstream` 保持 fetch-only 语义；Pinix 使用 `origin` → `git@github.com:Recoletas/pinix.git`
 - 独立性：`.git/objects/info/alternates` 不存在；目标不含指向源代码的符号链接
 - 源状态：所选源工作区干净。初始 cwd 的旧集成树有未提交工作，因此未作为基线、未复制其私人 `LOCAL.md` 或未登记 diff。
-- 基线环境：Node 22.22.3，npm 10.9.8，lockfile 原样安装
+- 基线环境：Node 22.22.3，npm 10.9.8。初始快照依赖原样安装；2026-09-23 上游同步后新增依赖见下文
 - 许可证：保留上游 `LICENSE`（PolyForm Noncommercial）与 `THIRD_PARTY_NOTICES.md`；本轮未换许可证
 
 ## 资产分类
 
 | 上游资产 | 目标位置 | 分类 | 本轮差异 / 验证 |
 |---|---|---|---|
-| `src/pages/Authoring.vue`, `src/components/authoring/` | 原路径 | 适配 | 保留完整工作台；注入 durable persistence；Web build/原测试待终验 |
+| `src/pages/Authoring.vue`, `src/components/authoring/` | 原路径 | 适配 | 同步写作审阅/续写及工作台更新；保留 durable persistence；本轮 Web build 与核心测试通过 |
+| `src/services/storage/workspaceBackupBundle.js`, Settings backup UI | 原路径 | 适配 | 同步完整工作区 ZIP；JSON/ZIP 恢复后等待 Android mirror durable ack；浏览器 smoke 通过，Android 插件真实落盘待真机 |
+| `src/services/memory/`, authoring review/history | 原路径 | 原样/适配 | 同步来源化记忆、审阅和改写能力；沿用现有候选与作者确认边界 |
+| `src/i18n/`, interface-language styles | 新增 | 新增 | 中/英 UI locale；正文内容不会随界面语言翻译 |
 | `src/components/writing/`, `src/services/writing/` | 原路径 | 原样 | Tiptap、writing units、schema、repository、历史与导出不重写 |
 | `src/services/agents/context/` | 原路径 | 原样 | compiler/manifest/authorization 完整保留；没有另造 mobile context |
 | `src/services/agents/authoring/`, orchestrator/tool registry | 原路径 | 原样 | session/tool loop/SSE/取消/恢复完整保留 |
@@ -26,9 +30,10 @@
 | media/source/archive | 原路径 | 适配 | 原 owner 保留；内置媒体代理集中 origin；文本导出增加 Android Share |
 | `src/services/api.js`, server | 原路径 | 适配 | 所有核心 axios/SSE 走 runtime origin；Express/provider 仍独立运行 |
 | `shared/` | 原路径 | 原样 | 合同无 Vue/原生依赖，完整迁入 |
-| tests/scripts/build config | 原路径 | 适配 | 保留 20/200 预算与门禁；新增 mobile check/build/sync |
+| tests/scripts/build config | 原路径 | 适配 | 同步架构体积/结构门禁、工作区备份 smoke 和 CI；保留 20/200 预算与移动检查 |
 | responsive CSS / 390px authoring sheet | 原路径 | 原样 | 作为移动试验保留；不是 Android 真机通过证据 |
-| Electron/协作/地图/漫画/游戏体验 | 原路径 | 暂不默认产品化 | 源码与依赖保留，避免拆断闭包；后续按入口和包体证据处理 |
+| Electron 打包链、旧服务器部署 | 已移除 | 排除（2026-09-16） | 移除 Forge、三个桌面 Vite 配置、原生预编译/安装包 smoke、旧 PM2/Nginx 配置及命令；8 项 Electron 直接依赖移除，无 Android/Web 构建消费者 |
+| 桌面兼容/迁移、协作/地图/漫画/游戏体验 | 原路径 | 保留 | desktop gate 核心测试、迁移 smoke、协作配置矩阵仍消费兼容模块；地图等仍为注册功能，不按名称删除；better-sqlite3 仍由服务端协作存储使用 |
 | docs/skills/collaboration files | 原路径 | 适配 | 历史源码文档仍在 Git；当前 STATUS/PLAN/README 换为移动事实，新增三 skills |
 | `src/platform/`, `android/`, Capacitor config | 新路径 | 新增 | 平台 adapter 与 Android 宿主；不拥有第二份业务模型 |
 | `ios/` | 不存在 | 未建立 | 无 macOS/Xcode 证据，不建空目录冒充支持 |
@@ -37,6 +42,20 @@
 
 本轮没有从其他源工作区带入未提交代码。以后如需吸收 Pinax 修复，先 fetch 并固定上游 SHA；单根历史与上游没有共同祖先，因此在任务分支按补丁语义 cherry-pick 或生成 documented patch，并记录原提交、目标文件、语义差异和回归，不手工复制后抹去来源。
 
+本轮同步使用固定 SHA 的提交/文件差异审阅与补丁语义合入，未整树 merge。排除了上游 Web 部署与品牌文档等不适用内容；保留 Pinix 启动 hydration、runtime API origin、Android mirror、分享导出与独立团队文档。新增的上游衍生素材及许可见 `THIRD_PARTY_NOTICES.md` 与 `public/third-party/`。
+
+## 后续上游同步约定
+
+Pinix 与 Pinax 保持独立发布；不抽第二份“核心包”，也不要求两端同时改。需要上游修复时，由维护者按小切片处理：
+
+1. `git fetch pinax-upstream`，记录本次起止 SHA；不要在 Pinix 上游远程分支开发或 push。
+2. 先读提交摘要和文件差异，选一个对移动端有价值的功能/修复。跳过品牌、部署、纯 Web 展示和不相关重构，不为了“追平”整批迁移。
+3. 检查依赖闭包、数据 owner、API/存储合同、媒体/许可；与 Capacitor seam 冲突时在 Pinix 手工适配，不覆盖本地 adapter。
+4. 合并后跑核心 `verify:full`；平台影响另跑 `mobile:check`、`mobile:sync`，并按风险决定浏览器或设备 smoke。
+5. 在此处增加 SHA、范围、跳过项、移动适配和验证证据。一个同步批次尽量保持一个可 review 的主题。
+
+不要求每次同步完整复制源提交历史，不做自动双向同步。需求两边都出现时，先确认其领域合同稳定；稳定后再考虑抽共享包，不能仅为减少复制就引入 monorepo 或发布流程负担。
+
 ## 依赖与许可增量
 
-新增 Capacitor 8 系列：core/cli/android、App、Filesystem、Keyboard、Share、StatusBar，均从 npm 锁定进 `package-lock.json`；版本选择遵守仓库 Node 22 约束并保持 core/android 同代。正式发布前仍需复核锁定版本的通知、Android 传递依赖和商店合规，更新 `THIRD_PARTY_NOTICES.md` 的生成口径。
+移动基础依赖为 Capacitor 8：core/cli/android、App、Filesystem、Keyboard、Share、StatusBar。2026-09-23 上游功能闭包新增 `autosize`、`dexie`、`jszip`、`uuid`、`vue-i18n`，锁定记录见 `package-lock.json`；JSZip 用于完整工作区 ZIP，Dexie 用于媒体/资料持久化闭包。正式发布前仍需复核完整依赖树的许可与 Android 传递依赖；第三方通知见 `THIRD_PARTY_NOTICES.md`。

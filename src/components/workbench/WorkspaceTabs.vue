@@ -1,40 +1,51 @@
 <script setup>
-import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { tr } from '../../i18n/index.js'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import WorkbenchIcon from './WorkbenchIcon.vue'
-import WorkspaceTabOverflow from './WorkspaceTabOverflow.vue'
 import { useWorkspaceTabsStore } from '../../stores/workspaceTabsStore'
 import { activateWorkspaceTab, closeWorkspaceTab } from '../../services/workspace/workspaceRouteAdapter'
+import { SURFACE_LABELS } from '../../services/workspace/workspaceTabContract.js'
 
-// 顶部工作台标签（计划 Task 4）：第二层可横向滚动的工作标签。
-// 视觉规范：活动态靠底边短色条，不用厚卡片；同书标签用相同项目短色条关联；
-// dirty 用信号点；移动端只显示当前标签，其余进入“全部标签”菜单。
+// 顶部工作台标签：浏览器式连续标签带。活动标签与内容面连通；
+// dirty 用信号点；窄屏通过横向滚动访问全部标签。
 const router = useRouter()
+const route = useRoute()
 const workspaceTabs = useWorkspaceTabsStore()
 
 const scrollRef = ref(null)
 
 const SURFACE_ICONS = {
-  authoring: 'pencil',
+  authoring: 'writing',
   materials: 'folder',
-  canvas: 'storyboard',
-  settings: 'settings',
-  map: 'compass',
-  comics: 'film',
-  experience: 'message-square',
-  docs: 'book',
-  'settings-worldbook': 'settings',
-  'settings-worldbook-create': 'bookmark-plus',
-  'settings-worldbook-advanced': 'settings',
+  canvas: 'canvas',
+  settings: 'worldbook',
+  sources: 'sources',
+  map: 'map',
+  comics: 'comics',
+  experience: 'adventure',
+  docs: 'guide',
+  'settings-worldbook': 'worldbook',
+  'settings-worldbook-create': 'sources',
+  'settings-worldbook-advanced': 'list',
   'settings-world-map': 'compass',
-  'online-experience': 'users',
-  'collaboration-review': 'users'
+  'online-experience': 'collaboration',
+  'collaboration-review': 'collaboration'
 }
 
-const tabs = computed(() => workspaceTabs.tabs)
-const activeTabId = computed(() => workspaceTabs.activeTabId)
+const HOME_TAB_ID = 'pinax-home'
+const homeTab = { id: HOME_TAB_ID, key: 'home', title: '首页', surface: 'home', pinned: true }
+const tabs = computed(() => [homeTab, ...workspaceTabs.tabs])
+const activeTabId = computed(() => route.name === 'welcome' ? HOME_TAB_ID : workspaceTabs.activeTabId)
+async function revealActiveTab() {
+  await nextTick()
+  const selected = scrollRef.value?.querySelector('[aria-current="true"]')
+  selected?.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' })
+}
+watch(activeTabId, revealActiveTab, { immediate: true })
 
 function surfaceIcon(surface) {
+  if (surface === 'home') return 'book'
   return SURFACE_ICONS[surface] || 'archive'
 }
 
@@ -52,17 +63,28 @@ function projectInkStyle(tab) {
 
 // 760-1179 的缩短标题：项目子 surface 只显示 surface 名，写作标签显示书名。
 function shortTitle(tab) {
-  if (tab.scope !== 'project') return tab.title
-  return tab.surface === 'authoring'
-    ? tab.title
-    : tab.title.split(' · ').slice(1).join(' · ') || tab.title
+  if (tab.pinned || tab.id === HOME_TAB_ID) return tr('首页')
+  return tab.scope === 'project' && tab.surface === 'authoring' ? tab.title : tr(SURFACE_LABELS[tab.surface] || tab.title)
+}
+
+function displayTitle(tab) {
+  if (tab.pinned || tab.id === HOME_TAB_ID) return tr('首页')
+  if (tab.scope !== 'project') return tab.instanceId ? `${shortTitle(tab)} · ${tab.instanceId}` : shortTitle(tab)
+  if (tab.surface === 'authoring') return tab.title
+  const label = SURFACE_LABELS[tab.surface]
+  // Book titles are author data, including any “ · ” they contain.
+  const suffix = label ? ` · ${label}` : ''
+  const project = workspaceTabs.bookIndex?.[tab.projectId]?.title || (suffix && tab.title.endsWith(suffix) ? tab.title.slice(0, -suffix.length) : tab.title)
+  return label ? `${tr(label)} · ${project}` : tab.title
 }
 
 function activateTab(tabId) {
+  if (tabId === HOME_TAB_ID) { void router.push({ name: 'welcome' }); return }
   void activateWorkspaceTab(workspaceTabs, router, tabId)
 }
 
 function closeTab(tabId) {
+  if (tabId === HOME_TAB_ID) return
   void closeWorkspaceTab(workspaceTabs, router, tabId).then(() => {
     focusActiveTab()
   })
@@ -70,7 +92,7 @@ function closeTab(tabId) {
 
 function focusActiveTab() {
   nextTick(() => {
-    const el = scrollRef.value?.querySelector(`[data-tab-id="${workspaceTabs.activeTabId}"]`)
+    const el = scrollRef.value?.querySelector(`[data-tab-id="${activeTabId.value}"]`)
     if (el) el.focus({ preventScroll: false })
   })
 }
@@ -132,9 +154,11 @@ function onGlobalKeydown(event) {
 
 onMounted(() => {
   document.addEventListener('keydown', onGlobalKeydown)
+  window.addEventListener('resize', revealActiveTab)
 })
 
 onBeforeUnmount(() => {
+  window.removeEventListener('resize', revealActiveTab)
   document.removeEventListener('keydown', onGlobalKeydown)
 })
 </script>
@@ -143,39 +167,52 @@ onBeforeUnmount(() => {
   <div
     v-if="tabs.length > 0"
     class="ws-tabs"
-    role="tablist"
-    aria-label="工作台标签"
+    role="group"
+    :aria-label="tr(&quot;工作台标签&quot;)"
     data-test="workspace-tabs"
     @keydown="onTablistKeydown"
   >
-    <div ref="scrollRef" class="ws-tabs__scroll">
+    <!-- NB03：标签 = 真实 button + 关闭为兄弟 button（禁止交互嵌套）；
+         滚动容器可聚焦（scrollable-region-focusable）；激活态用 aria-current。 -->
+    <div
+      ref="scrollRef"
+      class="ws-tabs__scroll"
+      role="group"
+      :aria-label="tr(&quot;标签（可左右滚动）&quot;)"
+      tabindex="0"
+    >
       <div
         v-for="tab in tabs"
         :key="tab.id"
-        :data-tab-id="tab.id"
-        :data-tab-key="tab.key"
-        class="ws-tab"
-        :class="{ 'is-active': tab.id === activeTabId }"
-        role="tab"
-        :aria-selected="tab.id === activeTabId ? 'true' : 'false'"
-        :tabindex="tab.id === activeTabId ? 0 : -1"
-        :title="tab.title"
+        :data-tab-slot-id="tab.id"
+        class="ws-tab-slot"
         :style="projectInkStyle(tab)"
-        @click="activateTab(tab.id)"
         @mousedown="onTabMiddleClick($event, tab.id)"
       >
-        <span class="ws-tab__project-bar" aria-hidden="true"></span>
-        <WorkbenchIcon class="ws-tab__icon" :name="surfaceIcon(tab.surface)" :size="14" />
-        <span class="ws-tab__label">
-          <span class="ws-tab__label-full">{{ tab.title }}</span>
-          <span class="ws-tab__label-short">{{ shortTitle(tab) }}</span>
-        </span>
-        <span v-if="tab.dirty" class="ws-tab__dirty" title="有未保存更改" aria-label="有未保存更改"></span>
         <button
+          type="button"
+          class="ws-tab"
+          :class="{ 'is-active': tab.id === activeTabId, 'is-pinned': tab.pinned }"
+          :data-tab-id="tab.id"
+          :data-tab-key="tab.key"
+          :aria-current="tab.id === activeTabId ? 'true' : undefined"
+          :title="displayTitle(tab)"
+          @click="activateTab(tab.id)"
+        >
+          <span class="ws-tab__project-bar" aria-hidden="true"></span>
+          <img v-if="tab.surface === 'home'" class="ws-tab__brand" src="/pinax-icon-192.png" alt="" width="18" height="18" />
+          <WorkbenchIcon v-else class="ws-tab__icon" :name="surfaceIcon(tab.surface)" :size="14" />
+          <span class="ws-tab__label">
+            <span class="ws-tab__label-full">{{ displayTitle(tab) }}</span>
+            <span class="ws-tab__label-short">{{ shortTitle(tab) }}</span>
+          </span>
+          <span v-if="tab.dirty" class="ws-tab__dirty" :title="tr(&quot;有未保存更改&quot;)" :aria-label="tr(&quot;有未保存更改&quot;)"></span>
+        </button>
+        <button
+          v-if="!tab.pinned"
           class="ws-tab__close"
           type="button"
-          :aria-label="`关闭 ${tab.title}`"
-          :tabindex="tab.id === activeTabId ? 0 : -1"
+          :aria-label="tr('关闭 {value0}', { value0: displayTitle(tab) })"
           @click.stop="closeTab(tab.id)"
           @keydown.stop
         >
@@ -183,100 +220,122 @@ onBeforeUnmount(() => {
         </button>
       </div>
     </div>
-    <WorkspaceTabOverflow
-      :tabs="tabs"
-      :active-tab-id="activeTabId"
-      @activate="activateTab"
-      @close="closeTab"
-    />
+    <slot />
   </div>
 </template>
 
 <style scoped>
 .ws-tabs {
   display: flex;
-  align-items: stretch;
-  min-height: 34px;
+  align-items: flex-end;
+  min-height: 38px;
   flex: 0 0 auto;
-  padding: 0 10px 0 12px;
-  gap: 4px;
-  background: color-mix(in srgb, var(--archive-paper-soft, #fbfdfe) 78%, transparent);
-  border-bottom: 1px solid color-mix(in srgb, var(--archive-olive, #1f4d7a) 16%, transparent);
+  padding: 4px 6px 0;
+  gap: 0;
+  background: var(--surface-workbench-muted);
+  box-shadow: inset 0 -1px var(--hairline-soft);
   position: relative;
   z-index: var(--z-workbench-chrome, 90);
 }
 
 .ws-tabs__scroll {
   display: flex;
-  align-items: stretch;
+  align-items: flex-end;
+  align-self: stretch;
   overflow-x: auto;
   overflow-y: hidden;
-  scrollbar-width: thin;
+  scrollbar-width: none;
   min-width: 0;
   flex: 1 1 auto;
+}
+.ws-tabs__scroll::-webkit-scrollbar { display: none; }
+.ws-tabs__scroll:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -3px;
+}
+
+.ws-tab-slot {
+  position: relative;
+  display: inline-flex;
+  align-self: stretch;
+  flex: 0 0 auto;
+  min-width: 0;
 }
 
 .ws-tab {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  padding: 0 6px 0 9px;
+  gap: 8px;
+  padding: 0 30px 0 12px;
   height: 34px;
-  flex: 0 0 auto;
-  max-width: 250px;
-  min-width: 0;
-  border: none;
+  width: 176px;
+  flex: 1 1 auto;
+  min-width: 88px;
+  max-width: 204px;
+  border: 0;
+  border-radius: 8px 8px 0 0;
   background: transparent;
-  color: var(--archive-ink-soft, #4a637d);
-  font-size: 12.5px;
+  color: var(--archive-ink-soft);
+  font-size: 13px;
   line-height: 1;
-  font-family: var(--font-body, inherit);
+  font-family: var(--font-sans, inherit);
   cursor: pointer;
   position: relative;
   white-space: nowrap;
-  transition: color var(--motion-fast, 140ms) ease, background-color var(--motion-fast, 140ms) ease;
+  isolation: isolate;
+  transition: color 120ms ease, background-color 120ms ease;
 }
 
 .ws-tab:hover {
-  color: var(--archive-ink, #0f2236);
-  background: color-mix(in srgb, var(--archive-olive, #1f4d7a) 6%, transparent);
+  color: var(--archive-ink);
+  background: color-mix(in srgb, var(--archive-paper-soft) 54%, transparent);
 }
 
 .ws-tab:focus-visible {
-  outline: 2px solid color-mix(in srgb, var(--archive-olive, #1f4d7a) 70%, transparent);
-  outline-offset: -2px;
+  outline: 2px solid var(--accent);
+  outline-offset: -3px;
 }
 
 .ws-tab.is-active {
-  color: var(--archive-ink, #0f2236);
-  font-weight: 600;
-  background: color-mix(in srgb, var(--archive-paper-soft, #fbfdfe) 94%, white 6%);
+  color: var(--archive-ink);
+  font-weight: 500;
+  background: var(--archive-paper-soft);
+  box-shadow: inset 0 1px color-mix(in srgb, var(--archive-ink) 7%, transparent);
+  z-index: 1;
 }
 
 .ws-tab.is-active::after {
   content: '';
   position: absolute;
-  left: 7px;
-  right: 7px;
+  left: 0;
+  right: 0;
   bottom: -1px;
   height: 2px;
-  background: var(--archive-olive, #1f4d7a);
+  background: var(--archive-paper-soft);
 }
 
-.ws-tab__project-bar {
-  width: 3px;
-  height: 13px;
-  flex: 0 0 auto;
-  background: var(--ws-project-ink, var(--archive-gold, #7d97b0));
-  opacity: 0.9;
+.ws-tab-slot:not(:last-child) .ws-tab:not(.is-active)::before {
+  content: '';
+  position: absolute;
+  right: 0;
+  width: 1px;
+  height: 16px;
+  background: var(--hairline-soft);
 }
+.ws-tab:not(.is-active):hover::before { opacity: 0; }
+
+.ws-tab__project-bar { display: none; }
 
 .ws-tab__icon {
+  width: 16px;
+  height: 16px;
   flex: 0 0 auto;
-  opacity: 0.85;
+  opacity: 0.78;
 }
+.ws-tab__brand { flex: none; border-radius: 4px; object-fit: contain; }
 
 .ws-tab__label {
+  flex: 1;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -295,24 +354,32 @@ onBeforeUnmount(() => {
 }
 
 .ws-tab__close {
+  position: absolute;
+  right: 5px;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 2;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 18px;
-  height: 18px;
+  width: 24px;
+  height: 24px;
   flex: 0 0 auto;
   border: none;
   padding: 0;
   background: transparent;
-  color: var(--archive-ink-soft, #4a637d);
-  border-radius: 50%;
+  color: var(--archive-ink-soft);
+  border-radius: 5px;
   cursor: pointer;
-  transition: color var(--motion-fast, 140ms) ease, background-color var(--motion-fast, 140ms) ease;
+  opacity: 0;
+  transition: color 120ms ease, background-color 120ms ease, opacity 120ms ease;
 }
+.ws-tab-slot:is(:hover, :focus-within) .ws-tab__close,
+.ws-tab.is-active + .ws-tab__close { opacity: 1; }
 
 .ws-tab__close:hover {
-  color: var(--archive-ink, #0f2236);
-  background: color-mix(in srgb, var(--archive-olive, #1f4d7a) 14%, transparent);
+  color: var(--archive-ink);
+  background: color-mix(in srgb, var(--archive-ink) 9%, transparent);
 }
 
 .ws-tab__close:focus-visible {
@@ -320,43 +387,23 @@ onBeforeUnmount(() => {
   outline-offset: 1px;
 }
 
-/* 760-1179：缩短为书名或 surface 名。 */
+.ws-tab[data-tab-key="home"] { width: 82px; min-width: 82px; }
+.ws-tab:lang(en)[data-tab-key="home"] { width: 100px; min-width: 100px; flex-basis: 100px; }
+.ws-tab.is-pinned { padding-right: 8px; }
+
 @media (max-width: 1179px) {
-  .ws-tab {
-    max-width: 172px;
-  }
-
-  .ws-tab__label-full {
-    display: none;
-  }
-
-  .ws-tab__label-short {
-    display: inline;
-  }
+  .ws-tab { width: 158px; max-width: 176px; }
+  .ws-tab__label-full { display: none; }
+  .ws-tab__label-short { display: inline; }
 }
 
-/* <760：只显示当前标签，其余进入“全部标签”菜单。 */
 @media (max-width: 759px) {
-  .ws-tabs {
-    padding: 0 8px;
-  }
-
-  .ws-tab:not(.is-active) {
-    display: none;
-  }
-
-  .ws-tab.is-active {
-    max-width: none;
-    flex: 1 1 auto;
-  }
-
-  .ws-tab__label-full {
-    display: inline;
-  }
-
-  .ws-tab__label-short {
-    display: none;
-  }
+  .ws-tabs { min-height: 42px; padding-inline: 4px; }
+  .ws-tab { height: 38px; width: 166px; max-width: 190px; font-size: 14px; }
+  .ws-tab[data-tab-key="home"] { flex-basis: 82px; min-width: 82px; }
+  .ws-tab__label-full { display: inline; }
+  .ws-tab__label-short { display: none; }
+  .ws-tab__close { opacity: 1; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -365,4 +412,5 @@ onBeforeUnmount(() => {
     transition: none;
   }
 }
+
 </style>

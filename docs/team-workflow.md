@@ -2,7 +2,7 @@
 
 ## 第一次上手
 
-1. 安装 Node 22，运行 `npm ci && npm run doctor`。
+1. 按[上手指南](./getting-started.md)克隆 Pinix、安装 Node 22 并完成无 Key 写作验收；需要 Android 时选对应系统工具链。
 2. 阅读 `docs/STATUS.md`、`docs/architecture.md`、`docs/reuse-ledger.md` 和 `AGENTS.md`。
 3. 从 `main` 建 `feat/<scope>-<task>` 或 `fix/<scope>-<task>`；在 STATUS 登记 owner、分支/worktree、写入文件、依赖和接口影响。
 4. 先找到上游实现、数据 owner 和适用 skill，再写代码。无 Android SDK 也可完成 Web/合同切片，但不得标真机通过。
@@ -23,7 +23,7 @@
 
 Issue 必须写：作者任务、范围与不做项、依赖、入口、读写数据、验收、负责人。一个 PR 是一个可运行切片，不把基线迁入、平台适配和多个 UI 重写压成不可审查提交。
 
-Commit：`<type>(<scope>): <subject>`。保留上游历史和真实作者身份，不伪造组员/AI署名，不强推或改写公共历史。
+Commit：`<type>(<scope>): <subject>`。Pinix 已经维护者授权以单根快照起步，上游来源由复用台账固定 SHA、许可和通知追踪；后续保留真实作者身份，不擅自强推或改写公共历史。
 
 PR 必须说明：
 
@@ -41,3 +41,40 @@ PR 必须说明：
 
 真实 GitHub 用户名未知，因此暂不提交虚假 CODEOWNERS。配置成员账号后再由维护者建立真实责任映射和远程分支保护。
 
+## 从领任务到 PR
+
+以下以已获写权限的成员为例；工作区有未提交改动时先处理自己的改动再切分支，不覆盖他人工作。
+
+```text
+git switch main
+git pull --ff-only origin main
+git switch -c fix/android-keyboard-overlap
+```
+
+在 STATUS 登记一条任务记录（多人同时改该文档时由集成维护者汇总），例如：
+
+```text
+owner：真实成员名；分支：fix/android-keyboard-overlap；worktree：当前 clone
+范围：具体组件/样式路径；依赖：Android 测试设备
+接口影响：无；验收：中文输入时正文可见、移动构建与设备复验
+```
+
+完成修改后执行 `npm run verify:full`；移动改动按验证指南补平台命令和设备结果。检查 `git diff --check`、`git diff`、`git status --short`，只暂存本任务文件：
+
+```text
+git add <本任务文件路径>
+git commit -m "fix(writing): keep caret visible above Android keyboard"
+git push -u origin fix/android-keyboard-overlap
+```
+
+尖括号内容是占位符，必须替换。打开 Pinix GitHub 页面创建目标分支为 main 的 PR，使用仓库 PR 模板，附[Android 验收记录](./templates/android-acceptance.md)。无写权限时先由维护者授予权限或协调 fork PR，不能推上游 Pinax。
+
+维护者检查范围、验证和来源，完成 review 后合并；下一任务从最新 main 新建分支。遇冲突先沟通文件 owner，不用强推覆盖解决。阻塞时可发草稿 PR，明确未完成项。
+
+## 组队启动待办（维护者）
+
+- 将本地完成的文档/工具精简经过 review 后提交并发布；未推送内容对组员不可见。
+- 添加真实成员账号，建立任务负责人及 review 对应关系。
+- 依据实际 Actions 检查名称配置 main 保护；当前 CI 不构建 APK。
+- 指定测试设备与合成稿、共享 HTTPS 测试服务（需要 AI 的任务才用）。
+- 让一位新成员按指南跑一遍，提交操作系统、卡点和设备验收记录。

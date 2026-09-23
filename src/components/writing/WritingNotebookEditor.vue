@@ -2,6 +2,7 @@
   <section
     ref="notebookRoot"
     class="writing-notebook-editor"
+    :data-block-boundaries="writingPreferences.zen ? 'hidden' : writingPreferences.blockBoundaries"
     :class="{ 'is-focus-paragraph': focusParagraph, 'is-composing': interactionComposing || compositionSettling }"
     aria-label="实时 Markdown 写作编辑器"
     @compositionstart.capture="handleCompositionStart"
@@ -126,8 +127,10 @@
 </template>
 
 <script setup>
+import { tr, uiLocale } from '../../i18n/index.js'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { EditorContent, useEditor } from '@tiptap/vue-3'
+import { useWritingTypographyStore } from '../../stores/writingTypographyStore.js'
 import StarterKit from '@tiptap/starter-kit'
 import { UniqueID } from '@tiptap/extension-unique-id'
 import { Extension, getMarkRange } from '@tiptap/core'
@@ -176,7 +179,11 @@ import {
   blocksPassiveInlineSuggestion
 } from '../../services/writing/writingInteractionPolicy.js'
 
+const writingPreferences = useWritingTypographyStore()
+writingPreferences.init()
 const props = defineProps({
+  taskUnitId: { type: String, default: '' },
+  blockMenuEnabled: Boolean,
   modelValue: { type: String, default: '' },
   document: { type: Object, default: null },
   editable: { type: Boolean, default: true },
@@ -237,7 +244,7 @@ const blockGapDomId = computed(() => String(props.blockGapId || 'authoring-block
 const blockGapSelector = computed(() => `#${blockGapDomId.value}`)
 
 const writingMenuItems = [
-  { id: 'ai-continue', label: '推演下一段', description: '生成可编辑草稿，确认后成为正文单元', icon: Sparkles, agent: true },
+  { id: 'ai-continue', label: tr('推演下一段'), description: '生成可编辑草稿，确认后成为正文单元', icon: Sparkles, agent: true },
   {
     id: 'revise-previous',
     label: '修改上一段',
@@ -397,7 +404,8 @@ function createBlockGapDecorations(state) {
       if (unit || candidate.type.name !== 'writingUnit' || candidate.attrs?.unitId !== fixedUnitId) return
       unit = candidate
       position = offset + candidate.nodeSize
-      candidate.descendants((node) => {
+      candidate.descendants((node, nodeOffset) => {
+        if (node.isTextblock && node.attrs?.nodeId === anchorNodeId) position = offset + 1 + nodeOffset + node.nodeSize
         if (!props.blockPreview?.afterNodeId && !props.blockComposerTarget?.nodeId && node.isTextblock) {
           anchorNodeId = node.attrs?.nodeId || anchorNodeId
         }
@@ -410,6 +418,7 @@ function createBlockGapDecorations(state) {
     if (candidate.type.name !== 'writingUnit') continue
     unit = candidate
     position = $from.after(depth)
+    if ($from.parent.isTextblock) position = $from.after($from.depth)
     break
   }
   if (!unit && !fixedUnitId) {
@@ -444,9 +453,9 @@ function createBlockGapDecorations(state) {
       button.type = 'button'
       button.className = 'writing-unit-gap__action is-primary'
       const buttonLabel = document.createElement('span')
-      buttonLabel.textContent = unit?.textContent.trim() ? '推演下一段' : '推演本章开场'
+      buttonLabel.textContent = unit?.textContent.trim() ? tr('推演下一段') : tr('推演本章开场')
       const buttonHint = document.createElement('small')
-      buttonHint.textContent = unit?.textContent.trim() ? '看看接下来可能发生什么' : '从当前设定找到开场方向'
+      buttonHint.textContent = unit?.textContent.trim() ? tr('看看接下来可能发生什么') : tr('从当前设定找到开场方向')
       button.append(buttonLabel, buttonHint)
       button.addEventListener('mousedown', (event) => event.preventDefault())
       button.addEventListener('click', () => emit('open-block-composer', {
@@ -460,9 +469,9 @@ function createBlockGapDecorations(state) {
         intervention.type = 'button'
         intervention.className = 'writing-unit-gap__action is-secondary'
         const interventionLabel = document.createElement('span')
-        interventionLabel.textContent = '改变条件'
+        interventionLabel.textContent = tr('改变条件')
         const interventionHint = document.createElement('small')
-        interventionHint.textContent = '先看这项变化会影响哪里'
+        interventionHint.textContent = tr('先看这项变化会影响哪里')
         intervention.append(interventionLabel, interventionHint)
         intervention.addEventListener('mousedown', (event) => event.preventDefault())
         intervention.addEventListener('click', () => emit('open-intervention', {
@@ -479,7 +488,9 @@ function createBlockGapDecorations(state) {
     side: -1,
     // key 必须包含“锚定单元是否有正文”：ProseMirror 对同 key widget 复用旧
     // DOM、不重跑工厂，标签（推演本章开场/下一段）会停留在首次创建的状态。
-    key: `writing-gap-${unit?.attrs.unitId || 'empty'}-${unit?.textContent.trim() ? 'text' : 'empty'}-${props.blockPreview?.text ? `preview:${props.blockPreview.candidateId || 'pending'}` : props.blockComposerOpen ? 'open' : 'closed'}`,
+    key: props.blockPreview?.text ? `writing-gap-preview:${props.blockPreview.candidateId || 'pending'}`
+      : props.blockComposerOpen ? 'writing-gap-open'
+        : `writing-gap-${uiLocale.value}-${unit?.attrs.unitId || 'empty'}-${anchorNodeId || 'none'}-${unit?.textContent.trim() ? 'text' : 'empty'}`,
     // Composer / editable draft are real form controls mounted inside a ProseMirror
     // widget. Their keyboard, paste, input and selection events belong to the form,
     // never to the canonical document view.
@@ -487,6 +498,10 @@ function createBlockGapDecorations(state) {
     ignoreSelection: true
   })])
 }
+
+watch(uiLocale, () => {
+  if (editor.value && !editor.value.isDestroyed) editor.value.view.dispatch(editor.value.state.tr.setMeta(blockGapPluginKey, true).setMeta('addToHistory', false))
+})
 
 const BlockGapDecorations = Extension.create({
   name: 'writingBlockGap',
@@ -629,8 +644,23 @@ function createLiveMarkdownDecorations(state) {
     decorations.push(Decoration.node(from, from + node.nodeSize, {
       class: 'is-current-writing-unit'
     }))
+    if (props.blockMenuEnabled) decorations.push(Decoration.widget(from + 1, () => {
+      const button = document.createElement('button')
+      button.type = 'button'
+      button.className = 'writing-unit-menu'
+      button.contentEditable = 'false'
+      button.textContent = '⋯'
+      button.setAttribute('aria-label', '当前文本块操作')
+      button.title = '当前文本块操作（也可右键或 Shift+F10）'
+      button.addEventListener('pointerdown', (event) => event.preventDefault())
+      button.addEventListener('click', (event) => { event.stopPropagation(); emit('context-menu', event, { keyboardTriggered: true, anchorRect: button.getBoundingClientRect() }) })
+      return button
+    }, { side: -1, key: `unit-menu:${node.attrs.unitId}`, stopEvent: () => true }))
     break
   }
+  if (props.taskUnitId) state.doc.descendants((node, pos) => {
+    if (node.type.name === 'writingUnit' && node.attrs.unitId === props.taskUnitId) decorations.push(Decoration.node(pos, pos + node.nodeSize, { class: 'is-task-writing-unit' }))
+  })
   for (let depth = $from.depth; depth > 0; depth -= 1) {
     const node = $from.node(depth)
     if (!node.isTextblock) continue
@@ -955,9 +985,8 @@ function openCommandMenu(view) {
   if (
     interactionComposing.value
     || compositionSettling.value
-    || props.blockComposerOpen
     || props.blockPreview?.text
-    || blocksPassiveInlineSuggestion(props.interactionOwner)
+    || [WRITING_INTERACTION_OWNER.IME, WRITING_INTERACTION_OWNER.MODAL, WRITING_INTERACTION_OWNER.QUICK_WORD].includes(props.interactionOwner)
   ) return false
   const { from, to } = view.state.selection
   const directParagraph = view.state.selection.$from
@@ -1012,7 +1041,8 @@ function handleWritingCommandBeforeInput(view, event) {
     selectionEmpty: view.state.selection.empty,
     nodeType: $from.parent.type.name,
     parentOffset: $from.parentOffset,
-    contentSize: $from.parent.content.size
+    contentSize: $from.parent.content.size,
+    textContent: $from.parent.textContent
   })) return false
   if (!openCommandMenu(view)) return false
   event.preventDefault()
@@ -1183,7 +1213,8 @@ const WritingCommandMenu = Extension.create({
             selectionEmpty: view.state.selection.empty,
             nodeType: $from.parent.type.name,
             parentOffset: $from.parentOffset,
-            contentSize: $from.parent.content.size
+            contentSize: $from.parent.content.size,
+            textContent: $from.parent.textContent
           })
           if (canOpen && (event.key === ' ' || event.key === '/')) {
             if (!openCommandMenu(view)) return false
@@ -1425,7 +1456,7 @@ function warnBlockedStructureEdit(reason = 'implicit-topology-change') {
 // 点击稿件面空白区域（段落下方/行尾之外的留白）：把 caret 放到离点击
 // 最近的文本块末尾，而不是让 DOM 选区落在根容器上与 PM state 脱节。
 // 右键菜单书签、后续输入都依赖两者一致。
-function placeCaretFromClick(view, event) {
+function placeCaretFromClick(view) {
   try {
     // 点空白 = 想在正文末尾继续写：caret 落到最后一个文本块的末尾。
     // posAtCoords 在留白处的返回值不可靠，不采用。
@@ -2195,6 +2226,9 @@ function bindScrollOwner() {
 
 watch(() => props.editable, (editable) => {
   editor.value?.setEditable(editable)
+})
+watch(() => props.taskUnitId, () => {
+  if (editor.value) editor.value.view.dispatch(editor.value.state.tr.setMeta(liveMarkdownPluginKey, true))
 })
 
 function applyExternalWritingDocument(nextDocument) {
@@ -3192,6 +3226,7 @@ function getCommandAvailability() {
       selectAll: false,
       splitUnit: false,
       mergePreviousUnit: false,
+      mergeNextUnit: false,
       moveUnitUp: false,
       moveUnitDown: false,
       bold: false,
@@ -3240,6 +3275,7 @@ function getCommandAvailability() {
     selectAll: currentEditor.state.doc.content.size > 0,
     splitUnit: Boolean(commands.splitWritingUnit?.()),
     mergePreviousUnit: Boolean(commands.mergeWritingUnit?.('previous')),
+    mergeNextUnit: Boolean(commands.mergeWritingUnit?.('next')),
     moveUnitUp: Boolean(commands.moveWritingUnit?.('up')),
     moveUnitDown: Boolean(commands.moveWritingUnit?.('down')),
     bold: currentEditor.isActive('bold'),
@@ -3370,6 +3406,12 @@ defineExpose({
   margin: 0;
   padding: 0;
 }
+.writing-unit-menu { position: absolute; inset-inline-start: -42px; top: 0; width: 24px; height: 28px; padding: 0; border: 0; border-radius: 4px; background: transparent; color: var(--text-secondary); font: 20px/1 var(--font-sans); cursor: pointer; opacity: 0; }
+.is-current-writing-unit:hover > .writing-unit-menu, .writing-unit-menu:focus-visible { opacity: 1; }
+.writing-unit-menu:hover { background: var(--surface-secondary); }
+.writing-unit-menu:focus-visible { outline: 2px solid var(--accent-primary); }
+.writing-notebook-editor:not([data-block-boundaries="hidden"]) .ProseMirror > section.is-task-writing-unit::before { opacity: .4; border-inline-start-style: dashed; }
+@media (pointer: coarse) { .writing-unit-menu { width: 44px; height: 44px; inset-inline-start: -30px; opacity: .6; } }
 
 .writing-notebook-editor__surface .ProseMirror > section[data-writing-unit]:not(:first-child) {
   margin-top: 0.62em;
@@ -3495,7 +3537,7 @@ defineExpose({
   .writing-unit-gap__action small { display: none; }
 }
 
-.writing-notebook-editor__surface section[data-writing-unit] > * {
+.writing-notebook-editor__surface section[data-writing-unit] > :not(.writing-unit-menu) {
   position: relative;
   margin: 0 0 var(--notebook-paragraph-gap, 1.05em);
   padding-inline-start: 12px;
@@ -3538,15 +3580,30 @@ defineExpose({
   pointer-events: none;
 }
 
-.writing-notebook-editor__surface .ProseMirror-focused section[data-writing-unit].is-current-writing-unit::before {
+.writing-notebook-editor__surface .ProseMirror > section[data-writing-unit]::before {
   position: absolute;
   inset-inline-start: -14px;
-  top: 0.42em;
-  bottom: auto;
-  width: 1px;
-  height: 1em;
+  top: 0;
+  bottom: 0;
+  width: 5px;
   content: '';
-  background: color-mix(in srgb, var(--archive-olive, #1f4d7a) 34%, transparent);
+  border-inline-start: 1px solid var(--text-secondary);
+  border-block: 1px solid var(--text-secondary);
+  opacity: 0;
+  pointer-events: none;
+}
+.writing-notebook-editor[data-block-boundaries="all"] .ProseMirror > section[data-writing-unit]::before {
+  opacity: .18;
+}
+.writing-notebook-editor:not([data-block-boundaries="hidden"]) .ProseMirror > section[data-writing-unit]:hover::before {
+  opacity: .28;
+}
+.writing-notebook-editor:not([data-block-boundaries="hidden"]) .ProseMirror > section[data-writing-unit].is-current-writing-unit::before {
+  opacity: .55;
+  border-color: var(--accent-primary);
+}
+.writing-notebook-editor[data-block-boundaries] .ProseMirror > section[data-writing-unit]::after {
+  display: none;
 }
 
 .writing-notebook-editor__surface .ProseMirror-focused .is-live-markdown-active::before {
@@ -3567,8 +3624,9 @@ defineExpose({
 }
 
 @media (max-width: 520px) {
-  .writing-notebook-editor__surface .ProseMirror-focused section[data-writing-unit].is-current-writing-unit::before {
-    inset-inline-start: 2px;
+  .writing-unit-menu { inset-inline-start: -28px; width: 28px; opacity: .6; }
+  .writing-notebook-editor__surface .ProseMirror > section[data-writing-unit]::before {
+    inset-inline-start: -8px;
   }
 }
 

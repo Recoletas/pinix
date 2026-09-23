@@ -29,8 +29,11 @@ export const STORAGE_KEYS = {
   WRITING_HISTORY_PREFERENCES: 'writing_history_preferences_v1',
   WRITING_BLOCK_HISTORY: 'writing_block_history_v1',
   WRITING_RECOVERY_DRAFTS: 'writing_recovery_drafts_v1',
+  WRITING_TYPOGRAPHY: 'writing_typography',
+  AUTHORING_REVIEW_RUNS: 'authoring_review_runs_v1',
   NARRATIVE_ASSETS: 'narrative_assets_v1',
   MEMORY_CANDIDATES: 'memory_candidates_v1',
+  MEMORY_EXTRACTION_JOBS: 'memory_extraction_jobs_v1',
   STORYBOARD_DOCUMENTS: 'storyboard_documents_v1',
   STORYBOARD_SNAPSHOTS: 'storyboard_snapshots_v1',
 
@@ -58,6 +61,7 @@ export const STORAGE_KEYS = {
   VIDEO_MODEL_CONFIGS: 'video_model_configs',
   VIDEO_MODEL_SELECTED: 'video_model_selected',
   MEDIA_ASSETS: 'media_assets_v1',
+  IMAGE_GENERATION_RUNS: 'image_generation_runs_v1',
   COMIC_PAGES: 'comic_pages_v1',
 
   // 文本模型配置 (配置列表 + 新增模式, 同图片/视频)
@@ -128,8 +132,8 @@ export function getItem(key) {
   try {
     const raw = localStorage.getItem(key)
     return raw ? JSON.parse(raw) : null
-  } catch (e) {
-    console.warn(`[storage] getItem failed for key: ${key}`, e)
+  } catch {
+
     return null
   }
 }
@@ -142,8 +146,8 @@ export function setItem(key, value) {
     localStorage.setItem(key, JSON.stringify(value))
     scheduleNativeStorageMirror()
     return true
-  } catch (e) {
-    console.warn(`[storage] setItem failed for key: ${key}`, e)
+  } catch {
+
     return false
   }
 }
@@ -154,8 +158,8 @@ export function setItem(key, value) {
 export function getTextItem(key) {
   try {
     return localStorage.getItem(key) || ''
-  } catch (e) {
-    console.warn(`[storage] getTextItem failed for key: ${key}`, e)
+  } catch {
+
     return ''
   }
 }
@@ -168,8 +172,8 @@ export function setTextItem(key, value) {
     localStorage.setItem(key, String(value ?? ''))
     scheduleNativeStorageMirror()
     return true
-  } catch (e) {
-    console.warn(`[storage] setTextItem failed for key: ${key}`, e)
+  } catch {
+
     return false
   }
 }

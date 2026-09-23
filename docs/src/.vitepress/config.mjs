@@ -3,7 +3,7 @@ import { defineConfig } from 'vitepress'
 // 本地开发走 :5174，不和前端 Vite (:5173) 抢端口
 // base 留 '/'; 真要部署到 GitHub Pages (recoletas.github.io/Pinax) 时改为 '/Pinax/'
 export default defineConfig({
-  title: 'Pinax 内文档',
+  title: 'Pinix 内核文档',
   description: '项目内文档框架 — 高信号、agent 友好',
   cleanUrls: true,
   lastUpdated: true,
@@ -17,11 +17,12 @@ export default defineConfig({
   themeConfig: {
     nav: [
       { text: '首页', link: '/' },
+      { text: '组员上手', link: 'https://github.com/Recoletas/pinix/blob/main/docs/getting-started.md' },
       {
         text: '外部',
         items: [
-          { text: 'GitHub', link: 'https://github.com/Recoletas/Pinax' },
-          { text: '用户手册 (GitHub)', link: 'https://github.com/Recoletas/Pinax/tree/main/docs/user-manual' },
+          { text: 'Pinix GitHub', link: 'https://github.com/Recoletas/pinix' },
+          { text: '用户手册 (GitHub)', link: 'https://github.com/Recoletas/pinix/tree/main/docs/user-manual' },
         ],
       },
     ],
@@ -63,8 +64,8 @@ export default defineConfig({
           { text: 'superpowers/plans/ (历史实施计划)', link: 'https://github.com/Recoletas/Pinax/tree/main/docs/superpowers/plans' },
           { text: 'superpowers/notes/ (perf-overlay 等)', link: 'https://github.com/Recoletas/Pinax/tree/main/docs/superpowers/notes' },
           { text: 'plan/ (历史迭代计划)', link: 'https://github.com/Recoletas/Pinax/tree/main/docs/plan' },
-          { text: 'LOG.md (开发日志)', link: 'https://github.com/Recoletas/Pinax/blob/main/docs/LOG.md' },
-          { text: 'PLAN.md (项目主线)', link: 'https://github.com/Recoletas/Pinax/blob/main/docs/PLAN.md' },
+          { text: 'Pinix LOG.md', link: 'https://github.com/Recoletas/pinix/blob/main/docs/LOG.md' },
+          { text: 'Pinix PLAN.md', link: 'https://github.com/Recoletas/pinix/blob/main/docs/PLAN.md' },
         ],
       },
     ],
@@ -72,7 +73,7 @@ export default defineConfig({
     search: { provider: 'local' },
 
     socialLinks: [
-      { icon: 'github', link: 'https://github.com/Recoletas/Pinax' },
+      { icon: 'github', link: 'https://github.com/Recoletas/pinix' },
     ],
 
     footer: {

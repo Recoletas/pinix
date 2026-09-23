@@ -5,35 +5,16 @@
       v-if="writingTypography.zen"
       class="wall__zen-exit"
       type="button"
-      title="退出专注全屏（Esc）"
+      :title="tr(&quot;退出专注全屏（Esc）&quot;)"
       @click="toggleWritingZen"
-    >退出全屏</button>
-    <!-- 软木顶栏 — 单行 64-80px 功能薄条: 书选择 / 保存状态 / 4 个功能 tab + 返回 + 主题 -->
-    <!-- 软木顶栏 — 单行功能薄条：编辑器工具 / 保存状态 / 章节抽屉 / 更多。
-         书页签只在多书时出现：单书与 AppShell 页签信息重复，先视觉降重。 -->
+    >{{ tr('退出全屏') }}</button>
+    <!-- 页面内只保留编辑工具、保存反馈与章节目录；作品切换由全局标签和首页负责。 -->
     <div class="wall__cork" :inert="illustratorBlocking ? '' : undefined">
-      <div v-if="books.length > 1" class="authoring-book-tabs" role="tablist" aria-label="打开的书稿">
-        <button
-          v-for="book in books"
-          :key="book.id"
-          class="authoring-book-tab"
-          :class="{ 'is-active': selectedBookId === book.id }"
-          type="button"
-          role="tab"
-          :aria-selected="selectedBookId === book.id"
-          :title="book.title"
-          @click="openBook(book.id)"
-        >
-          <WorkbenchIcon name="book" :size="14" />
-          <span>{{ book.title }}</span>
-        </button>
-        <button class="authoring-book-tab__new" type="button" title="新建书稿" aria-label="新建书稿" @click="createNewBook">＋</button>
-      </div>
 
       <div id="authoring-editor-toolbar-host" class="authoring-editor-toolbar-host"></div>
 
-      <div v-if="saveFeedbackVisible" class="wall__save-chip" :class="`is-${saveStatus}`" :aria-label="`保存状态`">
-        <span class="wall__save-chip-state">{{ stampStateText }}</span>
+      <div v-if="saveFeedbackVisible" class="wall__save-chip" :class="`is-${saveStatus}`" :aria-label="tr('保存状态')">
+        <span class="wall__save-chip-state">{{ tr(stampStateText) }}</span>
       </div>
 
       <button
@@ -45,7 +26,7 @@
         @click.stop="openChapterDrawer"
       >
         <WorkbenchIcon name="panel-left" :size="15" />
-        <span>{{ currentChapterTitle || '章节' }}</span>
+        <span>{{ tr('章节目录') }}</span>
       </button>
 
       <div class="wall__tabs">
@@ -54,37 +35,38 @@
           class="wall__tab"
           type="button"
           :aria-expanded="moreMenuOpen.toString()"
-          aria-label="更多写作操作"
-          title="更多写作操作"
+          :aria-label="tr(&quot;更多写作操作&quot;)"
+          :title="tr(&quot;更多写作操作&quot;)"
           @pointerdown="freezeMobileToolSource"
           @click.stop="toggleMoreMenu($event)"
         >
           <WorkbenchIcon name="more" :size="16" />
-          <span>{{ chapterShelfSheetMode ? '工具' : '更多' }}</span>
+          <span>{{ chapterShelfSheetMode ? tr('工具') : tr('更多') }}</span>
         </button>
         <Teleport to="body">
           <!-- 工具条是 42px 单行 + overflow 裁切，absolute 菜单会被整体裁没（死按钮）；
                菜单固定定位到触发按钮下方，点击任意位置或 Esc 关闭。 -->
-          <div v-if="moreMenuOpen" class="wall__more-menu is-fixed-menu" :style="moreMenuStyle" role="menu" aria-label="更多写作操作" @click.stop>
-            <div class="wall__more-tools" aria-label="写作工具">
-              <button type="button" role="menuitem" @pointerdown="freezeReviewSource" @click="moreAction(openReviewPanel)">校对</button>
-              <button type="button" role="menuitem" @pointerdown="freezeSearchSource" @click="moreAction(openSearchPanel)">查找</button>
-              <button type="button" role="menuitem" @click="moreAction(toggleQuickWords)">快捷词</button>
-              <button type="button" role="menuitem" @click="moreAction(openNameGenerator)">取名</button>
-              <button type="button" role="menuitem" @click="moreAction(() => selectInspectorTool('dual'))">双栏</button>
-              <button type="button" role="menuitem" data-test="mobile-illustrator-action" @click="openIllustratorFromMobileTools">画师</button>
+          <div v-if="moreMenuOpen" class="wall__more-menu is-fixed-menu" :style="moreMenuStyle" role="menu" :aria-label="tr(&quot;更多写作操作&quot;)" @click.stop>
+            <div class="wall__more-tools" :aria-label="tr(&quot;写作工具&quot;)">
+              <button type="button" role="menuitem" @pointerdown="freezeReviewSource" @click="moreAction(openReviewPanel)">{{ tr('校对') }}</button>
+              <button type="button" role="menuitem" @pointerdown="freezeSearchSource" @click="moreAction(openSearchPanel)">{{ tr('查找') }}</button>
+              <button type="button" role="menuitem" @click="moreAction(toggleQuickWords)">{{ tr('快捷词') }}</button>
+              <button type="button" role="menuitem" @click="moreAction(openNameGenerator)">{{ tr('取名') }}</button>
+              <button type="button" role="menuitem" @click="moreAction(() => selectInspectorTool('dual'))">{{ tr('双栏') }}</button>
+              <button type="button" role="menuitem" data-test="mobile-illustrator-action" @click="openIllustratorFromMobileTools">{{ tr('生图') }}</button>
             </div>
-            <button type="button" role="menuitem" data-test="more-reopen-first-run" @click="moreAction(reopenFirstRunGuidance)">继续创作指引</button>
-            <button type="button" role="menuitem" data-test="more-backup-settings" @click="moreAction(openBackupSettings)">备份与恢复</button>
-            <button type="button" role="menuitem" @click="moreAction(exportCurrentChapterManuscript)" :disabled="!selectedChapterId">导出当前章节</button>
-            <button type="button" role="menuitem" @click="moreAction(exportCurrentBookManuscript)" :disabled="!selectedBookId">导出整本书</button>
-            <button type="button" role="menuitem" @click="moreAction(openManuscriptImport)">导入 TXT / Markdown</button>
-            <button type="button" role="menuitem" @click="moreAction(exportChapterStoryboardDraft)" :disabled="!selectedChapterId">导出章节分镜</button>
-            <button type="button" role="menuitem" @click="moreAction(openAssetInbox)">素材收件箱</button>
-            <button type="button" role="menuitem" @click="moreAction(openMaterialsPage)">素材库</button>
-            <button type="button" role="menuitem" :aria-pressed="inlineSuggestionEnabled.toString()" @click="moreAction(toggleInlineSuggestion)">{{ inlineSuggestionEnabled ? '自动联想：开' : '自动联想：关' }}</button>
-            <button type="button" role="menuitem" @click="moreAction(goToAdventure)">回到冒险</button>
-            <button type="button" role="menuitem" @click="moreAction(goBack)">返回首页</button>
+            <button type="button" role="menuitem" data-test="more-reopen-first-run" @click="moreAction(reopenFirstRunGuidance)">{{ tr('继续创作指引') }}</button>
+            <button type="button" role="menuitem" @click="moreAction(createNewBook)">{{ tr('新建书稿') }}</button>
+            <button type="button" role="menuitem" data-test="more-backup-settings" @click="moreAction(openBackupSettings)">{{ tr('备份与恢复') }}</button>
+            <button type="button" role="menuitem" @click="moreAction(exportCurrentChapterManuscript)" :disabled="!selectedChapterId">{{ tr('导出当前章节') }}</button>
+            <button type="button" role="menuitem" @click="moreAction(exportCurrentBookManuscript)" :disabled="!selectedBookId">{{ tr('导出整本书') }}</button>
+            <button type="button" role="menuitem" @click="moreAction(openManuscriptImport)">{{ tr('导入 TXT / Markdown') }}</button>
+            <button type="button" role="menuitem" @click="moreAction(exportChapterStoryboardDraft)" :disabled="!selectedChapterId">{{ tr('导出章节分镜') }}</button>
+            <button type="button" role="menuitem" @click="moreAction(openAssetInbox)">{{ tr('素材收件箱') }}</button>
+            <button type="button" role="menuitem" @click="moreAction(openMaterialsPage)">{{ tr('素材库') }}</button>
+            <button type="button" role="menuitem" :aria-pressed="inlineSuggestionEnabled.toString()" @click="moreAction(toggleInlineSuggestion)">{{ inlineSuggestionEnabled ? tr('自动联想：开') : tr('自动联想：关') }}</button>
+            <button type="button" role="menuitem" @click="moreAction(goToAdventure)">{{ tr('回到冒险') }}</button>
+            <button type="button" role="menuitem" @click="moreAction(goBack)">{{ tr('返回首页') }}</button>
           </div>
         </Teleport>
         <Teleport to="body">
@@ -94,27 +76,27 @@
             class="shelf-context-menu"
             :style="{ position: 'fixed', top: `${shelfContextMenu.y}px`, left: `${shelfContextMenu.x}px` }"
             role="menu"
-            :aria-label="shelfContextMenu.kind === 'chapter' ? '章节操作' : '卷操作'"
+            :aria-label="shelfContextMenu.kind === 'chapter' ? tr('章节操作') : tr('卷操作')"
             @click.stop
             @contextmenu.prevent.stop
           >
             <template v-if="shelfContextMenu.kind === 'chapter'">
-              <button type="button" role="menuitem" @click="shelfMenuAction((id) => selectChapter(id))">打开章节</button>
-              <button type="button" role="menuitem" @click="shelfMenuAction(openChapterInDual)">在双栏打开</button>
-              <button type="button" role="menuitem" @click="shelfMenuAction(renameChapterFromShelf)">重命名</button>
-              <button type="button" role="menuitem" @click="shelfMenuAction(() => exportCurrentChapterManuscript())">导出本章</button>
-              <button type="button" role="menuitem" @click="shelfMenuAction(() => selectInspectorTool('history'))">历史版本</button>
+              <button type="button" role="menuitem" @click="shelfMenuAction((id) => selectChapter(id))">{{ tr('打开章节') }}</button>
+              <button type="button" role="menuitem" @click="shelfMenuAction(openChapterInDual)">{{ tr('在双栏打开') }}</button>
+              <button type="button" role="menuitem" @click="shelfMenuAction(renameChapterFromShelf)">{{ tr('重命名') }}</button>
+              <button type="button" role="menuitem" @click="shelfMenuAction(() => exportCurrentChapterManuscript())">{{ tr('导出本章') }}</button>
+              <button type="button" role="menuitem" @click="shelfMenuAction(() => selectInspectorTool('history'))">{{ tr('历史版本') }}</button>
               <div class="shelf-menu-divider"></div>
-              <button type="button" role="menuitem" class="is-danger" @click="shelfMenuAction(deleteChapterFromShelf)">删除本章</button>
+              <button type="button" role="menuitem" class="is-danger" @click="shelfMenuAction(deleteChapterFromShelf)">{{ tr('删除本章') }}</button>
             </template>
             <template v-else>
-              <button type="button" role="menuitem" @click="shelfMenuAction(() => createNewChapter())">新建章节</button>
-              <button type="button" role="menuitem" @click="shelfMenuAction(() => exportCurrentBookManuscript())">导出整本书</button>
+              <button type="button" role="menuitem" @click="shelfMenuAction(() => createNewChapter())">{{ tr('新建章节') }}</button>
+              <button type="button" role="menuitem" @click="shelfMenuAction(() => exportCurrentBookManuscript())">{{ tr('导出整本书') }}</button>
             </template>
           </div>
         </Teleport>
         <!-- 全局锁定主题2亮色：亮/暗切换隐藏（用户要求） -->
-        <button v-if="false" class="wall__tab wall__tab--mode" @click="toggleTheme" :title="isDark ? '切换亮色' : '切换暗色'" :aria-label="isDark ? '切换亮色' : '切换暗色'">
+        <button v-if="false" class="wall__tab wall__tab--mode" @click="toggleTheme" :title="isDark ? tr('切换亮色') : tr('切换暗色')" :aria-label="isDark ? tr('切换亮色') : tr('切换暗色')">
           <svg v-if="isDark" width="14" height="14" viewBox="0 0 14 14" fill="currentColor">
             <path d="M7 1v1.5M7 11.5V13M1 7h1.5M11.5 7H13M2.93 2.93l1.06 1.06M10.06 10.06l1.06 1.06M2.93 11.07l1.06-1.06M10.06 3.94l1.06-1.06"/>
           </svg>
@@ -134,11 +116,11 @@
       data-test="save-rescue"
       role="status"
     >
-      <span class="wall__save-rescue__text">{{ saveRescueText }}</span>
+      <span class="wall__save-rescue__text">{{ tr(saveRescueText) }}</span>
       <div class="wall__save-rescue__actions">
-        <button v-if="saveStatus === 'error'" type="button" data-test="save-rescue-retry" @click="retrySaveFromRescue">重试保存</button>
-        <button v-if="saveStatus === 'error'" type="button" data-test="save-rescue-export" @click="exportUnsavedManuscriptFromRescue">导出当前正文</button>
-        <button v-if="writingRecoveryDraft" type="button" data-test="save-rescue-recovery" @click="openRecoveryFromRescue">查看恢复稿</button>
+        <button v-if="saveStatus === 'error'" type="button" data-test="save-rescue-retry" @click="retrySaveFromRescue">{{ tr('重试保存') }}</button>
+        <button v-if="saveStatus === 'error'" type="button" data-test="save-rescue-export" @click="exportUnsavedManuscriptFromRescue">{{ tr('导出当前正文') }}</button>
+        <button v-if="writingRecoveryDraft" type="button" data-test="save-rescue-recovery" @click="openRecoveryFromRescue">{{ tr('查看恢复稿') }}</button>
       </div>
     </div>
 
@@ -146,7 +128,7 @@
       v-if="chapterDrawerOpen"
       class="wall__chapter-overlay"
       type="button"
-      aria-label="关闭章节列表"
+      :aria-label="tr(&quot;关闭章节列表&quot;)"
       @click="closeChapterDrawer"
     ></button>
 
@@ -156,24 +138,25 @@
       <aside
         id="writing-chapter-shelf"
         ref="chapterShelfRef"
-        class="wall__shelf"
+        class="wall__shelf workspace-sidebar"
         :class="{ 'is-mobile-open': chapterDrawerOpen }"
         :tabindex="chapterDrawerOpen ? -1 : undefined"
         :inert="chapterShelfSheetMode && !chapterDrawerOpen ? '' : undefined"
         :aria-hidden="chapterShelfSheetMode && !chapterDrawerOpen ? 'true' : undefined"
-        aria-label="章节书架"
+        :aria-label="tr(&quot;章节书架&quot;)"
       >
         <div class="wall__shelf-manuscript">
           <div class="authoring-chapter-search">
             <WorkbenchIcon name="search" :size="14" />
-            <input v-model="chapterShelfQuery" type="search" placeholder="搜索章节" aria-label="搜索章节" />
+            <input v-model="chapterShelfQuery" type="search" :placeholder="tr(&quot;搜索章节&quot;)" :aria-label="tr(&quot;搜索章节&quot;)" />
           </div>
 
           <div class="authoring-chapter-create">
-            <button class="is-primary" type="button" @click="createNewChapter" :disabled="!selectedBookId">新建章</button>
-            <button type="button" @click="createNewBook">新建书</button>
+            <button class="is-primary control-primary" type="button" @click="createNewChapter" :disabled="!selectedBookId">{{ tr('新建章') }}</button>
+            <button class="control-secondary" type="button" @click="createNewBook">{{ tr('新建书') }}</button>
           </div>
 
+          <ManuscriptLanguageSelect v-if="currentBook" :model-value="currentBook.manuscriptLanguage || ''" @update:model-value="setManuscriptLanguage" />
           <div v-if="selectedBookId" class="authoring-chapter-tree">
             <!-- 文本工作台 v3 正式文档树：构思/正文共用同一稿面。 -->
             <AuthoringIdeaShelf
@@ -207,13 +190,13 @@
               @close="notesExtractionSource = null" @saved="wt3RefreshDocs()" />
             <div class="authoring-chapter-group is-current" @contextmenu.prevent="openShelfContextMenu($event, 'volume')">
               <WorkbenchIcon name="folder" :size="14" />
-              <span>第一卷</span>
-              <small>{{ chapters.length }} 章</small>
+              <span>{{ tr('第一卷') }}</span>
+              <small>{{ tr('{length} 章', { length: chapters.length }) }}</small>
             </div>
             <div
               v-for="entry in visibleChapterEntries"
               :key="entry.chapter.id"
-              class="authoring-chapter-row"
+              class="authoring-chapter-row workspace-nav-item workspace-nav-item--tree"
               :class="{
                 'is-active': selectedChapterId === entry.chapter.id,
                 'is-dragging': dragIndex === entry.index,
@@ -221,7 +204,11 @@
               }"
               draggable="true"
               role="button"
-              :aria-label="`${chapterRowLabel(entry.index, entry.chapter.title)} · 拖拽排序`"
+              tabindex="0"
+              :aria-pressed="selectedChapterId === entry.chapter.id"
+              @keydown.enter.prevent="selectChapter(entry.chapter.id)"
+              @keydown.space.prevent="selectChapter(entry.chapter.id)"
+              :aria-label="tr('{value0} · 拖拽排序', { value0: chapterRowLabel(entry.index, entry.chapter.title) })"
               :aria-grabbed="dragIndex === entry.index ? 'true' : 'false'"
               :aria-dropeffect="dropTargetIndex === entry.index ? 'move' : 'none'"
               @click="selectChapter(entry.chapter.id)"
@@ -232,13 +219,13 @@
               @drop="onChapterDrop($event, entry.index, selectedBookId)"
               @dragend="onChapterDragEnd"
             >
-              <span class="authoring-chapter-row__title">
+              <span class="authoring-chapter-row__title workspace-nav-label">
                 <span class="authoring-chapter-row__ordinal">{{ chapterRowParts(entry.index, entry.chapter.title).ordinal }}</span>
                 <span class="authoring-chapter-row__name">{{ chapterRowParts(entry.index, entry.chapter.title).name }}</span>
               </span>
-              <span class="authoring-chapter-row__count">{{ (entry.chapter.wordCount || 0).toLocaleString() }}</span>
+              <span class="authoring-chapter-row__count workspace-nav-meta">{{ countWritingText(getChapterMarkdown(entry.chapter), currentBook?.manuscriptLanguage).toLocaleString(uiLocale) }}</span>
             </div>
-            <p v-if="!visibleChapterEntries.length" class="authoring-chapter-empty">没有匹配的章节</p>
+            <p v-if="!visibleChapterEntries.length" class="authoring-chapter-empty">{{ tr('没有匹配的章节') }}</p>
           </div>
 
           <!-- 书与世界书显式绑定（Task 2）：一行文字 + 文字动作，不加卡片/徽标。 -->
@@ -247,33 +234,33 @@
               <select
                 v-model="bindingDraftWorldbookId"
                 class="wall__binding-select"
-                aria-label="选择要绑定的世界书"
+                :aria-label="tr(&quot;选择要绑定的世界书&quot;)"
               >
-                <option value="">暂不绑定</option>
+                <option value="">{{ tr('暂不绑定') }}</option>
                 <option v-for="wb in worldStore.worldbooksIndex" :key="wb.id" :value="String(wb.id)">{{ wb.name || wb.id }}</option>
               </select>
-              <button class="wall__shelf-pin-btn" type="button" data-test="confirm-binding" @click="confirmBindingSelect">确定</button>
-              <button class="wall__shelf-pin-btn" type="button" @click="bindingSelectOpen = false">取消</button>
+              <button class="wall__shelf-pin-btn" type="button" data-test="confirm-binding" @click="confirmBindingSelect">{{ tr('确定') }}</button>
+              <button class="wall__shelf-pin-btn" type="button" @click="bindingSelectOpen = false">{{ tr('取消') }}</button>
             </template>
             <template v-else>
               <button
                 class="wall__binding-compact"
                 type="button"
                 data-test="bind-worldbook"
-                :title="bookWorldbookStatus.status === 'bound' ? `当前世界书：${boundWorldbook?.name || bookWorldbookStatus.worldbook?.name || bookWorldbookStatus.worldbookId}，点击更换` : '关联世界书'"
+                :title="bookWorldbookStatus.status === 'bound' ? tr('当前世界书：{value0}，点击更换', { value0: boundWorldbook?.name || bookWorldbookStatus.worldbook?.name || bookWorldbookStatus.worldbookId }) : tr('关联世界书')"
                 @click="openBindingSelect"
               >
                 <WorkbenchIcon name="book" :size="13" />
                 <span v-if="bookWorldbookStatus.status === 'bound'">{{ boundWorldbook?.name || bookWorldbookStatus.worldbook?.name || bookWorldbookStatus.worldbookId }}</span>
-                <span v-else-if="bookWorldbookStatus.status === 'missing'" class="is-missing" data-test="worldbook-missing">世界书已缺失</span>
-                <span v-else>关联世界书</span>
+                <span v-else-if="bookWorldbookStatus.status === 'missing'" class="is-missing" data-test="worldbook-missing">{{ tr('世界书已缺失') }}</span>
+                <span v-else>{{ tr('关联世界书') }}</span>
               </button>
             </template>
           </div>
         </div>
 
         <!-- 本章现场（Task 1.3 挂载现场条）；两行 grid 的 auto 行，不随稿件滚动。 -->
-        <div class="wall__shelf-scene" aria-label="本章现场">
+        <div class="wall__shelf-scene" :aria-label="tr(&quot;本章现场&quot;)">
           <AuthoringSceneRail
             :projection="sceneProjection"
             @open-detail="openSceneDetail"
@@ -287,16 +274,16 @@
       </aside>
 
       <!-- 中：卷宗稿纸（中央主线） -->
-      <section class="wall__dossier" :data-active-pane="activeWritingPane === 'main' ? 'true' : 'false'" aria-label="章节正文卷宗">
+      <section class="wall__dossier" :data-active-pane="activeWritingPane === 'main' ? 'true' : 'false'" :aria-label="tr(&quot;章节正文卷宗&quot;)">
         <template v-if="!selectedBookId">
           <div class="wall__dossier-empty">
             <div class="wall__empty-copy">
-              <span class="wall__empty-kicker">空白书稿</span>
-              <strong>尚未建立书稿</strong>
+              <span class="wall__empty-kicker">{{ tr('空白书稿') }}</span>
+              <strong>{{ tr('尚未建立书稿') }}</strong>
             </div>
             <div class="wall__empty-actions">
-              <button class="wall__pin-cta" type="button" @click="createNewBook">新建书稿</button>
-              <button class="wall__pin-link" type="button" data-test="empty-import-manuscript" @click="openManuscriptImport">导入 TXT / Markdown</button>
+              <button class="wall__pin-cta" type="button" @click="createNewBook">{{ tr('新建书稿') }}</button>
+              <button class="wall__pin-link" type="button" data-test="empty-import-manuscript" @click="openManuscriptImport">{{ tr('导入 TXT / Markdown') }}</button>
             </div>
           </div>
         </template>
@@ -304,11 +291,11 @@
         <template v-else-if="!selectedChapterId">
           <div class="wall__dossier-empty">
             <div class="wall__empty-copy">
-              <span class="wall__empty-kicker">空白章节</span>
-              <strong>尚未建立章节</strong>
+              <span class="wall__empty-kicker">{{ tr('空白章节') }}</span>
+              <strong>{{ tr('尚未建立章节') }}</strong>
             </div>
             <div class="wall__empty-actions">
-              <button class="wall__pin-cta" type="button" @click="createNewChapter">建立第一章</button>
+              <button class="wall__pin-cta" type="button" @click="createNewChapter">{{ tr('建立第一章') }}</button>
             </div>
           </div>
         </template>
@@ -318,119 +305,118 @@
             <Teleport to="#authoring-editor-toolbar-host">
             <div class="editor-toolbar">
               <div class="toolbar-group">
-                <button class="tool-btn" type="button" title="撤销当前活动窗（Ctrl/Cmd+Z）" :disabled="activeWritingMutationLocked || !activeNotebookCommandAvailability.undo" @click="undoNotebookEdit">撤销</button>
-                <button class="tool-btn" type="button" title="重做当前活动窗（Ctrl/Cmd+Shift+Z）" :disabled="activeWritingMutationLocked || !activeNotebookCommandAvailability.redo" @click="redoNotebookEdit">重做</button>
+                <button class="control-quiet tool-btn" type="button" :title="tr(&quot;撤销当前活动窗（Ctrl/Cmd+Z）&quot;)" :disabled="activeWritingMutationLocked || !activeNotebookCommandAvailability.undo" @click="undoNotebookEdit">{{ tr('撤销') }}</button>
+                <button class="control-quiet tool-btn" type="button" :title="tr(&quot;重做当前活动窗（Ctrl/Cmd+Shift+Z）&quot;)" :disabled="activeWritingMutationLocked || !activeNotebookCommandAvailability.redo" @click="redoNotebookEdit">{{ tr('重做') }}</button>
               </div>
               <div class="toolbar-sep"></div>
               <div class="toolbar-group">
                 <div class="toolbar-popover-anchor">
-                <button class="tool-btn" :class="{ active: showFontPanel }" type="button" :aria-expanded="showFontPanel.toString()" @click.stop="toggleFontPanel" title="正文排版设置">排版</button>
+                <button class="control-quiet tool-btn" :class="{ active: showFontPanel }" type="button" :aria-expanded="showFontPanel.toString()" @click.stop="toggleFontPanel" :title="tr(&quot;正文排版设置&quot;)">{{ tr('排版') }}</button>
                 <div class="font-panel" v-if="showFontPanel" :style="fontPanelStyle" @click.stop>
-                  <div class="fp-row"><span class="fp-label">字体</span>
+                  <div class="fp-row"><span class="fp-label">{{ tr('字体') }}</span>
                     <select class="fp-select" :value="writingTypography.fontKey" @change="writingTypography.setFontKey($event.target.value)">
-                      <option v-for="option in writingFontOptions" :key="option.key" :value="option.key">{{ option.label }}</option>
+                      <option v-for="option in writingFontOptions" :key="option.key" :value="option.key">{{ tr(option.label) }}</option>
                     </select>
                   </div>
-                  <div class="fp-row"><span class="fp-label">大小</span>
+                  <div class="fp-row"><span class="fp-label">{{ tr('大小') }}</span>
                     <div class="fp-size-btns">
-                      <button class="fp-btn" @click="adjustFontSize(-1)" title="缩小" :disabled="writingTypography.fontSize <= MIN_FONT_SIZE">A-</button>
+                      <button class="fp-btn" @click="adjustFontSize(-1)" :title="tr(&quot;缩小&quot;)" :disabled="writingTypography.fontSize <= MIN_FONT_SIZE">A-</button>
                       <span class="fp-size-val">{{ editorFontSize }}</span>
-                      <button class="fp-btn" @click="adjustFontSize(1)" title="放大" :disabled="writingTypography.fontSize >= MAX_FONT_SIZE">A+</button>
+                      <button class="fp-btn" @click="adjustFontSize(1)" :title="tr(&quot;放大&quot;)" :disabled="writingTypography.fontSize >= MAX_FONT_SIZE">A+</button>
                     </div>
                   </div>
-                  <div class="fp-row"><span class="fp-label">行距</span>
+                  <div class="fp-row"><span class="fp-label">{{ tr('行距') }}</span>
                     <select class="fp-select" :value="writingTypography.lineHeight" @change="writingTypography.setLineHeight($event.target.value)">
                       <option v-for="lh in [1.5, 1.7, 1.8, 1.9, 2.0, 2.2]" :key="lh" :value="lh">{{ lh }}</option>
                     </select>
                   </div>
-                  <div class="fp-row"><span class="fp-label">首行</span>
+                  <div class="fp-row"><span class="fp-label">{{ tr('首行') }}</span>
                     <button class="fp-btn fp-btn--text" type="button" :aria-pressed="writingTypography.firstLineIndent.toString()" @click="writingTypography.toggleFirstLineIndent()">
-                      {{ writingTypography.firstLineIndent ? '缩进两字' : '不缩进' }}
+                      {{ writingTypography.firstLineIndent ? tr('缩进两字') : tr('不缩进') }}
                     </button>
                   </div>
-                  <div class="fp-row"><span class="fp-label">段距</span>
+                  <div class="fp-row"><span class="fp-label">{{ tr('段距') }}</span>
                     <select class="fp-select" :value="writingTypography.paragraphGap" @change="writingTypography.setParagraphGap($event.target.value)">
-                      <option :value="0.65">紧凑</option>
-                      <option :value="1.05">标准</option>
-                      <option :value="1.45">宽松</option>
+                      <option :value="0.65">{{ tr('紧凑') }}</option>
+                      <option :value="1.05">{{ tr('标准') }}</option>
+                      <option :value="1.45">{{ tr('宽松') }}</option>
                     </select>
                   </div>
-                  <div class="fp-row"><span class="fp-label">打字机</span>
-                    <button class="fp-btn fp-btn--text" type="button" :aria-pressed="writingTypography.typewriter.toString()" title="光标行保持屏幕中央（Ctrl/Cmd+Alt+T）" @click="writingTypography.toggleTypewriter()">
-                      {{ writingTypography.typewriter ? '开' : '关' }}
+                  <div class="fp-row"><span class="fp-label">{{ tr('打字机') }}</span>
+                    <button class="fp-btn fp-btn--text" type="button" :aria-pressed="writingTypography.typewriter.toString()" :title="tr(&quot;光标行保持屏幕中央（Ctrl/Cmd+Alt+T）&quot;)" @click="writingTypography.toggleTypewriter()">
+                      {{ writingTypography.typewriter ? tr('开') : tr('关') }}
                     </button>
                   </div>
-                  <div class="fp-row"><span class="fp-label">聚焦</span>
-                    <button class="fp-btn fp-btn--text" type="button" :aria-pressed="writingTypography.focusParagraph.toString()" title="淡化非当前段落（Ctrl/Cmd+Alt+F）" @click="writingTypography.toggleFocusParagraph()">
-                      {{ writingTypography.focusParagraph ? '开' : '关' }}
+                  <div class="fp-row"><span class="fp-label">{{ tr('聚焦') }}</span>
+                    <button class="fp-btn fp-btn--text" type="button" :aria-pressed="writingTypography.focusParagraph.toString()" :title="tr(&quot;淡化非当前段落（Ctrl/Cmd+Alt+F）&quot;)" @click="writingTypography.toggleFocusParagraph()">
+                      {{ writingTypography.focusParagraph ? tr('开') : tr('关') }}
                     </button>
                   </div>
                 </div>
                 </div>
-                <button class="tool-btn" :class="{ active: showQuickWords }" type="button" :aria-expanded="showQuickWords.toString()" @click.stop="toggleQuickWords" title="管理写作快捷词">快捷词</button>
-                <button class="tool-btn" :class="{ active: showNameGen }" type="button" :aria-expanded="showNameGen.toString()" @click.stop="openNameGenerator" title="快速取名">取名</button>
+                <button class="control-quiet tool-btn" :class="{ active: showQuickWords }" type="button" :aria-expanded="showQuickWords.toString()" @click.stop="toggleQuickWords" :title="tr(&quot;管理写作快捷词&quot;)">{{ tr('快捷词') }}</button>
+                <button class="control-quiet tool-btn" :class="{ active: showNameGen }" type="button" :aria-expanded="showNameGen.toString()" @click.stop="openNameGenerator" :title="tr(&quot;快速取名&quot;)">{{ tr('取名') }}</button>
                 <button
                   ref="illustratorTriggerRef"
-                  class="tool-btn authoring-illustrator-trigger"
+                  class="control-quiet tool-btn authoring-illustrator-trigger"
                   :class="{ active: illustratorOpen }"
                   type="button"
                   :aria-expanded="illustratorOpen.toString()"
-                  title="根据当前选区或文本块生成插画"
+                  :title="tr(&quot;根据当前选区或文本块生成插画&quot;)"
                   data-test="authoring-illustrator-trigger"
                   @pointerdown="freezeIllustratorSource"
                   @click.stop="openIllustrator"
-                ><WorkbenchIcon name="palette" :size="15" /><span>画师</span></button>
+                ><WorkbenchIcon name="image" :size="15" /><span>{{ tr('生图') }}</span></button>
               </div>
               <div class="toolbar-sep"></div>
               <div class="toolbar-group">
                 <button
-                  class="tool-btn"
+                  class="control-quiet tool-btn"
                   :class="{ active: writingTypography.zen }"
                   :aria-pressed="writingTypography.zen.toString()"
                   type="button"
-                  title="专注全屏：隐藏周边界面，Esc 退出（Ctrl/Cmd+Alt+Z）"
+                  :title="tr(&quot;专注全屏：隐藏周边界面，Esc 退出（Ctrl/Cmd+Alt+Z）&quot;)"
                   @click="toggleWritingZen"
-                >专注</button>
+                >{{ tr('专注') }}</button>
               </div>
               <div class="toolbar-sep"></div>
               <div v-if="editorMode === 'markdown'" class="toolbar-group">
                 <button
-                  class="tool-btn capture-selection-btn"
+                  class="control-quiet tool-btn capture-selection-btn"
                   type="button"
                   :disabled="!canCaptureSelection"
-                  title="把选中的文字收为素材"
+                  :title="tr(&quot;把选中的文字收为素材&quot;)"
                   data-test="capture-selection"
                   @click="captureSelectionAsAsset"
-                >收为素材</button>
+                >{{ tr('收为素材') }}</button>
                 <button
-                  class="tool-btn annotation-toolbar-btn"
+                  class="control-quiet tool-btn annotation-toolbar-btn"
                   :class="{ active: inspectorOpen && inspectorTab === 'comments' }"
                   type="button"
                   :disabled="!selectedText"
-                  title="为选中文字添加批注"
+                  :title="tr(&quot;为选中文字添加批注&quot;)"
                   @click="openAnnotationInspector"
-                >
-                  批注<span v-if="openAnnotationCount" class="annotation-toolbar-count">{{ openAnnotationCount }}</span>
+                >{{ tr('批注') }}<span v-if="openAnnotationCount" class="annotation-toolbar-count">{{ openAnnotationCount }}</span>
                 </button>
               </div>
               <div v-if="editorMode === 'markdown'" class="toolbar-sep"></div>
               <div class="toolbar-group">
                 <button
-                  class="tool-btn"
+                  class="control-quiet tool-btn"
                   :class="{ active: reviewPanelOpen }"
                   type="button"
-                  title="校对当前文稿"
+                  :title="tr(&quot;校对当前文稿&quot;)"
                   @pointerdown="freezeReviewSource"
                   @click.stop="openReviewPanel"
-                >校对</button>
+                >{{ tr('校对') }}</button>
                 <button
-                  class="tool-btn"
+                  class="control-quiet tool-btn"
                   :class="{ active: searchPanelOpen }"
                   type="button"
-                  title="查找当前章、全书、构思或设定"
+                  :title="tr(&quot;查找当前章、全书、构思或设定&quot;)"
                   @pointerdown="freezeSearchSource"
                   @click.stop="openSearchPanel"
-                >查找</button>
+                >{{ tr('查找') }}</button>
               </div>
               <div class="toolbar-spacer"></div>
             </div>
@@ -439,16 +425,16 @@
             <div class="wall__dossier-scroll">
             <header class="wall__dossier-head wall__chapter-head">
               <template v-if="wt3ActiveDoc">
-                <span class="wt3-badge">构思</span>
+                <span class="wt3-badge">{{ tr('构思') }}</span>
                 <strong class="wall__dossier-title wt3-doc-title">{{ wt3ActiveDoc.title }}</strong>
-                <button type="button" class="tool-btn sm wt3-back-btn" @click="closeExplorationDoc">返回正文</button>
+                <button type="button" class="control-quiet tool-btn sm wt3-back-btn" @click="closeExplorationDoc">{{ tr('返回正文') }}</button>
               </template>
               <template v-else>
                 <span v-if="selectedChapterOrdinalLabel" class="wall__chapter-ordinal" aria-hidden="true">{{ selectedChapterOrdinalLabel }}</span>
                 <input v-model="currentChapterTitle" type="text" class="wall__dossier-title"
                   :disabled="historyInteractionLocked" :aria-disabled="historyInteractionLocked.toString()"
                   :title="currentChapterTitle"
-                  :placeholder="selectedChapterOrdinalLabel ? '章名' : '章节标题'" @input="onTitleChange" aria-label="章节标题" />
+                  :placeholder="selectedChapterOrdinalLabel ? tr('章名') : tr('章节标题')" @input="onTitleChange" :aria-label="tr(&quot;章节标题&quot;)" />
               </template>
             </header>
 
@@ -486,6 +472,8 @@
               :atomic-undo-available="hasGhostAdoptionUndoBoundary || hasStructureUndoBoundary"
               :atomic-redo-available="hasGhostAdoptionRedoBoundary || hasStructureRedoBoundary"
               :history-locked="historyInteractionLocked"
+              block-menu-enabled
+              :task-unit-id="reviewPanelOpen && reviewWorkflow.invocation.value?.pane === 'main' ? reviewWorkflow.invocation.value.unitId || '' : ''"
               :before-destructive-edit="protectMainDestructiveEdit"
               :interaction-owner="writingInteractionOwner"
               :data-document-role="wt3ActiveDoc ? 'exploration' : 'manuscript'"
@@ -516,6 +504,7 @@
               @history-command="handleNotebookHistoryCommand"
               @ready="onNotebookReady"
               @input="onNotebookInput"
+              :lang="currentBook?.manuscriptLanguage === 'mixed' ? undefined : currentBook?.manuscriptLanguage || undefined"
               @beforeinput.capture="onWritingBeforeInput"
               @context-menu="showContextMenu"
             />
@@ -523,7 +512,7 @@
               v-if="activeWritingPane === 'main' && writingInteractionOwner === 'quick-word' && quickWordSuggestions.length"
               class="authoring-quick-word-strip"
               role="listbox"
-              aria-label="快捷词建议"
+              :aria-label="tr(&quot;快捷词建议&quot;)"
               @click.stop
             >
               <span>{{ quickWordPrefix }}</span>
@@ -547,7 +536,7 @@
                 :error="sceneCurationError"
               />
             </Teleport>
-            <Teleport v-else-if="interventionComposer.open && interventionComposer.phase !== 'ghosts'" :to="chapterShelfSheetMode ? 'body' : '#authoring-block-gap'">
+            <Teleport v-else-if="interventionComposer.open && interventionComposer.phase !== 'ghosts'" :to="rehearsalComposerHostRef || '#authoring-block-gap'">
               <AuthoringInterventionComposer
                 :target="interventionComposer.target"
                 :original-text="interventionComposer.originalText"
@@ -592,7 +581,7 @@
                 @close="closeInterventionComposer"
               />
             </Teleport>
-            <Teleport v-else-if="blockComposer.open && !blockPreview && !sceneLaboratory.open" to="#authoring-block-gap">
+            <Teleport v-else-if="blockComposer.open && !blockPreview && !sceneLaboratory.open" :to="rehearsalComposerHostRef || '#authoring-block-gap'">
               <AuthoringBlockComposer ref="blockComposerRef" :target="blockComposer.target" :empty-chapter="isEmptyChapter"
                 :projection="sceneProjection" :people="composerPeople" :generating="authoringTaskBusy"
                 :failure="blockComposer.failure" :stale-result="blockComposer.staleResult"
@@ -629,7 +618,13 @@
                 @save-as-exploration="saveBlockDraftAsExploration"
               />
             </Teleport>
-            <Teleport v-else-if="adoptionImpact" to="#authoring-block-gap">
+            <Teleport v-if="rehearsalComposerHostRef && ((blockComposer.open && !blockPreview && !sceneLaboratory.open) || (interventionComposer.open && interventionComposer.phase !== 'ghosts'))" to="#authoring-block-gap">
+              <button type="button" class="authoring-rehearsal-anchor" @click="revealRehearsalComposer">
+                <WorkbenchIcon name="network" :size="15" />
+                <span>{{ tr('从这里推演') }}</span><span>{{ tr('继续推演 →') }}</span>
+              </button>
+            </Teleport>
+            <Teleport v-if="!blockPreview && adoptionImpact" to="#authoring-block-gap">
               <AuthoringAdoptionImpact :impact="adoptionImpact.projection" />
             </Teleport>
             <Teleport to="body">
@@ -638,33 +633,33 @@
                 class="writing-selection-actions"
                 :style="selectionToolbarStyle"
                 role="toolbar"
-                aria-label="选中文字操作"
+                :aria-label="tr(&quot;选中文字操作&quot;)"
                 @mousedown.prevent
                 @click.stop
               >
-                <button type="button" title="粗体（Ctrl/Cmd+B）" :disabled="activeWritingMutationLocked || !activeNotebookCommandAvailability.editable" @click="toggleNotebookMark('bold')">
+                <button type="button" :title="tr(&quot;粗体（Ctrl/Cmd+B）&quot;)" :disabled="activeWritingMutationLocked || !activeNotebookCommandAvailability.editable" @click="toggleNotebookMark('bold')">
                   <strong>B</strong>
                 </button>
-                <button type="button" title="斜体（Ctrl/Cmd+I）" :disabled="activeWritingMutationLocked || !activeNotebookCommandAvailability.editable" @click="toggleNotebookMark('italic')">
+                <button type="button" :title="tr(&quot;斜体（Ctrl/Cmd+I）&quot;)" :disabled="activeWritingMutationLocked || !activeNotebookCommandAvailability.editable" @click="toggleNotebookMark('italic')">
                   <em>I</em>
                 </button>
-                <button type="button" title="插入分隔线" :disabled="historyInteractionLocked" @click="insertSeparator">
+                <button type="button" :title="tr(&quot;插入分隔线&quot;)" :disabled="historyInteractionLocked" @click="insertSeparator">
                   <WorkbenchIcon name="minus" :size="14" />
                 </button>
                 <span aria-hidden="true"></span>
-                <button type="button" title="为选中文字添加批注" @click="openAnnotationFromSelectionMenu">
+                <button type="button" :title="tr(&quot;为选中文字添加批注&quot;)" @click="openAnnotationFromSelectionMenu">
                   <WorkbenchIcon name="message-square" :size="14" />
-                  <span>批注</span>
+                  <span>{{ tr('批注') }}</span>
                 </button>
                 <span aria-hidden="true"></span>
-                <button type="button" title="把选中文字收为素材" @click="captureSelectionFromMenu">
+                <button type="button" :title="tr(&quot;把选中文字收为素材&quot;)" @click="captureSelectionFromMenu">
                   <WorkbenchIcon name="bookmark-plus" :size="14" />
-                  <span>素材</span>
+                  <span>{{ tr('素材') }}</span>
                 </button>
                 <span aria-hidden="true"></span>
-                <button type="button" title="将选中文字提取为待确认的项目事实" data-action="remember-selection" @click="rememberSelectionFromMenu">
+                <button type="button" :title="tr(&quot;将选中文字提取为待确认的项目事实&quot;)" data-action="remember-selection" @click="rememberSelectionFromMenu">
                   <WorkbenchIcon name="sparkles" :size="14" />
-                  <span>事实</span>
+                  <span>{{ tr('事实') }}</span>
                 </button>
               </div>
             </Teleport>
@@ -685,50 +680,50 @@
               <div v-if="showNameGen" class="quick-name-backdrop" @mousedown.self="closeNameGenerator">
                 <section class="quick-name-workbench" :class="{ 'is-compact': nameCategory !== 'person' }" role="dialog" aria-modal="true" aria-labelledby="quick-name-title" @click.stop>
                   <header class="quick-name-head">
-                    <div><h2 id="quick-name-title">快速取名</h2><p>点名称只插入正文；建为条目需要单独确认。</p></div>
-                    <button type="button" class="quick-name-close" aria-label="关闭快速取名" :disabled="nameEntityBusy" @click="closeNameGenerator">×</button>
+                    <div><h2 id="quick-name-title">{{ tr('快速取名') }}</h2><p>{{ tr('点名称只插入正文；建为条目需要单独确认。') }}</p></div>
+                    <button type="button" class="quick-name-close" :aria-label="tr(&quot;关闭快速取名&quot;)" :disabled="nameEntityBusy" @click="closeNameGenerator">×</button>
                   </header>
                   <div class="quick-name-body">
                     <div class="quick-name-filters">
-                      <div class="quick-name-filter quick-name-filter--category"><span>类型</span><div role="group" aria-label="名称类型"><button v-for="item in nameCategoryOptions" :key="item.value" type="button" :disabled="nameEntityBusy" :class="{ active: nameCategory === item.value }" @click="nameCategory = item.value; doGenerateName()">{{ item.label }}</button></div></div>
+                      <div class="quick-name-filter quick-name-filter--category"><span>{{ tr('类型') }}</span><div role="group" :aria-label="tr(&quot;名称类型&quot;)"><button v-for="item in nameCategoryOptions" :key="item.value" type="button" :disabled="nameEntityBusy" :class="{ active: nameCategory === item.value }" @click="nameCategory = item.value; doGenerateName()">{{ tr(item.label) }}</button></div></div>
                       <template v-if="nameCategory === 'person'">
-                        <div class="quick-name-filter"><span>语言</span><div role="group" aria-label="名字语言"><button v-for="item in nameLanguageOptions" :key="item.value" type="button" :disabled="nameEntityBusy" :class="{ active: nameStyle === item.value }" @click="nameStyle = item.value; doGenerateName()">{{ item.label }}</button></div></div>
-                        <div class="quick-name-filter"><span>字数</span><div role="group" aria-label="名字字数"><button v-for="item in nameLengthOptions" :key="item.value" type="button" :disabled="nameEntityBusy" :class="{ active: nameLength === item.value }" @click="nameLength = item.value; doGenerateName()">{{ item.label }}</button></div></div>
-                        <div class="quick-name-filter"><span>性别</span><div role="group" aria-label="名字性别"><button v-for="item in nameGenderOptions" :key="item.value" type="button" :disabled="nameEntityBusy" :class="{ active: nameGender === item.value }" @click="nameGender = item.value; doGenerateName()">{{ item.label }}</button></div></div>
-                        <div v-if="nameStyle === 'chinese'" class="quick-name-filter quick-name-filter--surname"><label for="quick-name-surname">指定姓氏</label><input id="quick-name-surname" v-model.trim="fixedSurname" maxlength="2" placeholder="可不填" :disabled="nameEntityBusy" @input="doGenerateName" /></div>
+                        <div class="quick-name-filter"><span>{{ tr('语言') }}</span><div role="group" :aria-label="tr(&quot;名字语言&quot;)"><button v-for="item in nameLanguageOptions" :key="item.value" type="button" :disabled="nameEntityBusy" :class="{ active: nameStyle === item.value }" @click="nameStyle = item.value; doGenerateName()">{{ tr(item.label) }}</button></div></div>
+                        <div class="quick-name-filter"><span>{{ tr('字数') }}</span><div role="group" :aria-label="tr(&quot;名字字数&quot;)"><button v-for="item in nameLengthOptions" :key="item.value" type="button" :disabled="nameEntityBusy" :class="{ active: nameLength === item.value }" @click="nameLength = item.value; doGenerateName()">{{ tr(item.label) }}</button></div></div>
+                        <div class="quick-name-filter"><span>{{ tr('性别') }}</span><div role="group" :aria-label="tr(&quot;名字性别&quot;)"><button v-for="item in nameGenderOptions" :key="item.value" type="button" :disabled="nameEntityBusy" :class="{ active: nameGender === item.value }" @click="nameGender = item.value; doGenerateName()">{{ tr(item.label) }}</button></div></div>
+                        <div v-if="nameStyle === 'chinese'" class="quick-name-filter quick-name-filter--surname"><label for="quick-name-surname">{{ tr('指定姓氏') }}</label><input id="quick-name-surname" v-model.trim="fixedSurname" maxlength="2" :placeholder="tr(&quot;可不填&quot;)" :disabled="nameEntityBusy" @input="doGenerateName" /></div>
                       </template>
                     </div>
                     <div class="quick-name-results" aria-live="polite">
                       <div v-for="item in generatedNames" :key="item.value" class="quick-name-result" :class="{ 'is-menu-open': activeNameEntityMenu === item.value }">
-                        <button class="quick-name-result__insert" type="button" :aria-label="`插入${item.value}`" @click="selectName(item)">
+                        <button class="quick-name-result__insert" type="button" :aria-label="tr('插入{value0}', { value0: item.value })" @click="selectName(item)">
                           <strong>{{ item.value }}</strong><span>{{ item.note }}</span>
                         </button>
                         <button
                           class="quick-name-result__more"
                           type="button"
-                          :aria-label="`${item.value}更多操作`"
+                          :aria-label="tr('{value0}更多操作', { value0: item.value })"
                           :aria-expanded="(activeNameEntityMenu === item.value).toString()"
                           @click.stop="toggleNameEntityMenu(item)"
                         >···</button>
                         <div v-if="activeNameEntityMenu === item.value" class="quick-name-result__menu" role="menu" @click.stop>
-                          <button type="button" role="menuitem" data-test="create-name-entity" :aria-label="`建为${activeNameCategoryLabel}条目`" @click="requestNameEntityCreation(item)"><span aria-hidden="true">＋</span>建为{{ activeNameCategoryLabel }}条目</button>
+                          <button type="button" role="menuitem" data-test="create-name-entity" :aria-label="tr('建为{value0}条目', { value0: activeNameCategoryLabel })" @click="requestNameEntityCreation(item)"><span aria-hidden="true">＋</span>{{ tr('建为{activeNameCategoryLabel}条目', { activeNameCategoryLabel: activeNameCategoryLabel }) }}</button>
                         </div>
                       </div>
                     </div>
-                    <section v-if="pendingNameEntityCommand && nameEntityConflicts.length" class="quick-name-conflict" aria-label="同名条目处理">
-                      <div><strong>“{{ pendingNameEntityCommand.selection.text }}”已有同名条目</strong><span>请选择查看已有，或明确仍然新建。</span></div>
+                    <section v-if="pendingNameEntityCommand && nameEntityConflicts.length" class="quick-name-conflict" :aria-label="tr(&quot;同名条目处理&quot;)">
+                      <div><strong>{{ tr('“{text}”已有同名条目', { text: pendingNameEntityCommand.selection.text }) }}</strong><span>{{ tr('请选择查看已有，或明确仍然新建。') }}</span></div>
                       <div class="quick-name-conflict__matches">
-                        <button v-for="conflict in nameEntityConflicts" :key="conflict.entryId" type="button" @click="reuseNameEntityConflict(conflict)">查看已有 · {{ conflict.name }}</button>
+                        <button v-for="conflict in nameEntityConflicts" :key="conflict.entryId" type="button" @click="reuseNameEntityConflict(conflict)">{{ tr('查看已有 · {name}', { name: conflict.name }) }}</button>
                       </div>
-                      <div class="quick-name-conflict__actions"><button type="button" @click="cancelNameEntityConflict">取消</button><button type="button" class="is-primary" :disabled="nameEntityBusy" @click="confirmDuplicateNameEntity">仍然新建</button></div>
+                      <div class="quick-name-conflict__actions"><button type="button" @click="cancelNameEntityConflict">{{ tr('取消') }}</button><button type="button" class="is-primary" :disabled="nameEntityBusy" @click="confirmDuplicateNameEntity">{{ tr('仍然新建') }}</button></div>
                     </section>
                     <div v-if="nameEntityNotice" class="quick-name-notice" :class="`is-${nameEntityNoticeKind}`" role="status">
                       <span>{{ nameEntityNotice }}</span>
-                      <button v-if="nameEntityNoticeKind === 'needs-binding'" type="button" @click="openNameWorldbookBinding">去关联</button>
-                      <button v-else-if="lastNameEntityReceipt" type="button" @click="openCreatedNameEntityEntry">查看条目</button>
+                      <button v-if="nameEntityNoticeKind === 'needs-binding'" type="button" @click="openNameWorldbookBinding">{{ tr('去关联') }}</button>
+                      <button v-else-if="lastNameEntityReceipt" type="button" @click="openCreatedNameEntityEntry">{{ tr('查看条目') }}</button>
                     </div>
                   </div>
-                  <footer class="quick-name-foot"><span>{{ nameEntityBusy ? '正在创建条目…' : `${activeNameCategoryLabel} · ${generatedNames.length} 个候选` }}</span><button type="button" :disabled="nameEntityBusy" @click="doGenerateName">换一批</button></footer>
+                  <footer class="quick-name-foot"><span>{{ nameEntityBusy ? tr('正在创建条目…') : tr('{value0} · {value1} 个候选', { value0: activeNameCategoryLabel, value1: generatedNames.length }) }}</span><button type="button" :disabled="nameEntityBusy" @click="doGenerateName">{{ tr('换一批') }}</button></footer>
                 </section>
               </div>
             </Teleport>
@@ -737,39 +732,43 @@
 
             <div class="dossier-footer">
               <template v-if="saveFeedbackVisible">
-                <span class="dossier-footer-stat dossier-footer-stat--save" :class="`is-${saveStatus}`">{{ stampStateText }}</span>
+                <span class="dossier-footer-stat dossier-footer-stat--save" :class="`is-${saveStatus}`">{{ tr(stampStateText) }}</span>
                 <span class="dossier-footer-stat-divider">·</span>
               </template>
-              <span class="dossier-footer-stat">{{ wordCount.toLocaleString() }} 字</span>
+              <span class="dossier-footer-stat">{{ tr(writingTextMetrics(getEditorText(), currentBook?.manuscriptLanguage).unit === 'words' ? '词数：{count}' : '字/词：{count}', { count: wordCount.toLocaleString(uiLocale) }) }}</span>
               <span class="dossier-footer-stat-divider">·</span>
-              <span class="dossier-footer-stat">{{ charCount.toLocaleString() }} 字符</span>
+              <span class="dossier-footer-stat">{{ tr('{value} 字符', { value: charCount.toLocaleString() }) }}</span>
               <span class="dossier-footer-stat-divider">·</span>
-              <span class="dossier-footer-stat">修订 {{ revisionLabel }}</span>
+              <span class="dossier-footer-stat">{{ tr('修订 {revisionLabel}', { revisionLabel: revisionLabel }) }}</span>
             </div>
           </div>
 
           <!-- 右键菜单 -->
-          <div v-if="contextMenu.show" ref="contextMenuRef" class="context-menu" role="menu" aria-label="正文操作" tabindex="-1" :style="{ top: contextMenu.y + 'px', left: contextMenu.x + 'px', maxHeight: contextMenu.maxHeight + 'px' }" @pointerdown.prevent @click.stop>
-            <button class="ctx-item" role="menuitem" @click="ctxAction('undo')" :disabled="historyInteractionLocked || !contextMenu.availability.undo">撤销</button>
-            <button class="ctx-item" role="menuitem" @click="ctxAction('redo')" :disabled="historyInteractionLocked || !contextMenu.availability.redo">重做</button>
+          <div v-if="contextMenu.show" ref="contextMenuRef" class="context-menu" role="menu" :aria-label="tr(&quot;正文操作&quot;)" tabindex="-1" :style="{ top: contextMenu.y + 'px', left: contextMenu.x + 'px', maxHeight: contextMenu.maxHeight + 'px' }" @pointerdown.prevent @click.stop>
+            <button class="ctx-item" role="menuitem" @click="ctxAction('undo')" :disabled="historyInteractionLocked || !contextMenu.availability.undo">{{ tr('撤销') }}</button>
+            <button class="ctx-item" role="menuitem" @click="ctxAction('redo')" :disabled="historyInteractionLocked || !contextMenu.availability.redo">{{ tr('重做') }}</button>
             <div class="ctx-divider"></div>
-            <button class="ctx-item" role="menuitem" @click="ctxAction('cut')" :disabled="historyInteractionLocked || !contextMenu.availability.cut">剪切</button>
-            <button class="ctx-item" role="menuitem" @click="ctxAction('copy')" :disabled="!contextMenu.availability.copy">复制</button>
-            <button class="ctx-item" role="menuitem" @click="ctxAction('paste')" :disabled="historyInteractionLocked || !contextMenu.availability.paste" :title="contextMenu.availability.paste ? '' : '浏览器未授权读取剪贴板'">粘贴</button>
-            <button class="ctx-item" role="menuitem" @click="ctxAction('delete')" :disabled="historyInteractionLocked || !contextMenu.availability.deleteSelection">删除</button>
+            <button class="ctx-item" role="menuitem" @click="ctxAction('cut')" :disabled="historyInteractionLocked || !contextMenu.availability.cut">{{ tr('剪切') }}</button>
+            <button class="ctx-item" role="menuitem" @click="ctxAction('copy')" :disabled="!contextMenu.availability.copy">{{ tr('复制') }}</button>
+            <button class="ctx-item" role="menuitem" @click="ctxAction('paste')" :disabled="historyInteractionLocked || !contextMenu.availability.paste" :title="contextMenu.availability.paste ? '' : tr('浏览器未授权读取剪贴板')">{{ tr('粘贴') }}</button>
+            <button class="ctx-item" role="menuitem" @click="ctxAction('delete')" :disabled="historyInteractionLocked || !contextMenu.availability.deleteSelection">{{ tr('删除') }}</button>
             <div class="ctx-divider"></div>
-            <button class="ctx-item" role="menuitem" @click="ctxAction('selectAll')" :disabled="!contextMenu.availability.selectAll">全选</button>
+            <button class="ctx-item" role="menuitem" @click="ctxAction('selectAll')" :disabled="!contextMenu.availability.selectAll">{{ tr('全选') }}</button>
             <div class="ctx-divider"></div>
-            <button class="ctx-item" role="menuitem" @click="ctxAction('splitUnit')" :disabled="historyInteractionLocked || !contextMenu.availability.splitUnit">从此处分开</button>
-            <button class="ctx-item" role="menuitem" @click="ctxAction('mergePreviousUnit')" :disabled="historyInteractionLocked || !contextMenu.availability.mergePreviousUnit">与上一单元合并</button>
-            <button class="ctx-item" role="menuitem" @click="ctxAction('moveUnitUp')" :disabled="historyInteractionLocked || !contextMenu.availability.moveUnitUp">上移当前单元</button>
-            <button class="ctx-item" role="menuitem" @click="ctxAction('moveUnitDown')" :disabled="historyInteractionLocked || !contextMenu.availability.moveUnitDown">下移当前单元</button>
+            <button class="ctx-item" role="menuitem" @click="ctxAction('splitUnit')" :disabled="historyInteractionLocked || !contextMenu.availability.splitUnit">{{ tr('从此处分开') }}</button>
+            <button class="ctx-item" role="menuitem" @click="ctxAction('mergePreviousUnit')" :disabled="historyInteractionLocked || !contextMenu.availability.mergePreviousUnit">{{ tr('与上一单元合并') }}</button>
+            <button class="ctx-item" role="menuitem" @click="ctxAction('mergeNextUnit')" :disabled="historyInteractionLocked || !contextMenu.availability.mergeNextUnit">{{ tr('与下一单元合并') }}</button>
+            <button class="ctx-item" role="menuitem" @click="ctxAction('reviewBlock')">{{ tr('审阅此块') }}</button>
+            <button class="ctx-item" role="menuitem" @click="ctxAction('imageBlock')">{{ tr('从此处生图') }}</button>
+            <button class="ctx-item" role="menuitem" @click="ctxAction('moveUnitUp')" :disabled="historyInteractionLocked || !contextMenu.availability.moveUnitUp">{{ tr('上移当前单元') }}</button>
+            <button class="ctx-item" role="menuitem" @click="ctxAction('moveUnitDown')" :disabled="historyInteractionLocked || !contextMenu.availability.moveUnitDown">{{ tr('下移当前单元') }}</button>
           </div>
         </template>
       </section>
 
       <AuthoringDualPane
-        v-if="inspectorOpen && activeInspectorTool === 'dual'"
+        v-if="inspectorOpen && (activeInspectorTool === 'dual' || (activeInspectorTool === 'ai' && knowledgeAssistantInvocation?.pane === 'dual'))"
+        v-show="activeInspectorTool === 'dual'"
         ref="dualPaneRef"
         :book-id="selectedBookId"
         :chapters="chapters"
@@ -836,8 +835,8 @@
         :active-tool="activeInspectorTool"
         :dual="inspectorDualColumn"
         :collaboration-visible="authoringRehearsalActive"
-        @before-select="freezeWritingSurfaceBeforeToolSelect"
-        @select="selectInspectorTool"
+        @before-select="beforeInspectorToolSelect"
+        @select="tool => tool === 'history' ? appSettings.open('memory') : selectInspectorTool(tool)"
       />
 
       <aside
@@ -845,37 +844,40 @@
         class="writing-inspector"
         ref="writingInspectorRef"
         :class="{ 'is-open': inspectorOpen, 'is-pinned': inspectorPinned, 'is-dual': inspectorDualColumn, 'is-assistant': activeInspectorTool === 'ai', 'is-rehearsal': activeInspectorTool === 'rehearsal', 'is-catalog-workbench': ['outline', 'characters', 'worldbook'].includes(activeInspectorTool) }"
-        aria-label="写作检查器"
+        :aria-label="tr(&quot;写作检查器&quot;)"
       >
         <header class="writing-inspector__head">
           <div>
-            <strong>{{ activeInspectorLabel }}</strong>
-            <span v-if="activeInspectorTool === 'annotations' && openAnnotationCount" class="writing-inspector__head-count">{{ openAnnotationCount }} 条待处理</span>
+            <strong>{{ tr(activeInspectorLabel) }}</strong>
+            <small v-if="uiLocale === 'en' && ['worldbook', 'scene', 'collaboration'].includes(activeInspectorTool)" class="writing-inspector__locale-note" :title="tr('此工具部分界面目前仅中文')">{{ tr('部分翻译') }}</small>
+            <span v-if="activeInspectorTool === 'annotations' && openAnnotationCount" class="writing-inspector__head-count">{{ tr('{openAnnotationCount} 条待处理', { openAnnotationCount: openAnnotationCount }) }}</span>
           </div>
           <div class="writing-inspector__head-actions">
+            <button v-if="activeInspectorTool === 'ai'" type="button" class="writing-inspector__memory-link" @click="appSettings.open('memory')">{{ tr('记忆与历史') }}</button>
             <!-- 顺序展开（≤1180）时推演排在正文之后：回程入口必须常驻 sticky 标题栏，
                  不能放在会随内容滚走的出处行里。宽屏由 CSS 隐藏。 -->
             <button
               v-if="activeInspectorTool === 'rehearsal'"
               class="writing-inspector__manuscript-btn"
               type="button"
-              aria-label="回到正文"
-              title="回到正文"
+              :aria-label="tr(&quot;回到正文&quot;)"
+              :title="tr(&quot;回到正文&quot;)"
               @click="scrollRehearsalBackToManuscript"
-            >正文</button>
+            >{{ tr('正文') }}</button>
             <button
               class="writing-inspector__icon-btn"
               type="button"
               :class="{ active: inspectorPinned }"
               :aria-pressed="inspectorPinned.toString()"
-              title="固定检查器"
+              :title="tr(&quot;固定检查器&quot;)"
               @click="inspectorPinned = !inspectorPinned"
-            >⌖</button>
-            <button class="writing-inspector__icon-btn" type="button" title="关闭检查器" @click="closeActiveWritingInspector">×</button>
+            ><WorkbenchIcon name="pin" :size="15" /></button>
+            <button class="writing-inspector__icon-btn" type="button" :title="tr(&quot;关闭检查器&quot;)" @click="closeActiveWritingInspector"><WorkbenchIcon name="close" :size="15" /></button>
           </div>
         </header>
 
-        <div v-if="activeInspectorTool === 'rehearsal'" class="writing-inspector__rehearsal">
+        <div ref="rehearsalComposerHostRef" v-show="activeInspectorTool === 'rehearsal' && ((blockComposer.open && !blockPreview && !sceneLaboratory.open) || (interventionComposer.open && interventionComposer.phase !== 'ghosts'))" class="writing-inspector__compose-host" />
+        <div v-if="activeInspectorTool === 'rehearsal' && !((blockComposer.open && !blockPreview && !sceneLaboratory.open) || (interventionComposer.open && interventionComposer.phase !== 'ghosts'))" class="writing-inspector__rehearsal">
           <AuthoringSceneLaboratory v-if="ifEntryOpen && sceneLaboratory.open"
                 :entry-intent="activeSceneLaboratoryIntent"
                 :pressure="sceneLaboratoryPressure"
@@ -909,21 +911,23 @@
             :preparing="rehearsalPreparing || (sceneLaboratory.open && ['preparing-context', 'planning-directions'].includes(sceneLaboratory.phase))"
             :drafting="rehearsalDrafting" :draft-state="rehearsalDraftState" :notice="rehearsalNotice || (!rehearsal.run.value ? sceneLaboratory.notice : '')"
             :first-run-hint="firstRunPanelHint"
+            :memory-workflow="rehearsalMemoryWorkflow"
             :title="rehearsalOriginTitle" @start="startRehearsal" @draft="writeRehearsalDraft"
             @locate="locateRehearsalOrigin" @view-draft="showRehearsalDraft" @if="openRehearsalIf"
             @check-connection="openRehearsalConnectionSettings" />
         </div>
-        <nav v-if="activeInspectorTool === 'annotations' || activeInspectorTool === 'history'" class="writing-inspector__tabs" aria-label="检查器视图">
-          <button type="button" :class="{ active: inspectorTab === 'comments' }" @click="inspectorTab = 'comments'">批注</button>
-          <button type="button" :class="{ active: inspectorTab === 'version' }" @click="inspectorTab = 'version'">版本</button>
+        <nav v-if="activeInspectorTool === 'annotations' || activeInspectorTool === 'history'" class="writing-inspector__tabs" :aria-label="tr(&quot;检查器视图&quot;)">
+          <button type="button" :class="{ active: inspectorTab === 'comments' }" @click="inspectorTab = 'comments'">{{ tr('批注') }}</button>
+          <button type="button" :class="{ active: inspectorTab === 'version' }" @click="inspectorTab = 'version'">{{ tr('版本') }}</button>
         </nav>
-        <nav v-else-if="activeInspectorTool === 'scene' && inspectorTab !== 'detail'" class="writing-inspector__tabs" aria-label="现场与因果视图">
-          <button type="button" :class="{ active: sceneInspectorMode === 'current' }" @click="sceneInspectorMode = 'current'">当前场</button>
-          <button type="button" :class="{ active: sceneInspectorMode === 'story' }" @click="sceneInspectorMode = 'story'">场景与因果</button>
+        <nav v-else-if="activeInspectorTool === 'scene' && inspectorTab !== 'detail'" class="writing-inspector__tabs" :aria-label="tr(&quot;现场与因果视图&quot;)">
+          <button type="button" :class="{ active: sceneInspectorMode === 'current' }" @click="sceneInspectorMode = 'current'">{{ tr('当前场') }}</button>
+          <button type="button" :class="{ active: sceneInspectorMode === 'story' }" @click="sceneInspectorMode = 'story'">{{ tr('场景与因果') }}</button>
         </nav>
 
         <div v-if="activeInspectorTool === 'ai'" class="writing-inspector__body writing-inspector__body--assistant" data-authoring-inspector="ai">
           <AuthoringKnowledgeAssistant
+            :review-workflow="reviewWorkflow"
             v-model:draft="knowledgeAssistant.draft.value"
             :project-title="currentBook?.title || ''"
             :messages="knowledgeAssistant.messages.value"
@@ -996,6 +1000,7 @@
         <div v-else-if="activeInspectorTool === 'worldbook'" class="writing-inspector__body" data-authoring-inspector="worldbook">
           <AuthoringWorldbookPanel
             :worldbook="boundWorldbook"
+            :book-id="selectedBookId"
             :selected-text="selectedText"
             :document="writingDocument"
             :caret-context="authoringSettingCaretContext"
@@ -1053,9 +1058,7 @@
 
         <div v-else-if="activeInspectorTool === 'annotations' && inspectorTab === 'comments'" class="writing-inspector__body" data-authoring-inspector="annotations">
           <div class="writing-inspector__density">
-            <button type="button" class="writing-review-trigger" :disabled="!selectedChapterId" @pointerdown="freezeReviewSource" @click="openReviewPanel">
-              打开校对
-            </button>
+            <button type="button" class="writing-review-trigger" :disabled="!selectedChapterId" @pointerdown="freezeReviewSource" @click="openReviewPanel">{{ tr('打开校对') }}</button>
           </div>
 
           <div
@@ -1085,51 +1088,51 @@
                   v-model="annotationEditDraft"
                   class="writing-annotation__edit"
                   rows="3"
-                  aria-label="编辑批注"
+                  :aria-label="tr(&quot;编辑批注&quot;)"
                   @click.stop
                   @keydown.meta.enter.prevent="saveAnnotationEdit(annotation)"
                   @keydown.ctrl.enter.prevent="saveAnnotationEdit(annotation)"
                   @keydown.esc.prevent="cancelAnnotationEdit"
                 ></textarea>
                 <div class="writing-annotation__edit-actions" @click.stop>
-                  <button type="button" :disabled="!annotationEditDraft.trim()" @click="saveAnnotationEdit(annotation)">保存</button>
-                  <button type="button" @click="cancelAnnotationEdit">取消</button>
+                  <button type="button" :disabled="!annotationEditDraft.trim()" @click="saveAnnotationEdit(annotation)">{{ tr('保存') }}</button>
+                  <button type="button" @click="cancelAnnotationEdit">{{ tr('取消') }}</button>
                 </div>
               </template>
               <p v-else>{{ annotation.body }}</p>
               <div v-if="getAnnotationSupplements(annotation).length" class="writing-annotation__supplements">
-                <p v-for="item in getAnnotationSupplements(annotation)" :key="item.id"><span>补充</span>{{ item.body }}</p>
+                <p v-for="item in getAnnotationSupplements(annotation)" :key="item.id"><span>{{ tr('补充') }}</span>{{ item.body }}</p>
               </div>
               <footer>
-                <button type="button" @click.stop="startAnnotationEdit(annotation)">编辑</button>
-                <button v-if="annotation.status !== 'orphaned'" type="button" @click.stop="startRewriteFromAnnotation(annotation)">按批注改写</button>
-                <button type="button" class="is-danger" @click.stop="deleteAnnotation(annotation)">删除</button>
+                <button type="button" @click.stop="startAnnotationEdit(annotation)">{{ tr('编辑') }}</button>
+                <button v-if="annotation.status !== 'orphaned'" type="button" @click.stop="startRewriteFromAnnotation(annotation)">{{ tr('按批注改写') }}</button>
+                <button type="button" class="is-danger" @click.stop="deleteAnnotation(annotation)">{{ tr('删除') }}</button>
               </footer>
 
               <section
                 v-if="rewriteTarget?.annotationId === annotation.id"
                 class="writing-annotation-rewrite"
-                aria-label="按当前批注改写"
+                :aria-label="tr(&quot;按当前批注改写&quot;)"
                 @click.stop
               >
                 <textarea
                   v-model="rewriteInstruction"
                   class="writing-rewrite-panel__input"
                   rows="2"
-                  aria-label="改写要求"
+                  :aria-label="tr(&quot;改写要求&quot;)"
                   @keydown.meta.enter.prevent="generateRewriteCandidates(rewriteTarget)"
                   @keydown.ctrl.enter.prevent="generateRewriteCandidates(rewriteTarget)"
                 ></textarea>
                 <div class="writing-rewrite-panel__actions">
                   <button type="button" :disabled="rewriteLoading || !rewriteTarget?.text" @click="generateRewriteCandidates(rewriteTarget)">
-                    {{ rewriteLoading ? '生成中…' : rewriteCandidates.length ? '重新生成' : '生成改写' }}
+                    {{ rewriteLoading ? tr('生成中…') : rewriteCandidates.length ? tr('重新生成') : tr('生成改写') }}
                   </button>
-                  <button v-if="rewriteLoading" type="button" class="is-quiet" @click="cancelRewriteGeneration">停止</button>
-                  <button v-if="rewriteError && !rewriteLoading" type="button" class="is-quiet" @click="retryRewriteCandidates">重试</button>
-                  <button type="button" class="is-quiet" @click="closeAnnotationRewrite">收起</button>
+                  <button v-if="rewriteLoading" type="button" class="is-quiet" @click="cancelRewriteGeneration">{{ tr('停止') }}</button>
+                  <button v-if="rewriteError && !rewriteLoading" type="button" class="is-quiet" @click="retryRewriteCandidates">{{ tr('重试') }}</button>
+                  <button type="button" class="is-quiet" @click="closeAnnotationRewrite">{{ tr('收起') }}</button>
                 </div>
                 <p v-if="rewriteError" class="writing-rewrite-panel__error" role="alert">{{ rewriteError }}</p>
-                <div v-if="rewriteCandidates.length > 1" class="writing-annotation-rewrite__choices" aria-label="改写候选">
+                <div v-if="rewriteCandidates.length > 1" class="writing-annotation-rewrite__choices" :aria-label="tr(&quot;改写候选&quot;)">
                   <button
                     v-for="(candidate, candidateIndex) in rewriteCandidates"
                     :key="candidate.id"
@@ -1140,22 +1143,22 @@
                 </div>
                 <article v-if="selectedRewriteCandidate" class="writing-rewrite-candidate is-selected">
                   <p v-if="selectedRewriteCandidate.rationale">{{ selectedRewriteCandidate.rationale }}</p>
-                  <div v-if="selectedRewriteCandidate.patches?.length" class="writing-rewrite-patches" aria-label="跨片段改写差异">
+                  <div v-if="selectedRewriteCandidate.patches?.length" class="writing-rewrite-patches" :aria-label="tr(&quot;跨片段改写差异&quot;)">
                     <section v-for="(patch, patchIndex) in selectedRewriteCandidate.patches" :key="patch.nodeId" class="writing-rewrite-patch">
-                      <small>片段 {{ patchIndex + 1 }}</small>
+                      <small>{{ tr('片段 {value}', { value: patchIndex + 1 }) }}</small>
                       <div class="writing-rewrite-diff">
-                        <div><small>原文</small><span v-for="(part, index) in patch.diff?.before || []" :key="`before-${index}`" :class="`is-${part.type}`">{{ part.text }}</span></div>
-                        <div><small>候选</small><span v-for="(part, index) in patch.diff?.after || []" :key="`after-${index}`" :class="`is-${part.type}`">{{ part.text }}</span></div>
+                        <div><small>{{ tr('原文') }}</small><span v-for="(part, index) in patch.diff?.before || []" :key="`before-${index}`" :class="`is-${part.type}`">{{ part.text }}</span></div>
+                        <div><small>{{ tr('候选') }}</small><span v-for="(part, index) in patch.diff?.after || []" :key="`after-${index}`" :class="`is-${part.type}`">{{ part.text }}</span></div>
                       </div>
                     </section>
                   </div>
-                  <div v-else class="writing-rewrite-diff" aria-label="改写差异">
-                    <div><small>原文</small><span v-for="(part, index) in selectedRewriteCandidate.diff?.before || []" :key="`before-${index}`" :class="`is-${part.type}`">{{ part.text }}</span></div>
-                    <div><small>候选</small><span v-for="(part, index) in selectedRewriteCandidate.diff?.after || []" :key="`after-${index}`" :class="`is-${part.type}`">{{ part.text }}</span></div>
+                  <div v-else class="writing-rewrite-diff" :aria-label="tr(&quot;改写差异&quot;)">
+                    <div><small>{{ tr('原文') }}</small><span v-for="(part, index) in selectedRewriteCandidate.diff?.before || []" :key="`before-${index}`" :class="`is-${part.type}`">{{ part.text }}</span></div>
+                    <div><small>{{ tr('候选') }}</small><span v-for="(part, index) in selectedRewriteCandidate.diff?.after || []" :key="`after-${index}`" :class="`is-${part.type}`">{{ part.text }}</span></div>
                   </div>
                   <footer>
-                    <button type="button" :disabled="selectedRewriteCandidate.status !== 'ready'" @click="applyRewriteCandidate(selectedRewriteCandidate)">{{ selectedRewriteCandidate.patches?.length ? '整批采用' : '采用' }}</button>
-                    <button type="button" class="is-quiet" @click="dismissRewriteCandidate(selectedRewriteCandidate)">忽略</button>
+                    <button type="button" :disabled="selectedRewriteCandidate.status !== 'ready'" @click="applyRewriteCandidate(selectedRewriteCandidate)">{{ selectedRewriteCandidate.patches?.length ? tr('整批采用') : tr('采用') }}</button>
+                    <button type="button" class="is-quiet" @click="dismissRewriteCandidate(selectedRewriteCandidate)">{{ tr('忽略') }}</button>
                   </footer>
                 </article>
               </section>
@@ -1168,122 +1171,36 @@
               @submit.prevent="createAnnotationFromSelection"
             >
               <header>
-                <span>新批注</span>
-                <button type="button" title="取消批注" aria-label="取消批注" @click="closeAnnotationComposer">×</button>
+                <span>{{ tr('新批注') }}</span>
+                <button type="button" :title="tr(&quot;取消批注&quot;)" :aria-label="tr(&quot;取消批注&quot;)" @click="closeAnnotationComposer">×</button>
               </header>
               <p>“{{ selectedText.slice(0, 72) }}{{ selectedText.length > 72 ? '…' : '' }}”</p>
               <textarea
                 v-model="annotationDraft"
                 rows="3"
-                placeholder="写下批注或修改要求"
-                aria-label="批注内容"
+                :placeholder="tr(&quot;写下批注或修改要求&quot;)"
+                :aria-label="tr(&quot;批注内容&quot;)"
                 @keydown.meta.enter.prevent="createAnnotationFromSelection"
                 @keydown.ctrl.enter.prevent="createAnnotationFromSelection"
                 @keydown.esc.prevent="closeAnnotationComposer"
               ></textarea>
               <footer>
-                <button type="submit" :disabled="!canCreateAnnotation">添加</button>
-                <button type="button" @click="closeAnnotationComposer">取消</button>
+                <button type="submit" :disabled="!canCreateAnnotation">{{ tr('添加') }}</button>
+                <button type="button" @click="closeAnnotationComposer">{{ tr('取消') }}</button>
               </footer>
             </form>
-            <div v-if="!marginAnnotations.length && !annotationComposerOpen" class="writing-inspector__empty">选中正文后即可添加边注。</div>
+            <div v-if="!marginAnnotations.length && !annotationComposerOpen" class="writing-inspector__empty">{{ tr('选中正文后即可添加边注。') }}</div>
           </div>
         </div>
 
-        <div v-else-if="activeInspectorTool === 'history' || (activeInspectorTool === 'annotations' && inspectorTab === 'version')" class="writing-inspector__body writing-version-panel" data-authoring-inspector="history">
-          <div class="writing-version-panel__current">
-            <div>
-              <span>当前章节</span>
-              <strong>{{ currentChapterTitle || '未命名章节' }}</strong>
-            </div>
-            <div class="writing-version-panel__revision" aria-label="当前修订">
-              <small>修订</small>
-              <b>{{ writingDocument?.revision || 0 }}</b>
-            </div>
-          </div>
-          <section class="writing-version-panel__automatic" aria-label="自动历史设置">
-            <label>
-              <span><strong>自动历史</strong><small>正文落盘并跨过字数节点时保存</small></span>
-              <input
-                type="checkbox"
-                :checked="writingHistoryPreferences.enabled"
-                @change="updateWritingHistoryPreference({ enabled: $event.target.checked })"
-              >
-            </label>
-            <label>
-              <span>保存间隔</span>
-              <select
-                :value="writingHistoryPreferences.intervalWords"
-                :disabled="!writingHistoryPreferences.enabled"
-                @change="updateWritingHistoryPreference({ intervalWords: Number($event.target.value) })"
-              >
-                <option v-for="interval in writingHistoryIntervalOptions" :key="interval" :value="interval">每 {{ interval.toLocaleString() }} 字</option>
-              </select>
-            </label>
-          </section>
-          <div class="writing-version-panel__create">
-            <input v-model="snapshotLabel" type="text" maxlength="80" placeholder="给这次快照命名" @keydown.enter.prevent="createCurrentWritingSnapshot()">
-            <button type="button" :disabled="!selectedChapterId" @click="createCurrentWritingSnapshot()">保存快照</button>
-          </div>
-          <p v-if="snapshotStatus" class="writing-version-panel__status" role="status">{{ snapshotStatus }}</p>
-          <section v-if="writingRecoveryDraft" class="writing-recovery-entry" aria-label="未保存草稿">
-            <header>
-              <div>
-                <strong>发现未保存草稿</strong>
-                <small>修订 {{ writingRecoveryDraft.documentRevision }} · {{ formatWritingSnapshotTime(writingRecoveryDraft.createdAt) }}</small>
-              </div>
-              <span>未写入章节</span>
-            </header>
-            <p>这份草稿是在正文保存前留下的恢复副本，恢复会先保留当前正文。</p>
-            <footer>
-              <button type="button" @click="restoreWritingRecoveryDraft">恢复草稿</button>
-              <button type="button" class="is-quiet" @click="discardWritingRecoveryDraft">丢弃</button>
-            </footer>
-          </section>
-          <section v-if="recentWritingBlockHistory.length" class="writing-block-history" aria-label="最近片段历史">
-            <header class="writing-block-history__head">
-              <strong>片段历史</strong>
-              <small>独立于章节快照</small>
-            </header>
-            <article v-for="entry in recentWritingBlockHistory" :key="entry.id" class="writing-block-history__entry">
-              <header>
-                <div>
-                  <strong>正文片段</strong>
-                  <small>修订 {{ entry.fromDocumentRevision }} → {{ entry.toDocumentRevision }}</small>
-                </div>
-                <span>{{ formatWritingSnapshotTime(entry.createdAt) }}</span>
-              </header>
-              <p>{{ formatWritingHistoryPreview(entry.previousText) }}</p>
-              <button
-                type="button"
-                :disabled="!canRestoreWritingBlockHistory(entry)"
-                @click="restoreWritingBlockHistory(entry)"
-              >恢复此片段</button>
-            </article>
-          </section>
-          <div v-if="recentWritingSnapshots.length" class="writing-version-panel__list" aria-label="最近章节快照">
-            <article v-for="snapshot in recentWritingSnapshots" :key="snapshot.id" class="writing-version-entry">
-              <header>
-                <div>
-                  <strong>{{ snapshot.label }}</strong>
-                  <small>{{ getWritingSnapshotReasonLabel(snapshot.reason) }} · 修订 {{ snapshot.documentRevision }}</small>
-                </div>
-                <time :datetime="snapshot.createdAt">{{ formatWritingSnapshotTime(snapshot.createdAt) }}</time>
-              </header>
-              <p>{{ snapshot.wordCount.toLocaleString() }} 字 · {{ snapshot.chapterTitle || '未命名章节' }}</p>
-              <footer>
-                <button type="button" @click="restoreWritingSnapshot(snapshot)">恢复到这里</button>
-                <button type="button" class="is-quiet" @click="removeWritingSnapshot(snapshot)">删除</button>
-              </footer>
-            </article>
-          </div>
-          <div v-else class="writing-version-panel__empty">
-            当前章节还没有快照。
-          </div>
-          <p v-if="writingSnapshots.length > recentWritingSnapshots.length" class="writing-version-panel__more">
-            另有 {{ writingSnapshots.length - recentWritingSnapshots.length }} 个较早检查点保留在本地。
-          </p>
-        </div>
+        <AuthoringHistoryPanel
+          v-else-if="activeInspectorTool === 'history' || (activeInspectorTool === 'annotations' && inspectorTab === 'version')"
+          class="writing-inspector__body"
+          :history="authoringHistory"
+          :chapter-title="currentChapterTitle"
+          :document-revision="writingDocument?.revision || 0"
+          :chapter-selected="Boolean(selectedChapterId)"
+        />
         <div v-else-if="activeInspectorTool === 'scene' && sceneInspectorMode === 'story'" class="writing-inspector__body" data-authoring-inspector="living-story">
           <AuthoringLivingStoryProjection
             :projection="livingStoryProjection"
@@ -1298,24 +1215,24 @@
           <!-- UX-03：桌面由左栏索引负责定位；右侧只放紧凑概览与主动作。
                窄屏左栏收入抽屉，当前地点文字可直达详情，但不恢复整套交互索引。 -->
           <dl class="writing-scene-overview__summary">
-            <div><dt>时间</dt><dd>{{ sceneProjection.time?.label || '未设置' }}</dd></div>
-            <div><dt>人物</dt><dd>{{ sceneOverviewPresentNames || '未设置' }}</dd></div>
+            <div><dt>{{ tr('时间') }}</dt><dd>{{ sceneProjection.time?.label || tr('未设置') }}</dd></div>
+            <div><dt>{{ tr('人物') }}</dt><dd>{{ sceneOverviewPresentNames || tr('未设置') }}</dd></div>
             <div>
-              <dt>地点</dt>
+              <dt>{{ tr('地点') }}</dt>
               <dd>
                 <button
                   v-if="chapterShelfSheetMode && sceneProjection.location?.id"
                   class="writing-scene-overview__fact-link"
                   type="button"
-                  aria-label="查看地点详情"
+                  :aria-label="tr(&quot;查看地点详情&quot;)"
                   @click="openSceneDetail({ kind: 'location', id: sceneProjection.location.id })"
                 >{{ sceneProjection.location.name }}</button>
-                <template v-else>{{ sceneProjection.location?.name || '未设置' }}</template>
+                <template v-else>{{ sceneProjection.location?.name || tr('未设置') }}</template>
               </dd>
             </div>
           </dl>
-          <section v-if="sceneProjection.unresolvedEvents?.length > 1" class="writing-scene-overview__events" aria-label="本场未决事件">
-            <strong>全部未决事件</strong>
+          <section v-if="sceneProjection.unresolvedEvents?.length" class="writing-scene-overview__events" :aria-label="tr(&quot;本场未决事件&quot;)">
+            <strong>{{ tr('全部未决事件') }}</strong>
             <button
               v-for="event in sceneProjection.unresolvedEvents"
               :key="event.id"
@@ -1324,13 +1241,13 @@
             >{{ event.label }}</button>
           </section>
           <div class="writing-inspector__actions">
-            <button type="button" data-test="scene-overview-edit" @click="handleSceneEditRequest">调整当前场</button>
-            <button type="button" data-test="scene-overview-if" @click="openIfEntry()">人物 IF 试验</button>
-            <button v-if="!activeWritingUnitId" type="button" @click="openBlockComposer()">推演本章开场</button>
+            <button type="button" data-test="scene-overview-edit" @click="handleSceneEditRequest">{{ tr('调整当前场') }}</button>
+            <button type="button" data-test="scene-overview-if" @click="openIfEntry()">{{ tr('人物 IF 试验') }}</button>
+            <button v-if="!activeWritingUnitId" type="button" @click="openBlockComposer()">{{ tr('推演本章开场') }}</button>
           </div>
         </div>
         <div v-else-if="activeInspectorTool === 'characters'" class="writing-inspector__body writing-inspector__body--catalog" data-authoring-inspector="characters">
-          <AuthoringCharacterPanel
+          <AuthoringCharacterPanel :manuscript-language="currentBook?.manuscriptLanguage"
             :worldbook="boundWorldbook"
             :chapters="chapters"
             :current-chapter-id="selectedChapterId"
@@ -1349,26 +1266,26 @@
           />
         </div>
         <div v-else-if="activeInspectorTool === 'materials'" class="writing-inspector__body" data-authoring-inspector="materials">
-          <p class="writing-inspector__context"><strong>写作素材</strong><span>这里只显示可直接用于当前稿面的收件箱内容</span></p>
+          <p class="writing-inspector__context"><strong>{{ tr('写作素材') }}</strong><span>{{ tr('这里只显示可直接用于当前稿面的收件箱内容') }}</span></p>
           <div v-if="inboxAssets.length" class="writing-inspector-simple-list">
             <button
               v-for="asset in inboxAssets.slice(0, 12)"
               :key="asset.id"
               type="button"
               @click="openInboxAssetFromInspector(asset)"
-            ><strong>{{ asset.title || '未命名素材' }}</strong><span>{{ getAssetKindLabel(asset.kind) }}</span></button>
+            ><strong>{{ asset.title || tr('未命名素材') }}</strong><span>{{ getAssetKindLabel(asset.kind) }}</span></button>
           </div>
           <div v-else class="writing-inspector__actions">
-            <span>当前收件箱没有素材。</span>
-            <button type="button" @click="openAssetInbox">打开收件箱</button>
+            <span>{{ tr('当前收件箱没有素材。') }}</span>
+            <button type="button" @click="openAssetInbox">{{ tr('打开收件箱') }}</button>
           </div>
           <div class="writing-inspector__actions">
-            <button type="button" @click="openMaterialsPage">打开完整素材库</button>
+            <button type="button" @click="openMaterialsPage">{{ tr('打开完整素材库') }}</button>
           </div>
         </div>
       </aside>
 
-      <button v-if="!inspectorOpen" class="writing-inspector__reopen" type="button" title="打开检查器" @click="inspectorOpen = true">批注 <span v-if="openAnnotationCount">{{ openAnnotationCount }}</span></button>
+      <button v-if="!inspectorOpen" class="writing-inspector__reopen" type="button" :title="tr(&quot;打开检查器&quot;)" @click="inspectorOpen = true">{{ tr('批注') }}<span v-if="openAnnotationCount">{{ openAnnotationCount }}</span></button>
     </main>
 
     <AuthoringIllustratorDrawer
@@ -1390,8 +1307,8 @@
       @generation-cancel="handleIllustratorGenerationCancel"
     />
 
-    <AuthoringReviewPanel
-      :open="reviewPanelOpen"
+    <AuthoringReviewPanel :explanation-language="reviewWorkflow.languagePolicy.value?.assistantLanguage" :content-language="reviewWorkflow.languagePolicy.value?.outputLanguage"
+      :open="reviewPanelOpen && !reviewWorkflow.goalMode.value"
       :document-title="reviewDocumentTitle"
       :findings="reviewFindings"
       :busy="reviewLoading"
@@ -1447,10 +1364,10 @@
           <FolioSurface as="article" variant="paper" :decorated="true" class="asset-inbox-modal writing-asset-inbox">
             <header class="asset-inbox-modal-header">
               <div>
-                <div class="asset-inbox-modal-kicker">写作素材</div>
-                <h3 class="asset-inbox-modal-title">素材收件箱</h3>
+                <div class="asset-inbox-modal-kicker">{{ tr('写作素材') }}</div>
+                <h3 class="asset-inbox-modal-title">{{ tr('素材收件箱') }}</h3>
               </div>
-              <button class="modal-close asset-inbox-close" type="button" @click="closeAssetInbox" aria-label="关闭素材面板">
+              <button class="modal-close asset-inbox-close" type="button" @click="closeAssetInbox" :aria-label="tr(&quot;关闭素材面板&quot;)">
                 <svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor">
                   <path d="M1 1l10 10M11 1L1 11" stroke="currentColor" stroke-width="1.5"/>
                 </svg>
@@ -1459,31 +1376,31 @@
 
             <div class="asset-inbox-modal-toolbar">
               <div class="asset-inbox-toolbar-group">
-                <span class="asset-inbox-modal-stat">{{ inboxAssets.length }} 条待处理</span>
-                <span class="asset-inbox-modal-stat">已选 {{ selectedInboxAssetIds.length }} 条</span>
+                <span class="asset-inbox-modal-stat">{{ tr('{length} 条待处理', { length: inboxAssets.length }) }}</span>
+                <span class="asset-inbox-modal-stat">{{ tr('已选 {length} 条', { length: selectedInboxAssetIds.length }) }}</span>
               </div>
               <div class="asset-inbox-toolbar-group">
                 <select v-model="assetInboxScope" class="asset-inbox-filter" @change="refreshAssetInbox">
-                  <option value="all">全部素材</option>
-                  <option value="current-book" :disabled="!selectedBookId">当前书</option>
-                  <option value="unbound">未绑定</option>
+                  <option value="all">{{ tr('全部素材') }}</option>
+                  <option value="current-book" :disabled="!selectedBookId">{{ tr('当前书') }}</option>
+                  <option value="unbound">{{ tr('未绑定') }}</option>
                 </select>
                 <select v-model="assetInboxKind" class="asset-inbox-filter" @change="refreshAssetInbox">
-                  <option value="">全部类型</option>
+                  <option value="">{{ tr('全部类型') }}</option>
                   <option v-for="kind in assetKindOptions" :key="kind.value" :value="kind.value">
                     {{ kind.label }} · {{ kind.explanation }}
                   </option>
                 </select>
-                <button class="quick-note-mini-btn" type="button" @click="refreshAssetInbox">刷新</button>
+                <button class="quick-note-mini-btn" type="button" @click="refreshAssetInbox">{{ tr('刷新') }}</button>
               </div>
               <div class="asset-inbox-toolbar-group">
-                <button class="quick-note-mini-btn" type="button" @click="selectAllInboxAssets">全选</button>
-                <button class="quick-note-mini-btn" type="button" @click="clearInboxAssetSelection">清空</button>
-                <button class="quick-note-mini-btn primary" type="button" :disabled="!selectedInboxAssetIds.length" @click="insertSelectedAssetsIntoChapter">插入正文</button>
-                <button class="quick-note-mini-btn" type="button" :disabled="!selectedInboxAssetIds.length" @click="addSelectedAssetsToChapterOutline">加入纲要</button>
-                <button class="quick-note-mini-btn" type="button" :disabled="!selectedInboxAssetIds.length" @click="acceptSelectedWorldbookDraftAssets">入世界书</button>
-                <button class="quick-note-mini-btn" type="button" :disabled="!selectedInboxAssetIds.length" @click="archiveSelectedAssets">归档</button>
-                <button class="quick-note-mini-btn" type="button" :disabled="!selectedInboxAssetIds.length" @click="rejectSelectedAssets">拒绝</button>
+                <button class="quick-note-mini-btn" type="button" @click="selectAllInboxAssets">{{ tr('全选') }}</button>
+                <button class="quick-note-mini-btn" type="button" @click="clearInboxAssetSelection">{{ tr('清空') }}</button>
+                <button class="quick-note-mini-btn primary" type="button" :disabled="!selectedInboxAssetIds.length" @click="insertSelectedAssetsIntoChapter">{{ tr('插入正文') }}</button>
+                <button class="quick-note-mini-btn" type="button" :disabled="!selectedInboxAssetIds.length" @click="addSelectedAssetsToChapterOutline">{{ tr('加入纲要') }}</button>
+                <button class="quick-note-mini-btn" type="button" :disabled="!selectedInboxAssetIds.length" @click="acceptSelectedWorldbookDraftAssets">{{ tr('入世界书') }}</button>
+                <button class="quick-note-mini-btn" type="button" :disabled="!selectedInboxAssetIds.length" @click="archiveSelectedAssets">{{ tr('归档') }}</button>
+                <button class="quick-note-mini-btn" type="button" :disabled="!selectedInboxAssetIds.length" @click="rejectSelectedAssets">{{ tr('拒绝') }}</button>
               </div>
             </div>
             <div v-if="quickNoteStatus" class="asset-inbox-status">{{ quickNoteStatus }}</div>
@@ -1507,7 +1424,7 @@
                   />
                   <div class="asset-inbox-row-copy">
                     <div class="asset-inbox-row-head">
-                      <span class="asset-inbox-title">{{ asset.title || '未命名素材' }}</span>
+                      <span class="asset-inbox-title">{{ asset.title || tr('未命名素材') }}</span>
                       <span class="asset-inbox-kind">{{ getAssetKindLabel(asset.kind) }}</span>
                     </div>
                     <div class="asset-inbox-source">{{ getAssetSourceDetail(asset.source) }}</div>
@@ -1515,43 +1432,39 @@
                     <p class="asset-inbox-preview">{{ asset.content }}</p>
                   </div>
                 </button>
-                <div v-if="!inboxAssets.length" class="asset-inbox-empty-state">
-                  当前没有待处理素材
-                </div>
+                <div v-if="!inboxAssets.length" class="asset-inbox-empty-state">{{ tr('当前没有待处理素材') }}</div>
               </div>
 
               <aside class="asset-inbox-detail-panel">
                 <template v-if="activeInboxAsset">
                   <div class="asset-inbox-detail-kicker">{{ getAssetKindLabel(activeInboxAsset.kind) }}</div>
                   <div class="asset-inbox-detail-explanation">{{ getAssetKindExplanation(activeInboxAsset.kind) }}</div>
-                  <h4 class="asset-inbox-detail-title">{{ activeInboxAsset.title || '未命名素材' }}</h4>
+                  <h4 class="asset-inbox-detail-title">{{ activeInboxAsset.title || tr('未命名素材') }}</h4>
                   <div class="asset-inbox-detail-meta">{{ getAssetSourceDetail(activeInboxAsset.source) }}</div>
                   <div class="asset-inbox-detail-content">{{ activeInboxAsset.content }}</div>
                   <div class="asset-inbox-detail-actions">
-                    <button class="quick-note-mini-btn primary" type="button" :title="assetActionHelpMap.insert" @click="insertAssetIntoChapter(activeInboxAsset)">插入正文</button>
-                    <button class="quick-note-mini-btn" type="button" :title="assetActionHelpMap.reference" @click="useAssetAsCopilotContext(activeInboxAsset)">续写参考</button>
-                    <button class="quick-note-mini-btn" type="button" :title="assetActionHelpMap.outline" @click="addAssetToChapterOutline(activeInboxAsset)">加入纲要</button>
-                    <button class="quick-note-mini-btn" type="button" :title="assetActionHelpMap.material" @click="saveAssetAsMaterial(activeInboxAsset)">转成素材</button>
+                    <button class="quick-note-mini-btn primary" type="button" :title="assetActionHelpMap.insert" @click="insertAssetIntoChapter(activeInboxAsset)">{{ tr('插入正文') }}</button>
+                    <button class="quick-note-mini-btn" type="button" :title="assetActionHelpMap.reference" @click="useAssetAsCopilotContext(activeInboxAsset)">{{ tr('续写参考') }}</button>
+                    <button class="quick-note-mini-btn" type="button" :title="assetActionHelpMap.outline" @click="addAssetToChapterOutline(activeInboxAsset)">{{ tr('加入纲要') }}</button>
+                    <button class="quick-note-mini-btn" type="button" :title="assetActionHelpMap.material" @click="saveAssetAsMaterial(activeInboxAsset)">{{ tr('转成素材') }}</button>
                     <button
                       v-if="canConvertAssetToWorldbookEntry(activeInboxAsset)"
                       class="quick-note-mini-btn"
                       type="button"
                       :title="assetActionHelpMap.worldbook"
                       @click="acceptWorldbookDraftAsset(activeInboxAsset)"
-                    >入世界书</button>
-                    <button class="quick-note-mini-btn" type="button" :title="assetActionHelpMap.archive" @click="archiveAsset(activeInboxAsset)">归档</button>
-                    <button class="quick-note-mini-btn" type="button" :title="assetActionHelpMap.reject" @click="rejectAsset(activeInboxAsset)">拒绝</button>
+                    >{{ tr('入世界书') }}</button>
+                    <button class="quick-note-mini-btn" type="button" :title="assetActionHelpMap.archive" @click="archiveAsset(activeInboxAsset)">{{ tr('归档') }}</button>
+                    <button class="quick-note-mini-btn" type="button" :title="assetActionHelpMap.reject" @click="rejectAsset(activeInboxAsset)">{{ tr('拒绝') }}</button>
                   </div>
                   <div class="asset-action-help-grid">
                     <div v-for="item in assetActionHelpEntries" :key="item.key" class="asset-action-help-item">
-                      <strong>{{ item.label }}</strong>
+                      <strong>{{ tr(item.label) }}</strong>
                       <span>{{ item.description }}</span>
                     </div>
                   </div>
                 </template>
-                <div v-else class="asset-inbox-empty-state">
-                  选择一条素材查看详情
-                </div>
+                <div v-else class="asset-inbox-empty-state">{{ tr('选择一条素材查看详情') }}</div>
               </aside>
             </div>
           </FolioSurface>
@@ -1565,41 +1478,41 @@
         <Transition name="modal-scale" appear>
           <form class="modal" role="dialog" aria-modal="true" aria-labelledby="new-book-title" @submit.prevent="confirmCreateBook">
             <div class="modal-header">
-              <h3 id="new-book-title">新建书稿</h3>
-              <button class="modal-close" type="button" aria-label="关闭新建书稿" @click="showNewBookModal = false">
+              <h3 id="new-book-title">{{ tr('新建书稿') }}</h3>
+              <button class="modal-close" type="button" :aria-label="tr(&quot;关闭新建书稿&quot;)" @click="showNewBookModal = false">
                 <svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor">
                   <path d="M1 1l10 10M11 1L1 11" stroke="currentColor" stroke-width="1.5"/>
                 </svg>
               </button>
             </div>
             <div class="modal-body">
-              <label class="input-label">书名</label>
+              <label class="input-label">{{ tr('书名') }}</label>
               <input
                 v-model="newBookTitle"
                 type="text"
                 class="input"
-                placeholder="输入书籍名称"
+                :placeholder="tr(&quot;输入书籍名称&quot;)"
                 ref="newBookInput"
               />
-              <p class="modal-hint">创建后会自动建立“第一章”，可以立即写正文。</p>
+              <ManuscriptLanguageSelect v-model="newBookLanguage" /><p class="modal-hint">{{ tr('创建后会建立第一个章节，可以立即写正文。') }}</p>
               <details class="modal-options">
-                <summary>可选：简介与世界书</summary>
-                <label class="input-label">简介</label>
+                <summary>{{ tr('可选：简介与世界书') }}</summary>
+                <label class="input-label">{{ tr('简介') }}</label>
                 <textarea
                   v-model="newBookDesc"
                   class="input textarea"
-                  placeholder="一句话记下这本书想写什么"
+                  :placeholder="tr(&quot;一句话记下这本书想写什么&quot;)"
                 ></textarea>
-                <label class="input-label">世界书</label>
-                <select v-model="newBookWorldbookId" class="input" aria-label="新建书籍绑定世界书">
-                  <option value="">暂不绑定</option>
+                <label class="input-label">{{ tr('世界书') }}</label>
+                <select v-model="newBookWorldbookId" class="input" :aria-label="tr(&quot;新建书籍绑定世界书&quot;)">
+                  <option value="">{{ tr('暂不绑定') }}</option>
                   <option v-for="wb in worldStore.worldbooksIndex" :key="wb.id" :value="String(wb.id)">{{ wb.name || wb.id }}</option>
                 </select>
               </details>
             </div>
             <div class="modal-footer">
-              <button class="btn" type="button" @click="showNewBookModal = false">取消</button>
-              <button class="btn-primary" type="submit" data-test="new-book-confirm" :disabled="!newBookTitle.trim()">创建并开始写</button>
+              <button class="btn" type="button" @click="showNewBookModal = false">{{ tr('取消') }}</button>
+              <button class="btn-primary" type="submit" data-test="new-book-confirm" :disabled="!newBookTitle.trim()">{{ tr('创建并开始写') }}</button>
             </div>
           </form>
         </Transition>
@@ -1616,75 +1529,59 @@
 </template>
 
 <script setup>
+import { chineseChapterNumber } from '../services/writing/writingChapterLabels.js'
+import { tr, uiLocale } from '../i18n/index.js'
+import ManuscriptLanguageSelect from '../components/authoring/ManuscriptLanguageSelect.vue'
+import { normalizeManuscriptLanguage, inferWritingLanguage } from '../../shared/writingLanguage.js'
+import { getChapterMarkdown } from '../services/writing/writingDocumentSchema.js'
+import { countWritingText, writingTextMetrics } from '../../shared/writingTextMetrics.js'
 import { ref, reactive, shallowRef, computed, watch, onMounted, onBeforeUnmount, nextTick, defineAsyncComponent } from 'vue'
 import { marked } from 'marked'
 import TurndownService from 'turndown'
 import { sanitizeHtml } from '../utils/sanitize'
 import { useRoute, useRouter } from 'vue-router'
-import { useTheme } from '../composables/useTheme'
 import { extractWritingSuggestionWindow } from '../services/agents/authoring/writingSuggestion'
-import { useWritingAgent } from '../composables/useWritingAgent'
-import { useInlineWritingAgentHost } from '../composables/useInlineWritingAgentHost'
-import { useAuthoringReferenceSource } from '../composables/useAuthoringReferenceSource'
 import { readWorldbookSnapshot, useWorldStore } from '../stores/worldStore'
 import { useWorkspaceTabsStore } from '../stores/workspaceTabsStore'
-import { useAuthoringWorkspaceNavigation } from '../composables/useAuthoringWorkspaceNavigation.js'
-import { useAuthoringPersistence } from '../composables/useAuthoringPersistence.js'
-import { useAuthoringInspectorState } from '../composables/useAuthoringInspectorState.js'
 import { useWritingTypographyStore, WRITING_FONT_OPTIONS, MIN_FONT_SIZE, MAX_FONT_SIZE } from '../stores/writingTypographyStore'
 import { useGameStore } from '../stores/gameStore'
-import { useEditorHistory } from '../composables/useEditorHistory'
 import FolioSurface from '../components/folio/FolioSurface.vue'
 import WorkbenchIcon from '../components/workbench/WorkbenchIcon.vue'
 import WritingNotebookEditor from '../components/writing/WritingNotebookEditor.vue'
+import { buildWritingSelectionRanges } from '../services/writing/writingSelectionRanges.js'
 import AuthoringSceneRail from '../components/authoring/AuthoringSceneRail.vue'
-import AuthoringLivingStoryProjection from '../components/authoring/AuthoringLivingStoryProjection.vue'
-import AuthoringSceneLaboratory from '../components/authoring/AuthoringSceneLaboratory.vue'
-import AuthoringRehearsalPanel from '../components/authoring/AuthoringRehearsalPanel.vue'
-import { useAuthoringRehearsal } from '../composables/useAuthoringRehearsal.js'
-import { useAuthoringRehearsalWorkflow } from '../composables/useAuthoringRehearsalWorkflow.js'
-import { useAuthoringInterventionState } from '../composables/useAuthoringInterventionState.js'
-import { useAuthoringInterventionWorkflow } from '../composables/useAuthoringInterventionWorkflow.js'
-import { useAuthoringFirstRun } from '../composables/useAuthoringFirstRun.js'
-import { useSettingsPopup } from '../composables/useSettingsPopup.js'
+const AuthoringLivingStoryProjection = defineAsyncComponent(() => import('../components/authoring/AuthoringLivingStoryProjection.vue'))
+const AuthoringSceneLaboratory = defineAsyncComponent(() => import('../components/authoring/AuthoringSceneLaboratory.vue'))
+const AuthoringRehearsalPanel = defineAsyncComponent(() => import('../components/authoring/AuthoringRehearsalPanel.vue'))
 import { reconcileManifestDependencies } from '../services/agents/context/contextManifestLifecycle.js'
-import AuthoringSceneCurationPreview from '../components/authoring/AuthoringSceneCurationPreview.vue'
-import AuthoringInterventionComposer from '../components/authoring/AuthoringInterventionComposer.vue'
-import AuthoringInterventionGhost from '../components/authoring/AuthoringInterventionGhost.vue'
-import AuthoringBlockComposer from '../components/authoring/AuthoringBlockComposer.vue'
-import AuthoringBlockDraft from '../components/authoring/AuthoringBlockDraft.vue'
-import AuthoringAdoptionImpact from '../components/authoring/AuthoringAdoptionImpact.vue'
+const AuthoringSceneCurationPreview = defineAsyncComponent(() => import('../components/authoring/AuthoringSceneCurationPreview.vue'))
+const AuthoringInterventionComposer = defineAsyncComponent(() => import('../components/authoring/AuthoringInterventionComposer.vue'))
+const AuthoringInterventionGhost = defineAsyncComponent(() => import('../components/authoring/AuthoringInterventionGhost.vue'))
+const AuthoringBlockComposer = defineAsyncComponent(() => import('../components/authoring/AuthoringBlockComposer.vue'))
+const AuthoringBlockDraft = defineAsyncComponent(() => import('../components/authoring/AuthoringBlockDraft.vue'))
+const AuthoringAdoptionImpact = defineAsyncComponent(() => import('../components/authoring/AuthoringAdoptionImpact.vue'))
 import AuthoringWorkspaceToolRail from '../components/authoring/AuthoringWorkspaceToolRail.vue'
-import AuthoringDualPane from '../components/authoring/AuthoringDualPane.vue'
-import AuthoringQuickWords from '../components/authoring/AuthoringQuickWords.vue'
-import AuthoringKnowledgeAssistant from '../components/authoring/AuthoringKnowledgeAssistant.vue'
-import AuthoringIllustratorDrawer from '../components/authoring/AuthoringIllustratorDrawer.vue'
-import AuthoringReviewPanel from '../components/authoring/AuthoringReviewPanel.vue'
-import AuthoringSearchPanel from '../components/authoring/AuthoringSearchPanel.vue'
+const AuthoringDualPane = defineAsyncComponent(() => import('../components/authoring/AuthoringDualPane.vue'))
+const AuthoringQuickWords = defineAsyncComponent(() => import('../components/authoring/AuthoringQuickWords.vue'))
+const AuthoringKnowledgeAssistant = defineAsyncComponent(() => import('../components/authoring/AuthoringKnowledgeAssistant.vue'))
+const AuthoringIllustratorDrawer = defineAsyncComponent(() => import('../components/authoring/AuthoringIllustratorDrawer.vue'))
+const AuthoringReviewPanel = defineAsyncComponent(() => import('../components/authoring/AuthoringReviewPanel.vue'))
+const AuthoringSearchPanel = defineAsyncComponent(() => import('../components/authoring/AuthoringSearchPanel.vue'))
 import AuthoringIdeaShelf from '../components/authoring/AuthoringIdeaShelf.vue'
-import { useAuthoringCharacterIfWorkflow } from '../composables/useAuthoringCharacterIfWorkflow.js'
-import { useAuthoringSceneLaboratoryWorkflow } from '../composables/useAuthoringSceneLaboratoryWorkflow.js'
-import { useAuthoringBlockWorkflow } from '../composables/useAuthoringBlockWorkflow.js'
-import { useAuthoringGhostAdoptionWorkflow } from '../composables/useAuthoringGhostAdoptionWorkflow.js'
-import { useAuthoringReviewWorkflow } from '../composables/useAuthoringReviewWorkflow.js'
-import { useAuthoringSearchWorkflow } from '../composables/useAuthoringSearchWorkflow.js'
-import { useAuthoringRewriteWorkflow } from '../composables/useAuthoringRewriteWorkflow.js'
-import { useAuthoringAnnotationSession } from '../composables/useAuthoringAnnotationSession.js'
-import { useAuthoringAnnotationSelection } from '../composables/useAuthoringAnnotationSelection.js'
-import { useAuthoringAnnotationLayout } from '../composables/useAuthoringAnnotationLayout.js'
-import { useAuthoringBookActivation } from '../composables/useAuthoringBookActivation.js'
-import AuthoringNotesExtractionPreview from '../components/authoring/AuthoringNotesExtractionPreview.vue'
-import AuthoringInspectorDetail from '../components/authoring/AuthoringInspectorDetail.vue'
-import AuthoringOutlinePanel from '../components/authoring/AuthoringOutlinePanel.vue'
-import AuthoringManuscriptImport from '../components/authoring/AuthoringManuscriptImport.vue'
-import AuthoringFirstRunPath from '../components/authoring/AuthoringFirstRunPath.vue'
-import AuthoringCharacterPanel from '../components/authoring/AuthoringCharacterPanel.vue'
-import AuthoringWorldbookPanel from '../components/authoring/AuthoringWorldbookPanel.vue'
+const AuthoringNotesExtractionPreview = defineAsyncComponent(() => import('../components/authoring/AuthoringNotesExtractionPreview.vue'))
+const AuthoringInspectorDetail = defineAsyncComponent(() => import('../components/authoring/AuthoringInspectorDetail.vue'))
+const AuthoringOutlinePanel = defineAsyncComponent(() => import('../components/authoring/AuthoringOutlinePanel.vue'))
+const AuthoringManuscriptImport = defineAsyncComponent(() => import('../components/authoring/AuthoringManuscriptImport.vue'))
+const AuthoringFirstRunPath = defineAsyncComponent(() => import('../components/authoring/AuthoringFirstRunPath.vue'))
+const AuthoringCharacterPanel = defineAsyncComponent(() => import('../components/authoring/AuthoringCharacterPanel.vue'))
+const AuthoringWorldbookPanel = defineAsyncComponent(() => import('../components/authoring/AuthoringWorldbookPanel.vue'))
 import { buildWritingContextCandidates } from '../services/agents/context/writingContextReaders.js'
 import { collectWritingContextDependencyRevisions, discoverCrossChapterContext } from '../services/agents/context/crossChapterContext.js'
 import { buildManuscriptPositionIndex } from '../services/writing/manuscriptPositionIndex.js'
 import { buildAuthoringPositionIndex as buildWritingAuthoringPositionIndex } from '../services/writing/authoringPositionIndex.js'
 import { createAuthoringKnowledgeQuerySession } from '../services/agents/authoring/authoringKnowledgeQuerySession.js'
+import { createAuthoringKnowledgeReaderHost } from '../services/agents/authoring/authoringKnowledgeReaderHost.js'
+import { buildAuthoringReviewRewriteTarget, compareAuthoringReviewRewriteTarget, compareWritingRewriteTarget } from '../services/agents/authoring/authoringReviewRewriteTarget.js'
 import { sourceRefForAuthoringEvidenceLocator } from '../services/agents/authoring/authoringKnowledgeAnswerContract.js'
 import { createAuthoringInterventionSession } from '../services/agents/authoring/authoringInterventionSession.js'
 import { readAuthoringOutlineCausalLinks } from '../services/agents/authoring/authoringCausalLinkReader.js'
@@ -1707,7 +1604,7 @@ import {
   createAuthoringSceneRunIntent,
   readAuthoringSceneRunIntentsForTarget
 } from '../services/agents/authoring/authoringSceneRunIntents.js'
-import { matchWorldbookEntries } from '../services/worldbookContextBuilder.js'
+import { matchWorldbookEntries } from '../services/worldbook/worldbookContextBuilder.js'
 import { buildAuthoringCaretContext } from '../services/authoring/authoringSettingContext.js'
 import { buildWritingWorldbookMentions } from '../services/writing/writingWorldbookMentions.js'
 import {
@@ -1726,17 +1623,9 @@ import { buildAuthoringSceneProjection, resolveAuthoringEmergenceDetailModel } f
 import { buildAuthoringLivingStoryProjection } from '../services/agents/authoring/authoringLivingStoryProjection.js'
 import { buildAuthoringSceneLocationProjection } from '../services/agents/authoring/authoringSceneLocationProjection.js'
 import AuthoringTransientNotice from '../components/authoring/AuthoringTransientNotice.vue'
-import AuthoringMemoryReview from '../components/authoring/AuthoringMemoryReview.vue'
-import { useAuthoringKnowledgeAssistant } from '../composables/useAuthoringKnowledgeAssistant.js'
-import { useAuthoringIllustrator } from '../composables/useAuthoringIllustrator.js'
-import {
-  saveAuthoringIllustrationAsMaterial,
-  validateAuthoringIllustrationInsert
-} from '../services/agents/authoring/authoringIllustrationActions.js'
-import { assessAuthoringVisualBriefFreshness } from '../services/agents/authoring/authoringVisualBrief.js'
-import { updateMediaAsset } from '../services/media/mediaAssetStore.js'
-import { listMemoryCandidates, updateMemoryCandidate, confirmMemoryCandidate, rejectMemoryCandidate, mergeMemoryCandidateConflicts, replaceMemoryCandidateConflicts } from '../services/memoryCandidates'
-import { createProjectMemoryReader } from '../services/project/projectMemoryReader'
+const AuthoringMemoryReview = defineAsyncComponent(() => import('../components/authoring/AuthoringMemoryReview.vue'))
+const AuthoringHistoryPanel = defineAsyncComponent(() => import('../components/authoring/AuthoringHistoryPanel.vue'))
+import { listMemoryCandidates, queueMemoryCandidate, updateMemoryCandidate, confirmMemoryCandidate, rejectMemoryCandidate, mergeMemoryCandidateConflicts, replaceMemoryCandidateConflicts } from '../services/memory/memoryCandidates'
 import {
   loadWritingBooks,
   saveWritingBooksDurable,
@@ -1753,7 +1642,7 @@ import {
   normalizeContentRef,
   sourceRefsToEvidenceRefs,
   setNarrativeAssetsStatusDurable
-} from '../services/narrativeAssets'
+} from '../services/media/narrativeAssets'
 import {
   buildWorldbookEntryFromAsset,
   canConvertAssetToWorldbookEntry
@@ -1768,10 +1657,9 @@ import {
   createChapterOutlineItem,
   normalizeChapterOutlineItems,
   removeChapterOutlineItem
-} from '../services/chapterOutline'
+} from '../services/writing/chapterOutline'
 import { requestAdvisorTask } from '../services/advisorTaskService'
 import { getResolvedApiSettings } from '../services/api'
-import { createProjectKnowledgeFacade } from '../services/project/projectKnowledgeFacade'
 import { createAuthoringTextWorkflow } from '../services/agents/authoring/authoringTextWorkflow'
 import { createNarrativeSceneWorkflow } from '../services/agents/authoring/narrativeSceneWorkflow'
 import { createNarrativeKernelExecutor } from '../services/agents/authoring/narrativeKernelExecutor'
@@ -1794,8 +1682,8 @@ import { createAuthoringCommandRuntime } from '../services/agents/authoring/auth
 import { buildDocumentRevision } from '../services/agents/authoring/authoringTextTransaction'
 import { buildAuthoringTurnOriginRef } from '../services/writing/writingAuthoringTurnImport'
 import { applyWritingAgentTransaction } from '../services/agents/writingAgentTransaction'
-import { saveValidatedStoryboardVersion } from '../services/storyboardStore'
-import { extractShotsFromChapter, toMarkdown } from '../services/shotExporter'
+import { saveValidatedStoryboardVersion } from '../services/media/storyboardStore'
+import { extractShotsFromChapter, toMarkdown } from '../services/media/shotExporter'
 import { formatWorldbookStatus } from '../services/worldbook/worldbookFeedback'
 import {
   createAssetFromSelection,
@@ -1804,9 +1692,7 @@ import {
   resolveInsertOffset,
   spliceTextAt
 } from '../services/agents/authoring/writingSelectionCapture'
-import { useBodyScrollLock } from '../composables/useBodyScrollLock'
 import { STORAGE_KEYS } from '../composables/useStorage'
-import { useWritingDocument } from '../composables/useWritingDocument'
 import {
   deleteWritingAnnotation,
   getWritingAnnotationLabel,
@@ -1822,36 +1708,6 @@ import {
 } from '../services/writing/writingManuscriptExport.js'
 import { downloadTextFile } from '../utils/download.js'
 import { flushNativeStorageMirror } from '../platform/storage/nativeStorageMirror.js'
-import {
-  createWritingSnapshot,
-  getWritingSnapshotReasonLabel,
-  getWritingSnapshotRestoreGuard
-} from '../../shared/writingSnapshotContract.js'
-import {
-  cloneWritingSnapshotDocument,
-  deleteWritingSnapshot,
-  deleteWritingSnapshotsForChapter,
-  listWritingSnapshots,
-  saveWritingSnapshot
-} from '../services/writing/writingSnapshots.js'
-import {
-  WRITING_HISTORY_INTERVAL_OPTIONS,
-  loadWritingHistoryPreferences,
-  planWritingMilestoneSnapshot,
-  recordWritingMilestoneSnapshot,
-  recordWritingProtectionSnapshot,
-  saveWritingHistoryPreferences
-} from '../services/writing/writingAutomaticHistory.js'
-import {
-  appendWritingBlockHistory,
-  deleteWritingBlockHistoryForChapter,
-  listWritingBlockHistory
-} from '../services/writing/writingBlockHistory.js'
-import {
-  clearWritingRecoveryDraft,
-  listWritingRecoveryDrafts,
-  saveWritingRecoveryDraft
-} from '../services/writing/writingRecovery.js'
 import {
   buildWritingBlockHistoryEntries,
   getWritingBlockText
@@ -1879,7 +1735,7 @@ import { buildChineseQuoteInsertion } from '../services/writing/writingChineseIn
 import {
   blocksPassiveInlineSuggestion
 } from '../services/writing/writingInteractionPolicy.js'
-import { explainWritingName, generateWritingNames } from '../services/writingNameGenerator.js'
+import { explainWritingName, generateWritingNames } from '../services/writing/writingNameGenerator.js'
 import {
   normalizeBookWorldbookBinding,
   resolveBookWorldbookStatus,
@@ -1896,14 +1752,45 @@ import {
   fingerprintSceneAnchors
 } from '../services/agents/authoring/authoringSceneAnchors.js'
 import { normalizeAuthoringFailure } from '../services/agents/authoring/authoringExecutionResult.js'
-import { useAuthoringTask } from '../composables/useAuthoringTask'
-import { useAuthoringObservers } from '../composables/useAuthoringObservers.js'
-import { useAuthoringSceneWorkflow } from '../composables/useAuthoringSceneWorkflow.js'
-
+import {
+  useTheme,
+  useWritingAgent,
+  useInlineWritingAgentHost,
+  useAuthoringReferenceSource,
+  useAuthoringWorkspaceNavigation,
+  useAuthoringPersistence,
+  useAuthoringInspectorState,
+  useEditorHistory,
+  useAuthoringRehearsal,
+  useAuthoringRehearsalWorkflow,
+  useAuthoringRehearsalMemoryWorkflow,
+  useAuthoringHistoryWorkflow,
+  useAuthoringCollaborationWorkflow,
+  useAuthoringInterventionState,
+  useAuthoringInterventionWorkflow,
+  useAuthoringFirstRun,
+  useSettingsPopup,
+  useAuthoringCharacterIfWorkflow,
+  useAuthoringSceneLaboratoryWorkflow,
+  useAuthoringBlockWorkflow,
+  useAuthoringGhostAdoptionWorkflow,
+  useAuthoringReviewWorkflow,
+  useAuthoringSearchWorkflow,
+  useAuthoringRewriteWorkflow,
+  useAuthoringAnnotationSession,
+  useAuthoringAnnotationSelection,
+  useAuthoringAnnotationLayout,
+  useAuthoringBookActivation,
+  useAuthoringKnowledgeAssistant,
+  useAuthoringIllustrator,
+  useBodyScrollLock,
+  useWritingDocument,
+  useAuthoringTask,
+  useAuthoringObservers,
+  useAuthoringSceneWorkflow
+} from '../composables/useAuthoringWorkspaceOwners.js'
 const router = useRouter()
 const route = useRoute()
-
-
 const { isDark, toggleTheme } = useTheme()
 const {
   clear: clearWritingDocument,
@@ -1919,13 +1806,10 @@ const gameStore = useGameStore()
 // 工作台标签会话：页面只回报上下文（章、dirty、恢复锚点），不拥有标签状态。
 const workspaceTabsStore = useWorkspaceTabsStore()
 let workspaceNavigationController = null
-
 function openProjectSettingsSurface(...args) {
   return workspaceNavigationController?.openProjectSettingsSurface(...args) || false
 }
-
 const copilotCursorPos = ref(0)
-
 const books = ref([])
 const selectedBookId = ref('')
 const chapters = ref([])
@@ -1955,7 +1839,7 @@ async function refreshBoundWorldbookIfChanged({ notify = false } = {}) {
   if (current && String(current.id || '') === String(snapshot.id || '')
     && String(current.updatedAt || '') === String(snapshot.updatedAt || '')) return false
   const loaded = await syncBookWorldbook(currentBook.value, selectedBookId.value)
-  if (loaded && notify) authoringTask.notify('设定资料已更新：当前场与后续推演将使用新资料')
+  if (loaded && notify) authoringTask.notify(tr('设定资料已更新：当前场与后续推演将使用新资料'))
   return Boolean(loaded)
 }
 function handleExternalWorldbookStorageChange(event) {
@@ -1986,6 +1870,7 @@ const showNewBookModal = ref(false)
 const showManuscriptImport = ref(false)
 const manuscriptImportReturnFocus = shallowRef(null)
 const newBookTitle = ref('')
+const newBookLanguage = ref('')
 const newBookDesc = ref('')
 const newBookInput = ref(null)
 const editorRef = ref(null)
@@ -2001,7 +1886,6 @@ const authoringSettingCaretContext = computed(() => buildAuthoringCaretContext(w
 const writingWorldbookMentions = computed(() => buildWritingWorldbookMentions(writingDocument.value, boundWorldbook.value))
 const editorMode = ref('wysiwyg')
 const markdownContent = ref('')
-
 // —— 文本工作台 v3 正式文档树 ——
 // Phase 0 的 URL 原型门控已退役；构思/速记必须在正常 /authoring 可见。
 const wt3ExplorationDocs = ref([])
@@ -2019,7 +1903,6 @@ const notebookHistoryEpoch = ref(0)
 // ProseMirror history 必须以书 + 文档作用域为硬边界。切章或在正文/构思间切换时
 // 重建 Notebook；否则旧章 undo step 会被映射到新文档并造成跨章串写。
 const notebookDocumentKey = computed(() => `${selectedBookId.value || 'none'}:${wt3ActiveDocId.value ? `exploration:${wt3ActiveDocId.value}` : `chapter:${selectedChapterId.value || 'none'}`}:${notebookHistoryEpoch.value}`)
-
 function fenceNotebookHistory() {
   notebookHistoryEpoch.value += 1
 }
@@ -2030,14 +1913,12 @@ const wt3OutlineFilter = ref('all')
 const wt3MigratedBookIds = new Set()
 const wt3MigrationTasks = new Map()
 const wt3OutlineConflictsByBook = new Map()
-
 // Phase 3：每本书只迁移一次；动态 import 与仓库写入始终绑定捕获的 bookId。
 // 切书期间完成的旧请求只更新对应书的缓存，不得把节点/冲突串到当前书。
 async function wt3EnsureOutlineMigrated() {
   const bookId = String(selectedBookId.value || '')
   if (!bookId || wt3MigratedBookIds.has(bookId)) return true
   if (wt3MigrationTasks.has(bookId)) return wt3MigrationTasks.get(bookId)
-
   const task = (async () => {
     try {
       const migration = await import('../services/writing/projectOutlineMigration.js')
@@ -2045,7 +1926,6 @@ async function wt3EnsureOutlineMigrated() {
       if (!book) return false
       const plan = migration.planChapterOutlineMigration(book)
       let conflicts = plan.conflicts
-
       if (plan.create.length || plan.skipped.length) {
         const working = JSON.parse(JSON.stringify(book))
         const result = migration.applyChapterOutlineMigration(working, plan)
@@ -2055,21 +1935,19 @@ async function wt3EnsureOutlineMigrated() {
           if (!persisted?.ok) throw new Error('outline-migration-persist-failed')
         }
       }
-
       wt3MigratedBookIds.add(bookId)
       wt3OutlineConflictsByBook.set(bookId, conflicts)
       wt3RefreshDocs(bookId)
       return true
     } catch {
       if (String(selectedBookId.value || '') === bookId) {
-        authoringTask.notify('旧章纲迁移失败，原章节内容仍保留，可稍后重试')
+        authoringTask.notify(tr('旧章纲迁移失败，原章节内容仍保留，可稍后重试'))
       }
       return false
     } finally {
       wt3MigrationTasks.delete(bookId)
     }
   })()
-
   wt3MigrationTasks.set(bookId, task)
   return task
 }
@@ -2085,7 +1963,6 @@ function activeAnnotationScopeKey() {
       })
     : selectedChapterId.value
 }
-
 function reconcileActiveEditorAnnotations(document, previousDocument = null, transition = null) {
   const reconciled = reconcileWritingAnnotations(
     activeEditorAnnotations.value,
@@ -2111,19 +1988,9 @@ const wt3IdeaShelfDocs = computed(() => wt3ExplorationDocs.value.map((doc) => {
   return {
     ...doc,
     associatedChapterIds: [...chapterIds],
-    associationLabel: associationLabels.length ? `关联 ${associationLabels.join('、')}` : ''
+    associationLabel: associationLabels.length ? tr('关联 {value0}', { value0: associationLabels.join('、') }) : ''
   }
 }))
-function chineseChapterNumber(value) {
-  const number = Math.max(1, Number(value) || 1)
-  const digits = ['', '一', '二', '三', '四', '五', '六', '七', '八', '九']
-  if (number < 10) return digits[number]
-  if (number === 10) return '十'
-  if (number < 20) return `十${digits[number % 10]}`
-  if (number < 100) return `${digits[Math.floor(number / 10)]}十${digits[number % 10]}`
-  return String(number)
-}
-
 // 章行只拥有一个序号来源。作者若把“第一章”也写进标题，先去掉标题里的
 // 序号再按目录位置呈现，避免“第一章 第一章 上元夜”；空标题就朴素显示“第一章”。
 function chapterRowLabel(index, title) {
@@ -2133,7 +2000,8 @@ function chapterRowLabel(index, title) {
 // 章行模板用分体式：序号与章名各占一个 span，间隔由排版控制，
 // 不依赖半角空格（不同字重/字体下空格宽度不稳定）。
 function chapterRowParts(index, title) {
-  const ordinal = `第${chineseChapterNumber(index + 1)}章`
+  if (/^(?:chapter\s+(?:\d+|[ivxlcdm]+)\b|prologue$|epilogue$)/i.test(String(title || '').trim())) return { ordinal: '', name: String(title).trim() }
+  const ordinal = uiLocale.value === 'en' ? `Chapter ${index + 1}` : `第${chineseChapterNumber(index + 1)}章`
   const name = String(title || '')
     .trim()
     .replace(/^第\s*(?:[零〇一二三四五六七八九十百千万两]+|\d+)\s*章(?:\s*[-—:：·、.]?\s*)?/u, '')
@@ -2145,8 +2013,9 @@ function chapterRowParts(index, title) {
 const selectedChapterOrdinalLabel = computed(() => {
   const index = chapters.value.findIndex((chapter) => String(chapter.id) === String(selectedChapterId.value))
   if (index < 0) return ''
+  if (/^(?:chapter\s+(?:\d+|[ivxlcdm]+)\b|prologue$|epilogue$)/i.test(String(currentChapterTitle.value || '').trim())) return ''
   if (/^第\s*[零〇一二三四五六七八九十百千万两0-9]+\s*章/u.test(String(currentChapterTitle.value || '').trim())) return ''
-  return `第${chineseChapterNumber(index + 1)}章`
+  return uiLocale.value === 'en' ? `Chapter ${index + 1}` : `第${chineseChapterNumber(index + 1)}章`
 })
 watch([selectedBookId, books], () => {
   const bookId = String(selectedBookId.value || '')
@@ -2182,7 +2051,6 @@ function wt3RefreshDocs(bookId = selectedBookId.value) {
     }
   }
 }
-
 // 离开探索文档前的持久化：内容 + 批注写回探索文档，清除恢复草稿与 dirty。
 function wt3PersistActiveDoc() {
   clearPendingDocumentSaveTimers()
@@ -2198,7 +2066,7 @@ function wt3PersistActiveDoc() {
   })
   if (result.ok) {
     cancelRecoveryDraftSchedule()
-    clearWritingRecoveryDraft(authoringDocumentKey({ role: 'exploration', bookId: doc.bookId || selectedBookId.value, documentId: doc.id }))
+    authoringHistory.clearRecovery(authoringDocumentKey({ role: 'exploration', bookId: doc.bookId || selectedBookId.value, documentId: doc.id }))
     const key = `project:${selectedBookId.value}:authoring`
     workspaceTabsStore.updateContextByKey(key, { dirty: false })
     saveStatus.value = 'saved'
@@ -2207,17 +2075,16 @@ function wt3PersistActiveDoc() {
   }
   return result
 }
-
 // 任何离开探索文档的路径（切章/切书/关闭）统一走这里；正文路径不受影响。
 function wt3PersistBeforeLeaving() {
   if (pendingGhostAdoption.value) {
-    authoringTask.notify('推演正文尚未保存，请先重试保存或留在当前文档')
+    authoringTask.notify(tr('推演正文尚未保存，请先重试保存或留在当前文档'))
     return { ok: false, reason: 'pending-adoption' }
   }
   if (!wt3ActiveDoc.value) return { ok: true }
   const result = wt3PersistActiveDoc()
   if (!result?.ok) {
-    authoringTask.notify('构思文档保存失败，已留在当前文档')
+    authoringTask.notify(tr('构思文档保存失败，已留在当前文档'))
     return result || { ok: false, reason: 'persist-failed' }
   }
   resetAnnotationWorkspaceScope()
@@ -2236,15 +2103,14 @@ function wt3PersistBeforeLeaving() {
   wt3PreviousChapterId.value = null
   return result
 }
-
 function openExplorationDoc(docId) {
   if (wt3ActiveDocId.value === docId) return
   if (pendingGhostAdoption.value) {
-    authoringTask.notify('推演正文尚未保存，请先重试保存或留在当前章节')
+    authoringTask.notify(tr('推演正文尚未保存，请先重试保存或留在当前章节'))
     return false
   }
   if (blockPreview.value) {
-    authoringTask.notify('推演草稿尚未处理，请先采用或丢弃')
+    authoringTask.notify(tr('推演草稿尚未处理，请先采用或丢弃'))
     return false
   }
   writingAgentHost.cancelForScopeChange()
@@ -2259,11 +2125,11 @@ function openExplorationDoc(docId) {
   if (wt3ActiveDoc.value) {
     const result = wt3PersistActiveDoc()
     if (!result?.ok) {
-      authoringTask.notify('当前构思保存失败，未切换文档')
+      authoringTask.notify(tr('当前构思保存失败，未切换文档'))
       return false
     }
   } else if (selectedChapterId.value && !saveCurrentChapter()) {
-    authoringTask.notify('当前章节保存失败，未打开构思')
+    authoringTask.notify(tr('当前章节保存失败，未打开构思'))
     return false
   }
   resetAnnotationWorkspaceScope()
@@ -2278,8 +2144,7 @@ function openExplorationDoc(docId) {
   })
   // 恢复草稿比存储内容新时优先恢复未保存稿。
   const key = authoringDocumentKey({ role: 'exploration', bookId, documentId: doc.id })
-  const drafts = listWritingRecoveryDrafts(key)
-  const draft = drafts.length ? drafts[drafts.length - 1] : null
+  const draft = authoringHistory.readRecovery(key)
   markdownContent.value = draft?.markdown || String(doc.content || '')
   wt3Annotations.value = Array.isArray(doc.annotations) ? doc.annotations : []
   // 记住离开正文时的稿面滚动位置：返回正文后恢复，版心不跳（V2 Gate）。
@@ -2291,7 +2156,7 @@ function openExplorationDoc(docId) {
 }
 function closeExplorationDoc() {
   if (blockPreview.value) {
-    authoringTask.notify('推演草稿尚未处理，请先采用或丢弃')
+    authoringTask.notify(tr('推演草稿尚未处理，请先采用或丢弃'))
     return false
   }
   writingAgentHost.cancelForScopeChange()
@@ -2327,11 +2192,11 @@ function wt3QuickCapture() {
 function wt3MigrateLegacyNotes() {
   const result = migrateWritingNotesToExplorations(selectedBookId.value, listWritingNotes())
   if (!result.ok) {
-    authoringTask.notify('旧速记迁移失败，请检查存储空间')
+    authoringTask.notify(tr('旧速记迁移失败，请检查存储空间'))
     return false
   }
   wt3RefreshDocs()
-  authoringTask.notify(result.created.length ? `已迁移 ${result.created.length} 条旧速记到构思` : '旧速记均已迁移')
+  authoringTask.notify(result.created.length ? tr('已迁移 {value0} 条旧速记到构思', { value0: result.created.length }) : tr('旧速记均已迁移'))
 }
 // 删除探索文档：绝不触碰正文；正在编辑时先回到上一章。
 function wt3DeleteDoc(docId) {
@@ -2340,7 +2205,7 @@ function wt3DeleteDoc(docId) {
   }
   const result = deleteExplorationDocument(selectedBookId.value, docId)
   if (!result?.ok) {
-    authoringTask.notify('删除构思失败，请检查存储空间')
+    authoringTask.notify(tr('删除构思失败，请检查存储空间'))
     return false
   }
   const selectedReference = reconciledAuthoringRunReferences.value
@@ -2353,12 +2218,12 @@ function wt3SetDocStatus(docId, status) {
   const doc = wt3ExplorationDocs.value.find((item) => item.id === docId)
   if (!doc || !['active', 'parked'].includes(status)) return false
   if (wt3ActiveDocId.value === docId && !wt3PersistBeforeLeaving()?.ok) {
-    authoringTask.notify('速记保存失败，未改变状态')
+    authoringTask.notify(tr('速记保存失败，未改变状态'))
     return false
   }
   const result = saveExplorationDocument(selectedBookId.value, docId, { status })
   if (!result?.ok) {
-    authoringTask.notify(status === 'parked' ? '速记搁置失败' : '速记移回失败')
+    authoringTask.notify(status === 'parked' ? tr('速记搁置失败') : tr('速记移回失败'))
     return false
   }
   if (status === 'parked') {
@@ -2385,14 +2250,13 @@ function wt3LinkDocToCurrentChapter(docId) {
     explorationRefs: [{ documentId: doc.id, role: 'alternative', state: 'proposed' }]
   })
   if (!result?.ok) {
-    authoringTask.notify('速记关联章节失败')
+    authoringTask.notify(tr('速记关联章节失败'))
     return false
   }
   wt3RefreshDocs()
   return true
 }
 const notebookEditorActive = computed(() => editorMode.value === 'wysiwyg')
-
 // Scene projection is watched during setup, so this dependency must exist
 // before the projection computed is declared below.
 const activeWritingUnitId = computed(() => {
@@ -2401,7 +2265,6 @@ const activeWritingUnitId = computed(() => {
   const units = Array.isArray(writingDocument.value?.content) ? writingDocument.value.content : []
   return units.at(-1)?.attrs?.unitId || null
 })
-
 const notebookEditorStyle = computed(() => ({
   '--notebook-font-family': editorFont.value,
   '--notebook-font-size': editorFontSize.value,
@@ -2413,18 +2276,41 @@ const notebookEditorStyle = computed(() => ({
   '--notebook-first-line-indent': writingTypography.firstLineIndent ? '2em' : '0',
   '--notebook-paragraph-gap': String(writingTypography.paragraphGap) + 'em'
 }))
-
 const selectedText = ref('')
 const notebookCommandMenuOpen = ref(false)
 const writingCompositionActive = ref(false)
 const chapterAnnotations = ref([])
-const writingSnapshots = ref([])
-const writingBlockHistory = ref([])
-const writingRecoveryDraft = ref(null)
-const snapshotLabel = ref('')
-const snapshotStatus = ref('')
-const writingHistoryPreferences = ref(loadWritingHistoryPreferences())
-const writingHistoryIntervalOptions = WRITING_HISTORY_INTERVAL_OPTIONS
+const authoringHistory = useAuthoringHistoryWorkflow({
+  chapterId: () => selectedChapterId.value,
+  chapterTitle: () => currentChapterTitle.value,
+  document: () => writingDocument.value,
+  markdown: () => markdownContent.value,
+  annotations: () => chapterAnnotations.value,
+  persistCurrent: () => saveCurrentChapter({ automaticHistory: false }),
+  historyVisible: () => activeInspectorTool.value === 'history',
+  rejectMutation: () => rejectLockedNotebookMutation(),
+  dualSource: () => dualPaneRef.value?.getActiveSource?.(),
+  prepareDualClose: () => dualPaneRef.value?.prepareClose?.(),
+  confirmRestore: () => typeof window === 'undefined' || window.confirm(tr('当前章节在此快照之后已有修改。恢复会先保存一个“恢复前”检查点，继续吗？')),
+  findChapter: (chapterId) => chapters.value.find((item) => item.id === chapterId),
+  persistChapters: () => saveChapters(),
+  selectChapter: (chapterId) => selectChapter(chapterId),
+  reloadDual: (payload) => dualPaneRef.value?.reloadSearchSource?.(payload),
+  markSaved: () => { saveStatus.value = 'saved' },
+  unitByNode: (nodeId) => getWritingUnitByNodeId(nodeId),
+  editorActive: () => notebookEditorActive.value,
+  editor: () => notebookEditorRef.value,
+  confirmDelete: (snapshot) => typeof window === 'undefined' || window.confirm(tr('删除「{value0}」？正文不会改变。', { value0: snapshot.label }))
+})
+const {
+  snapshots: writingSnapshots,
+  blockHistory: writingBlockHistory,
+  recoveryDraft: writingRecoveryDraft,
+  status: snapshotStatus,
+  recordAutomatic: recordAutomaticHistoryAfterPersist,
+  load: loadChapterSnapshots,
+  formatTime: formatWritingSnapshotTime,
+} = authoringHistory
 let previousNotebookDocument = null
 let previousNotebookAnnotations = null
 const {
@@ -2494,6 +2380,7 @@ const {
   rewriteTarget,
   rewriteCandidates,
   selectedRewriteCandidateId,
+  rewriteLockedSegments,
   selectedRewriteCandidate,
   rewriteLoading,
   rewriteError,
@@ -2505,12 +2392,17 @@ const {
   applyRewriteCandidate,
   dismissRewriteCandidate
 } = useAuthoringRewriteWorkflow({
+  getManuscriptLanguage: () => currentBook.value?.manuscriptLanguage || '',
   getCurrentTarget: () => getCurrentRewriteTarget(),
-  getCurrentComparison: (target) => getCurrentRewriteComparison(target),
-  getChapterId: () => selectedChapterId.value,
+  getCurrentComparison: (target) => target?.pane === 'dual' ? getDualRewriteComparison(target) : getCurrentRewriteComparison(target),
+  getChapterId: (target) => target?.chapterId || target?.documentId || selectedChapterId.value,
   getEditorMode: () => editorMode.value,
-  buildTaskContext: (options) => buildWritingTaskContext(options),
-  commitCandidate: (candidate, target) => commitRewriteCandidate(candidate, target),
+  buildTaskContext: (options, target) => target?.pane === 'dual'
+    ? { writingTask: { ...options }, selection: { text: target.text }, paragraph: { text: target.text }, contextWindow: target.text }
+    : buildWritingTaskContext(options),
+  commitCandidate: (candidate, target) => target?.pane === 'dual'
+    ? commitDualRewriteCandidate(candidate, target)
+    : commitRewriteCandidate(candidate, target),
   onCandidateApplied: ({ target }) => {
     if (!target?.annotationId) return
     if (wt3ActiveDoc.value) {
@@ -2527,14 +2419,14 @@ const {
     syncCursorAndSelection()
   }
 })
-
 function resetAnnotationWorkspaceScope() {
   resetAnnotationSession()
   resetRewriteState()
   scheduleAnnotationLayout()
 }
-
 const sceneDetailNotice = ref('')
+const reviewRewriteSavePending = ref(false)
+const rehearsalComposerHostRef = ref(null)
 const sceneInspectorMode = ref('current')
 const dualPaneRef = ref(null)
 const dualNotebookSelection = ref(null)
@@ -2600,8 +2492,39 @@ const {
   getAnchorMetrics: (annotation) => notebookEditorRef.value?.getAnnotationAnchorMetrics?.(annotation)
 })
 const illustratorTriggerRef = ref(null)
-const illustratorMinimized = ref(false)
-const illustratorController = useAuthoringIllustrator()
+const illustratorController = useAuthoringIllustrator({
+  isCompositionEvent: isWritingCompositionKey,
+  compositionActive: () => writingCompositionActive.value || dualCompositionActive.value,
+  draftBlocksOpen: () => blockComposer.open || blockPreview.value || pendingGhostAdoption.value,
+  mobileToolsActive: () => chapterShelfSheetMode.value,
+  notify: (message) => authoringTask.notify(message),
+  captureSource: () => captureCurrentIllustratorSource(),
+  captureLiveSource: () => captureLiveIllustratorSource(),
+  captureSurface: () => captureCurrentWritingSurface(),
+  prepareOpen: () => {
+    showFontPanel.value = false
+    showQuickWords.value = false
+    showNameGen.value = false
+    closeSearchPanel({ restore: false })
+    closeReviewPanel({ restore: false })
+    notebookCommandMenuOpen.value = false
+    selectionActionsVisible.value = false
+    contextMenu.value.show = false
+  },
+  closeMobileTools: () => { moreMenuOpen.value = false },
+  projectId: () => selectedBookId.value,
+  insertMediaReference: (payload, pane) => pane === 'dual'
+    ? dualPaneRef.value?.insertMediaReference?.(payload)
+    : notebookEditorRef.value?.insertMediaReference?.(payload),
+  restoreSurface: async (surface) => {
+    if (surface?.pane === 'dual' && dualSurfaceTargetMatches(surface)) {
+      activeWritingPane.value = 'dual'
+      if (await dualPaneRef.value?.restoreSurfaceState?.(surface)) return true
+    }
+    return surface?.pane === 'main' && restoreMainWritingSurface(surface)
+  },
+  focusFallback: () => (chapterShelfSheetMode.value ? moreToolsTriggerRef.value : illustratorTriggerRef.value)?.focus?.()
+})
 const {
   open: illustratorOpen,
   brief: illustratorBrief,
@@ -2609,13 +2532,24 @@ const {
   referenceCandidates: illustratorReferenceCandidates,
   notice: illustratorNotice,
   generationBrief: illustratorGenerationBrief,
-  freshness: illustratorFreshness
+  freshness: illustratorFreshness,
+  minimized: illustratorMinimized,
+  blocking: illustratorBlocking,
+  freezeSource: freezeIllustratorSource,
+  freezeMobileSource: freezeMobileToolSource,
+  openIllustrator,
+  openForCharacter: openIllustratorForCharacter,
+  openFromMobileTools: openIllustratorFromMobileTools,
+  releaseMobileSource: releaseIllustratorMobileSource,
+  reconcileSource: reconcileIllustratorSource,
+  closeAndRestore: closeIllustrator,
+  saveMaterial: handleIllustratorSaveMaterial,
+  insertImage: handleIllustratorInsertImage,
+  generationStart: handleIllustratorGenerationStart,
+  generationComplete: handleIllustratorGenerationComplete,
+  generationError: handleIllustratorGenerationError,
+  generationCancel: handleIllustratorGenerationCancel
 } = illustratorController
-const illustratorBlocking = computed(() => illustratorOpen.value && !illustratorMinimized.value)
-let preparedIllustratorSource = null
-let preparedMobileToolSource = null
-let illustratorActiveJob = null
-
 function activeMainSurfaceIdentity() {
   const sourceKind = wt3ActiveDoc.value ? 'exploration' : 'chapter'
   const sourceId = String(wt3ActiveDoc.value?.id || selectedChapterId.value || '')
@@ -2629,7 +2563,6 @@ function activeMainSurfaceIdentity() {
     documentSchemaRevision: String(writingDocument.value?.revision ?? '')
   }
 }
-
 function captureMainWritingSurface() {
   if (!notebookEditorRef.value || !selectedBookId.value) return null
   const identity = activeMainSurfaceIdentity()
@@ -2641,7 +2574,6 @@ function captureMainWritingSurface() {
     editorFocused: notebookEditorRef.value.hasEditorFocus?.() === true
   })
 }
-
 function captureCurrentWritingSurface() {
   if (activeWritingPane.value === 'dual') {
     const dualSurface = dualPaneRef.value?.captureSurfaceState?.()
@@ -2649,13 +2581,13 @@ function captureCurrentWritingSurface() {
   }
   return captureMainWritingSurface()
 }
-
 function captureMainDocumentSource() {
   if (!writingDocument.value || !selectedBookId.value) return null
   const exploration = wt3ActiveDoc.value
   const documentRole = exploration ? 'exploration' : 'manuscript'
   const documentId = String(exploration?.id || selectedChapterId.value || '')
   if (!documentId) return null
+  const selection = notebookEditorRef.value?.getSelectionSnapshot?.() || notebookSelection.value
   return Object.freeze({
     pane: 'main',
     projectId: String(selectedBookId.value),
@@ -2665,6 +2597,7 @@ function captureMainDocumentSource() {
     documentId,
     chapterId: exploration ? '' : String(selectedChapterId.value || ''),
     unitId: String(notebookSelection.value?.unitId || activeWritingUnitId.value || ''),
+    selectionRanges: buildWritingSelectionRanges(writingDocument.value, selection),
     title: String(exploration?.title || currentChapterTitle.value || ''),
     document: cloneAuthoringRunValue(writingDocument.value),
     markdown: String(markdownContent.value || ''),
@@ -2674,21 +2607,18 @@ function captureMainDocumentSource() {
     worldbookEntries: cloneAuthoringRunValue(boundWorldbook.value?.entries || [])
   })
 }
-
 function captureActiveDocumentSource() {
   if (activeWritingPane.value === 'dual') {
     return dualPaneRef.value?.captureSearchSource?.() || null
   }
   return captureMainDocumentSource()
 }
-
 function captureActiveReviewSource() {
   if (activeWritingPane.value === 'dual') {
     return dualPaneRef.value?.captureReviewSource?.() || null
   }
   return captureMainDocumentSource()
 }
-
 function captureMainKnowledgeAssistantInvocation() {
   const projectId = String(selectedBookId.value || '')
   const role = wt3ActiveDoc.value ? 'exploration' : 'manuscript'
@@ -2730,7 +2660,6 @@ function captureMainKnowledgeAssistantInvocation() {
     })
   })
 }
-
 function captureKnowledgeAssistantInvocation() {
   if (activeWritingPane.value !== 'dual') return captureMainKnowledgeAssistantInvocation()
   const source = dualPaneRef.value?.getActiveSource?.() || null
@@ -2770,7 +2699,6 @@ function captureKnowledgeAssistantInvocation() {
     liveSource
   })
 }
-
 function writingUnitVisualText(unit) {
   return (unit?.content || []).map((node) => {
     if (node?.type === 'mediaReference') return String(node?.attrs?.alt || '')
@@ -2781,7 +2709,6 @@ function writingUnitVisualText(unit) {
     return readNode(node)
   }).filter(Boolean).join('\n\n').trim()
 }
-
 function captureMainIllustratorSource() {
   if (!notebookEditorRef.value || writingCompositionActive.value) return null
   const projectId = String(selectedBookId.value || '')
@@ -2816,7 +2743,6 @@ function captureMainIllustratorSource() {
     worldbook: cloneAuthoringRunValue(boundWorldbook.value)
   })
 }
-
 function captureCurrentIllustratorSource() {
   if (activeWritingPane.value !== 'dual') return captureMainIllustratorSource()
   const source = dualPaneRef.value?.captureVisualSource?.()
@@ -2827,7 +2753,6 @@ function captureCurrentIllustratorSource() {
     worldbook: cloneAuthoringRunValue(boundWorldbook.value)
   })
 }
-
 function captureLiveIllustratorSource() {
   const expectedPane = illustratorBrief.value?.pane
   if (!expectedPane) return null
@@ -2841,127 +2766,38 @@ function captureLiveIllustratorSource() {
       })()
     : captureMainIllustratorSource()
 }
-
-function freezeIllustratorSource(event) {
-  if (event?.button != null && event.button !== 0) return
-  if (isWritingCompositionKey(event)) {
-    preparedIllustratorSource = null
-    return
-  }
-  const invocation = captureCurrentIllustratorSource()
-  const surface = captureCurrentWritingSurface()
-  preparedIllustratorSource = invocation && surface
-    ? { invocation, surface, createdAt: Date.now() }
-    : null
-}
-
-function freezeMobileToolSource(event) {
-  if (!chapterShelfSheetMode.value || isWritingCompositionKey(event)) {
-    preparedMobileToolSource = null
-    return
-  }
-  const invocation = captureCurrentIllustratorSource()
-  const surface = captureCurrentWritingSurface()
-  preparedMobileToolSource = invocation && surface
-    ? { invocation, surface, createdAt: Date.now() }
-    : null
-}
-
-function consumePreparedIllustratorSource(preferred = null) {
-  const candidate = preferred || preparedIllustratorSource
-  preparedIllustratorSource = null
-  if (candidate && Date.now() - Number(candidate.createdAt || 0) < 30000) return candidate
-  const invocation = captureCurrentIllustratorSource()
-  const surface = captureCurrentWritingSurface()
-  return invocation && surface ? { invocation, surface, createdAt: Date.now() } : null
-}
-
-function openIllustratorWithPrepared(prepared = null) {
-  if (writingCompositionActive.value || dualCompositionActive.value) {
-    authoringTask.notify('请先完成当前中文输入，再打开画师')
-    return false
-  }
-  if (blockComposer.open || blockPreview.value || pendingGhostAdoption.value) {
-    authoringTask.notify('请先处理当前推演草稿，再打开画师')
-    return false
-  }
-  // Closing the drawer does not cancel an in-flight provider request. Reopen
-  // that frozen session instead of silently rebinding the late result to a new
-  // chapter or selection.
-  if (illustratorActiveJob && illustratorBrief.value) {
-    illustratorController.reconcile(captureLiveIllustratorSource())
-    illustratorMinimized.value = false
-    illustratorOpen.value = true
-    return true
-  }
-  const source = consumePreparedIllustratorSource(prepared)
-  if (!source) {
-    authoringTask.notify('请先把光标放在正文或速记的文本块中')
-    return false
-  }
-  showFontPanel.value = false
-  showQuickWords.value = false
-  showNameGen.value = false
-  closeSearchPanel({ restore: false })
-  closeReviewPanel({ restore: false })
-  notebookCommandMenuOpen.value = false
-  selectionActionsVisible.value = false
-  contextMenu.value.show = false
-  const started = illustratorController.start({
-    ...source.invocation,
-    sessionId: `visual-session-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
-  }, source.surface)
-  if (!started.ok) {
-    authoringTask.notify('当前落笔处无法建立画面任务，请重新选择正文')
-    return false
-  }
-  illustratorController.reconcile(source.invocation)
-  illustratorMinimized.value = false
-  illustratorActiveJob = null
-  return true
-}
-
-function openIllustrator() {
-  return openIllustratorWithPrepared()
-}
-
 async function refreshBoundWorldbookAfterCharacterChange() {
   if (!currentBook.value?.id) return null
   return syncBookWorldbook(currentBook.value, selectedBookId.value)
 }
-
 async function ensureBookWorldbookForAuthoring() {
   if (boundWorldbook.value?.id) return boundWorldbook.value
   const book = currentBook.value
   if (!book?.id) return null
   const created = await worldStore.createWorldbook({
-    name: `${String(book.title || '未命名书稿').trim()} · 资料库`,
-    description: '随书稿建立的人物与设定资料库'
+    name: `${String(book.title || (book.manuscriptLanguage === 'en' ? 'Untitled manuscript' : '未命名书稿')).trim()} · ${book.manuscriptLanguage === 'en' ? 'Story Bible' : '资料库'}`,
+    description: book.manuscriptLanguage === 'en' ? 'Characters and worldbuilding for this manuscript' : '随书稿建立的人物与设定资料库'
   })
   const binding = await bindSelectedBookWorldbook(created.id)
-  if (!binding.ok) throw new Error('资料库已建立，但未能关联到当前书稿')
+  if (!binding.ok) throw new Error(tr('资料库已建立，但未能关联到当前书稿'))
   return binding.worldbook || created
 }
-
 async function createAuthoringCharacter(payload) {
   try {
     const worldbook = await ensureBookWorldbookForAuthoring()
-    if (!worldbook?.id) throw new Error('请先打开一本书稿')
+    if (!worldbook?.id) throw new Error(tr('请先打开一本书稿'))
     const entry = await worldStore.addEntry(worldbook.id, payload)
     await refreshBoundWorldbookAfterCharacterChange()
     inspectorCharacterEntryId.value = String(entry?.id || '')
-    authoringTask.notify(`已新建角色「${payload.name}」`)
+    authoringTask.notify(tr('已新建角色「{value0}」', { value0: payload.name }))
   } catch (error) {
-    authoringTask.notify(error?.message || '角色创建失败')
+    authoringTask.notify(error?.message || tr('角色创建失败'))
   }
 }
-
 let authoringCharacterSaveQueue = Promise.resolve()
-
 function entryRevisionOf(entry) {
   return String(entry?.metadata?.updatedAt ?? entry?.updatedAt ?? '')
 }
-
 function updateAuthoringCharacter(entryId, payload, options = {}) {
   if (!boundWorldbook.value?.id || !entryId) return false
   // L5 冲突防护：设定页改过同一条目时，本地旧快照不得覆盖新值。
@@ -2982,213 +2818,56 @@ function updateAuthoringCharacter(entryId, payload, options = {}) {
         const entries = (boundWorldbook.value.entries || []).map((entry) => String(entry.id) === String(entryId) ? updated : entry)
         boundWorldbook.value = { ...boundWorldbook.value, entries, entriesMap: { ...(boundWorldbook.value.entriesMap || {}), [entryId]: updated }, updatedAt: Date.now() }
       }
-      if (!options.silent) authoringTask.notify(`已保存${options.label || '角色'}「${payload.name}」`)
+      if (!options.silent) authoringTask.notify(tr('已保存{value0}「{value1}」', { value0: options.label || '角色', value1: payload.name }))
       return true
     } catch (error) {
-      authoringTask.notify(error?.message || `${options.label || '角色'}保存失败`)
+      authoringTask.notify(error?.message || tr('{value0}保存失败', { value0: options.label || '角色' }))
       return false
     }
   })
   return authoringCharacterSaveQueue
 }
-
 async function removeAuthoringCharacter(entryId) {
   if (!boundWorldbook.value?.id || !entryId) return false
   try {
     await authoringCharacterSaveQueue.catch(() => false)
     await worldStore.deleteEntry(boundWorldbook.value.id, entryId)
     await refreshBoundWorldbookAfterCharacterChange()
-    authoringTask.notify('角色已删除')
+    authoringTask.notify(tr('角色已删除'))
     return true
   } catch (error) {
-    authoringTask.notify(error?.message || '角色删除失败')
+    authoringTask.notify(error?.message || tr('角色删除失败'))
     return false
   }
 }
-
 async function createAuthoringSetting(payload) {
   try {
     const worldbook = await ensureBookWorldbookForAuthoring()
-    if (!worldbook?.id) throw new Error('请先打开一本书稿')
+    if (!worldbook?.id) throw new Error(tr('请先打开一本书稿'))
     const entry = await worldStore.addEntry(worldbook.id, payload)
     await refreshBoundWorldbookAfterCharacterChange()
     inspectorWorldbookEntryId.value = String(entry?.id || '')
-    authoringTask.notify(`已新建设定「${payload.name}」`)
+    authoringTask.notify(tr('已新建设定「{value0}」', { value0: payload.name }))
   } catch (error) {
-    authoringTask.notify(error?.message || '设定创建失败')
+    authoringTask.notify(error?.message || tr('设定创建失败'))
   }
 }
-
 function updateAuthoringSetting(entryId, payload, options = {}) {
   return updateAuthoringCharacter(entryId, payload, { ...options, label: '设定' })
 }
-
 async function removeAuthoringSetting(entryId) {
   if (!boundWorldbook.value?.id || !entryId) return false
   try {
     await authoringCharacterSaveQueue.catch(() => false)
     await worldStore.deleteEntry(boundWorldbook.value.id, entryId)
     await refreshBoundWorldbookAfterCharacterChange()
-    authoringTask.notify('设定已删除')
+    authoringTask.notify(tr('设定已删除'))
     return true
   } catch (error) {
-    authoringTask.notify(error?.message || '设定删除失败')
+    authoringTask.notify(error?.message || tr('设定删除失败'))
     return false
   }
 }
-
-function openIllustratorForCharacter({ entry, prompt, referenceImage } = {}) {
-  const invocation = captureCurrentIllustratorSource()
-  const surface = captureCurrentWritingSurface()
-  if (!invocation || !surface || !prompt) {
-    authoringTask.notify('请先把光标放在当前正文的文本块中')
-    return false
-  }
-  const selection = {
-    ...(invocation.selection || {}),
-    text: prompt,
-    selectedText: prompt,
-    empty: false,
-    markdownFrom: undefined,
-    markdownTo: undefined
-  }
-  const visualReferenceCandidates = referenceImage ? [{
-    id: `character-avatar:${entry?.id || entry?.name || 'draft'}`,
-    data: referenceImage,
-    title: `${entry?.name || '角色'}参考图`,
-    prompt,
-    sourceRefs: entry?.id ? [{ refType: 'worldbook-entry', refId: String(entry.id) }] : [],
-    mediaPurpose: 'storyboard-reference',
-    autoSelected: true
-  }] : []
-  return openIllustratorWithPrepared({
-    invocation: { ...invocation, selection, visualReferenceCandidates },
-    surface,
-    createdAt: Date.now()
-  })
-}
-
-function openIllustratorFromMobileTools() {
-  const prepared = preparedMobileToolSource
-  preparedMobileToolSource = null
-  moreMenuOpen.value = false
-  return openIllustratorWithPrepared(prepared)
-}
-
-function reconcileIllustratorSource() {
-  return illustratorController.reconcile(captureLiveIllustratorSource())
-}
-
-function closeIllustrator() {
-  illustratorMinimized.value = false
-  const surface = illustratorController.close()
-  reconcileIllustratorSource()
-  nextTick(async () => {
-    // Scene/worldbook staleness blocks result adoption, but it must not discard
-    // a still-valid editor bookmark. Surface identity owns focus/scroll restore.
-    if (surface?.pane === 'dual' && dualSurfaceTargetMatches(surface)) {
-      activeWritingPane.value = 'dual'
-      if (await dualPaneRef.value?.restoreSurfaceState?.(surface)) return
-    } else if (surface?.pane === 'main' && restoreMainWritingSurface(surface)) {
-      return
-    }
-    const fallbackTrigger = chapterShelfSheetMode.value
-      ? moreToolsTriggerRef.value
-      : illustratorTriggerRef.value
-    fallbackTrigger?.focus?.()
-  })
-}
-
-function illustrationEntryBrief(image = {}) {
-  return image?.generationContext?.authoringVisualBrief
-    || image?.authoringVisualBrief
-    || image?.generationParams?.authoringVisualBrief
-    || null
-}
-
-async function handleIllustratorSaveMaterial(image) {
-  const result = await saveAuthoringIllustrationAsMaterial({
-    image,
-    brief: illustrationEntryBrief(image) || illustratorGenerationBrief.value,
-    projectId: illustratorBrief.value?.projectId || illustratorBrief.value?.source?.projectId
-  })
-  if (!result.ok) {
-    illustratorNotice.value = '素材保存失败；图片候选仍保留，可直接重试保存。'
-    return
-  }
-  illustratorNotice.value = result.reused ? '这张图片已经在素材库中。' : '已保存到素材库。'
-}
-
-function handleIllustratorInsertImage(image) {
-  const entryBrief = illustrationEntryBrief(image)
-  const live = captureLiveIllustratorSource()
-  const entryFreshness = assessAuthoringVisualBriefFreshness(entryBrief, live || {})
-  const source = entryBrief?.source || {}
-  if (source.role !== 'manuscript') {
-    illustratorNotice.value = '当前来源是速记；可保存为素材，不能写入正文。'
-    return
-  }
-  const validation = validateAuthoringIllustrationInsert({
-    image,
-    brief: entryBrief,
-    freshness: entryFreshness,
-    projectId: selectedBookId.value,
-    documentId: source.documentId
-  })
-  if (!validation.ok) {
-    illustratorNotice.value = validation.reason === 'media-asset-missing'
-      ? '图片资产已缺失，不能插入正文。'
-      : '原正文或当前场已经变化，这张候选不能再插入。'
-    reconcileIllustratorSource()
-    return
-  }
-  const payload = {
-    projectId: source.projectId,
-    documentId: source.documentId,
-    mediaAssetId: validation.mediaAssetId,
-    alt: String(image?.prompt || entryBrief?.prompt || '正文插画').replace(/\s+/g, ' ').slice(0, 120),
-    sourceRefs: validation.sourceRefs,
-    afterUnitId: source.unitId,
-    expectedUnitRevision: source.unitRevision,
-    expectedDocumentRevision: source.documentSchemaRevision
-  }
-  const result = entryBrief.pane === 'dual'
-    ? dualPaneRef.value?.insertMediaReference?.(payload)
-    : notebookEditorRef.value?.insertMediaReference?.(payload)
-  if (!result?.ok) {
-    illustratorNotice.value = '正文位置已变化，未写入图片引用。'
-    reconcileIllustratorSource()
-    return
-  }
-  updateMediaAsset(validation.mediaAssetId, { status: 'accepted' })
-  illustratorNotice.value = '已插入正文；正文中只保存媒体引用。'
-  nextTick(reconcileIllustratorSource)
-}
-
-function handleIllustratorGenerationStart(payload = {}) {
-  illustratorActiveJob = payload.job || payload
-  illustratorNotice.value = '正在生成；你可以取消，当前正文不会变化。'
-}
-
-function handleIllustratorGenerationComplete(payload = {}) {
-  if (illustratorActiveJob?.jobId && payload?.job?.jobId && illustratorActiveJob.jobId !== payload.job.jobId) return
-  illustratorActiveJob = null
-  const freshness = reconcileIllustratorSource()
-  illustratorNotice.value = freshness?.fresh
-    ? '候选已生成。选择后可保存为素材或插入正文。'
-    : '候选已生成，但来源已经更新；已禁止插入原正文。'
-}
-
-function handleIllustratorGenerationError() {
-  illustratorActiveJob = null
-  illustratorNotice.value = '生成失败；画面描述和参考图仍保留。'
-}
-
-function handleIllustratorGenerationCancel() {
-  illustratorActiveJob = null
-  illustratorNotice.value = '已取消生成；正文和素材均未写入。'
-}
-
 function mainWritingSurfaceMatches(snapshot = {}) {
   const live = activeMainSurfaceIdentity()
   return Boolean(
@@ -3201,7 +2880,6 @@ function mainWritingSurfaceMatches(snapshot = {}) {
     && String(snapshot.documentSchemaRevision ?? '') === live.documentSchemaRevision
   )
 }
-
 function restoreMainWritingSurface(snapshot) {
   if (!snapshot || !mainWritingSurfaceMatches(snapshot) || !notebookEditorRef.value) return false
   const restored = snapshot.selectionBookmark
@@ -3212,14 +2890,12 @@ function restoreMainWritingSurface(snapshot) {
   if (!snapshot.selectionBookmark) notebookEditorRef.value.focus?.({ scrollIntoView: false })
   return true
 }
-
 function waitForWritingPaint() {
   return new Promise((resolve) => {
     if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => resolve())
     else setTimeout(resolve, 0)
   })
 }
-
 async function restoreMainWritingSurfaceWhenReady(snapshot, { attempts = 6, previousEditor = null } = {}) {
   const retryCount = Math.max(1, Number(attempts) || 1)
   for (let attempt = 0; attempt < retryCount; attempt += 1) {
@@ -3244,7 +2920,6 @@ async function restoreMainWritingSurfaceWhenReady(snapshot, { attempts = 6, prev
   }
   return false
 }
-
 function dualSurfaceTargetMatches(snapshot = {}) {
   if (snapshot?.pane !== 'dual' || String(snapshot.projectId || '') !== String(selectedBookId.value || '')) return false
   const liveId = ({
@@ -3255,7 +2930,6 @@ function dualSurfaceTargetMatches(snapshot = {}) {
   })[snapshot.sourceKind]
   return String(snapshot.sourceId || '') === String(liveId || '')
 }
-
 function restoreWritingSurfaceAfterInspector(snapshot) {
   if (!snapshot) return false
   if (snapshot.pane === 'dual') {
@@ -3281,12 +2955,10 @@ function restoreWritingSurfaceAfterInspector(snapshot) {
     })
     return true
   }
-
   clearInspectorReturnSurface()
   nextTick(() => restoreMainWritingSurface(snapshot))
   return true
 }
-
 function activateMainPane() {
   activeWritingPane.value = 'main'
   nextTick(refreshNotebookCommandAvailability)
@@ -3411,7 +3083,7 @@ function reorderChapter(fromIdx, toIdx) {
   chapters.value = list
   if (!saveChapters()) {
     chapters.value = previous
-    authoringTask.notify('章节排序保存失败，已恢复原顺序')
+    authoringTask.notify(tr('章节排序保存失败，已恢复原顺序'))
   }
 }
 function onChapterDragStart(e, idx, bookId = null) {
@@ -3566,8 +3238,7 @@ function toggleMoreMenu(event) {
   }
 }
 function closeMoreMenu({ restorePrepared = true } = {}) {
-  const prepared = preparedMobileToolSource
-  preparedMobileToolSource = null
+  const prepared = releaseIllustratorMobileSource()
   moreMenuOpen.value = false
   if (restorePrepared && prepared?.surface) {
     nextTick(async () => {
@@ -3672,8 +3343,8 @@ async function renameChapterFromShelf(chapterId) {
 }
 function deleteChapterFromShelf(chapterId) {
   const chapter = chapters.value.find((item) => String(item.id) === String(chapterId))
-  const label = chapter?.title ? `「${chapter.title}」` : '这一章'
-  if (typeof window !== 'undefined' && !window.confirm(`确定删除${label}？其快照与历史会一并删除。`)) return
+  const label = chapter?.title ? `「${chapter.title}」` : tr('这一章')
+  if (typeof window !== 'undefined' && !window.confirm(tr('确定删除{value0}？其快照与历史会一并删除。', { value0: label }))) return
   deleteChapter(chapterId)
 }
 const hasSelection = ref(false)
@@ -3711,14 +3382,28 @@ const referenceSource = useAuthoringReferenceSource()
 function readCurrentCopilotReference() {
   return referenceSource.readForScope(activeDocumentSaveScopeKey())
 }
+function writeCurrentWritingRecoveryDraft() {
+  // Persistence owns the recovery timer/write path; history only reads and adopts it.
+  if (wt3ActiveDoc.value) {
+    if (!writingDocument.value) return null
+    const key = authoringDocumentKey({ role: 'exploration', bookId: selectedBookId.value, documentId: wt3ActiveDoc.value.id })
+    return authoringHistory.writeRecovery({
+      chapterId: key, chapterTitle: wt3ActiveDoc.value.title, label: '未保存草稿', reason: 'crash-recovery',
+      document: writingDocument.value, markdown: markdownContent.value, annotations: wt3Annotations.value
+    })
+  }
+  if (!selectedChapterId.value || !writingDocument.value) return null
+  return authoringHistory.writeRecovery({
+    chapterId: selectedChapterId.value, chapterTitle: currentChapterTitle.value, label: '未保存草稿', reason: 'crash-recovery',
+    document: writingDocument.value, markdown: markdownContent.value, annotations: chapterAnnotations.value
+  })
+}
 // —— 书与世界书绑定（Task 2）——
 // currentBook / selectedBookWorldbookId 必须先于 sceneProjection 声明：
 // watch(sceneProjection) 在 setup 期间就会求值，晚声明会触发 TDZ ReferenceError。
 const currentBook = computed(() => books.value.find((item) => item.id === selectedBookId.value) || null)
 const selectedBookWorldbookId = computed(() => normalizeBookWorldbookBinding(currentBook.value))
-
 const chapterOutlineItems = ref([])
-
 // Plan Task 1.3：共享现场投影 —— 左栏现场条与右侧详情（Task 1.4）读取同一份只读投影。
 // 只挑选必要字段，避免 getRuntimeSnapshot 的全量克隆进入每次重算。
 const sceneActiveActorId = ref('')
@@ -3762,7 +3447,6 @@ const sceneProjection = computed(() => buildAuthoringSceneProjection({
   acceptedObservations: authoringObservations.value,
   outlineItems: chapterOutlineItems.value
 }))
-
 // UX-03：检查器“现场”页的只读概览文案（左栏索引才是定位入口）。
 const sceneOverviewPresentNames = computed(() => (
   (sceneProjection.value.presentCharacters || []).map((person) => person.name).filter(Boolean).join('、')
@@ -3777,7 +3461,6 @@ const livingStoryProjection = computed(() => buildAuthoringLivingStoryProjection
   outlineNodes: wt3OutlineNodes.value,
   outlineEdges: wt3OutlineEdges.value
 }))
-
 const knowledgeAssistantRevisionSignal = computed(() => [
   selectedBookId.value,
   selectedChapterId.value,
@@ -3809,7 +3492,6 @@ const knowledgeAssistantTarget = computed(() => {
     ...(nodeId ? { nodeId } : {})
   }
 })
-
 function resolveKnowledgeAssistantLiveSource({ phase = 'prepare' } = {}) {
   const invocation = knowledgeAssistantInvocation.value
   if (!invocation || String(invocation.projectId || '') !== String(selectedBookId.value || '')) return null
@@ -3835,7 +3517,6 @@ const knowledgeAssistant = useAuthoringKnowledgeAssistant({
   sceneProjection: knowledgeAssistantSceneProjection,
   revisionSignal: knowledgeAssistantRevisionSignal
 })
-
 function resolveDualSceneProjection({ kind = '', sourceId = '', document = null, activeUnitId = null, documentRevision = null } = {}) {
   if (!document || !Array.isArray(document.content)) return null
   const chapter = kind === 'chapter'
@@ -3911,14 +3592,31 @@ function handleSceneAdvanceWith(eventId) {
   const event = (sceneProjection.value.unresolvedEvents || []).find((item) => item.id === eventId)
   if (authoringTaskBusy.value) return
   const instruction = event
-    ? `以此事件推进：${event.label}`
-    : '结合当前场的人物、地点、时间与正文进度，推演本场自然发生的下一步。'
+    ? tr('以此事件推进：{value0}', { value0: event.label })
+    : tr('结合当前场的人物、地点、时间与正文进度，推演本场自然发生的下一步。')
   void openSceneLaboratory({ target: notebookSelection.value, instruction })
 }
-
 // —— 右侧临时详情（Task 1.4）：数据从同一 projection + worldbook 运行时读取。 ——
 const sceneDetailModel = computed(() => resolveSceneDetailModel(inspectorDetailState.value))
 const reviewWorkflow = useAuthoringReviewWorkflow({
+  rewrite: {
+    candidates: rewriteCandidates, lockedSegments: rewriteLockedSegments, loading: rewriteLoading, error: rewriteError, cancel: cancelRewriteGeneration,
+    apply: applyRewriteCandidate, savePending: reviewRewriteSavePending,
+    retrySave: () => {
+      const saved = dualPaneRef.value?.prepareClose?.() !== false
+      if (saved) reviewRewriteSavePending.value = false
+      return saved
+    },
+    begin: async (finding, options) => {
+      resetRewriteState(); reviewRewriteSavePending.value = false
+      if (!await jumpToReviewFinding(finding)) return false
+      await nextTick(); rewriteInstruction.value = finding.reason || finding.body || ''
+      const target = reviewWorkflow.invocation.value?.pane === 'dual'
+        ? buildDualReviewRewriteTarget(reviewWorkflow.invocation.value, finding)
+        : { ...getCurrentRewriteTarget(), pane: 'main' }
+      return generateRewriteCandidates(target, options)
+    }
+  },
   currentTitle: () => currentChapterTitle.value || '',
   captureSource: () => captureActiveReviewSource(),
   captureLiveSource: (invocation) => invocation.pane === 'dual'
@@ -3959,7 +3657,7 @@ const reviewWorkflow = useAuthoringReviewWorkflow({
   },
   protectBatch: (invocation, live, transaction) => {
     if (invocation.documentRole !== 'manuscript' || transaction.patches.length <= 1) return true
-    const protection = recordWritingProtectionSnapshot({
+    const protection = authoringHistory.recordProtection({
       chapterId: invocation.chapterId,
       chapterTitle: invocation.title,
       reason: 'before-rewrite',
@@ -3970,7 +3668,7 @@ const reviewWorkflow = useAuthoringReviewWorkflow({
       transactionId: transaction.receipt.id
     })
     if (protection.ok && String(invocation.chapterId) === String(selectedChapterId.value)) {
-      writingSnapshots.value = listWritingSnapshots(invocation.chapterId)
+      writingSnapshots.value = authoringHistory.refreshSnapshots(invocation.chapterId)
     }
     return protection.ok
   },
@@ -4006,7 +3704,6 @@ const {
   ignore: ignoreReviewFinding,
   undo: undoReviewApplication
 } = reviewWorkflow
-
 const sceneLocationBridge = computed(() => buildAuthoringSceneLocationProjection({
   projectId: selectedBookId.value,
   chapterId: selectedChapterId.value,
@@ -4014,7 +3711,6 @@ const sceneLocationBridge = computed(() => buildAuthoringSceneLocationProjection
   worldbook: boundWorldbook.value,
   location: sceneProjection.value?.location
 }))
-
 function scenePersonRoles(personId) {
   const projection = sceneProjection.value
   const roles = []
@@ -4025,7 +3721,6 @@ function scenePersonRoles(personId) {
   if ((projection.presentCharacters || []).some((item) => item.id === personId)) roles.push('在场')
   return roles
 }
-
 function resolveSceneDetailModel(detail) {
   if (!detail?.kind || !detail.id) return null
   const projection = sceneProjection.value
@@ -4055,7 +3750,7 @@ function resolveSceneDetailModel(detail) {
       name: person.name,
       sections: [
         { label: '当前目标', value: (fromWorldbook ? person.goal : '') || (profile?.goal ? String(profile.goal).slice(0, 120) : '') },
-        { label: '当前心境', value: (fromWorldbook && person.mood) ? `心境 ${person.mood}` : (profile?.mood != null ? `心境 ${profile.mood}` : '') },
+        { label: '当前心境', value: (fromWorldbook && person.mood) ? tr('心境 {value0}', { value0: person.mood }) : (profile?.mood != null ? tr('心境 {value0}', { value0: profile.mood }) : '') },
         { label: '本场身份', value: scenePersonRoles(detail.id).join(' · ') },
         { label: '本场关系', value: relations.join('；') },
         { label: '最近行动', value: person.lastAction || '' },
@@ -4073,7 +3768,7 @@ function resolveSceneDetailModel(detail) {
       sections: [
         { label: '当前地点', value: projection.location.name },
         { label: '上级区域', value: projection.location.region },
-        { label: '世界书来源', value: bridge.availability === 'ready' ? `${bridge.worldbookName || '当前世界书'} · ${bridge.name}` : '设定已删除或解绑' },
+        { label: '世界书来源', value: bridge.availability === 'ready' ? `${bridge.worldbookName || tr('当前世界书')} · ${bridge.name}` : tr('设定已删除或解绑') },
         { label: '本场环境事实', value: '' },
         { label: '当前控制势力', value: '' }
       ],
@@ -4117,11 +3812,9 @@ function resolveSceneDetailModel(detail) {
   }
   return null
 }
-
 function livingStoryUsesSheet() {
   return typeof window !== 'undefined' && Boolean(window.matchMedia?.('(max-width: 720px)')?.matches)
 }
-
 function locateLivingStoryBeat(beat) {
   const target = beat?.target
   if (!target || String(target.projectId || '') !== String(selectedBookId.value || '')
@@ -4130,7 +3823,7 @@ function locateLivingStoryBeat(beat) {
     String(item?.attrs?.unitId || '') === String(target.unitId || '')
   ))
   if (!unit || !(unit.content || []).some((node) => String(node?.attrs?.nodeId || '') === String(target.nodeId || ''))) {
-    authoringTask.notify('这个故事节点已不在当前正文中')
+    authoringTask.notify(tr('这个故事节点已不在当前正文中'))
     return false
   }
   clearInspectorReturnSurface()
@@ -4144,7 +3837,6 @@ function locateLivingStoryBeat(beat) {
   } else focus()
   return true
 }
-
 function openLivingStorySource(source) {
   const sourceRef = String(source?.sourceRef || '')
   if (sourceRef.startsWith('worldbook-entry:')) {
@@ -4154,7 +3846,7 @@ function openLivingStorySource(source) {
   if (sourceRef.startsWith('outline-node:')) {
     const nodeId = sourceRef.slice('outline-node:'.length)
     if (!wt3OutlineNodes.value.some((node) => String(node?.id || '') === nodeId)) {
-      authoringTask.notify('这条线索已从项目大纲移除')
+      authoringTask.notify(tr('这条线索已从项目大纲移除'))
       return false
     }
     inspectorOutlineNodeId.value = ''
@@ -4164,7 +3856,6 @@ function openLivingStorySource(source) {
   }
   return false
 }
-
 function interveneFromLivingStory(beat) {
   if (!beat?.target) return false
   clearInspectorReturnSurface()
@@ -4175,7 +3866,6 @@ function interveneFromLivingStory(beat) {
   }
   return openInterventionComposer(beat.target)
 }
-
 function openSceneDetail(payload) {
   if (!payload?.kind || !payload.id) return
   // 左栏是现场简报，人物/地点/事件点击后都先进入“现场”详情；
@@ -4189,7 +3879,6 @@ function openSceneDetail(payload) {
   sceneDetailNotice.value = ''
   inspectorReturnFocusRef.value = `${payload.kind}:${payload.id}`
 }
-
 async function closeSceneDetail() {
   const returnRef = inspectorReturnFocusRef.value
   const closingSceneEditor = inspectorDetailState.value?.kind === 'scene-edit'
@@ -4204,7 +3893,6 @@ async function closeSceneDetail() {
     chapterShelfRef.value.querySelector(`[data-scene-rail-item="${CSS.escape(returnRef)}"]`)?.focus?.()
   }
 }
-
 // 详情对象失效（被删除/来源消失）时安全返回默认批注并提示一次。
 watch([inspectorDetailState, sceneProjection], () => {
   if (!inspectorDetailState.value) return
@@ -4212,10 +3900,9 @@ watch([inspectorDetailState, sceneProjection], () => {
   if (inspectorDetailState.value.kind === 'scene-edit') return
   if (resolveSceneDetailModel(inspectorDetailState.value)) return
   void closeSceneDetail().then(() => {
-    sceneDetailNotice.value = '详情对象已失效，已返回当前场。'
+    sceneDetailNotice.value = tr('详情对象已失效，已返回当前场。')
   })
 })
-
 // —— 现场调整（worldbook scene closure Task 10）——
 // 草稿只存在于内存；保存走 commitSceneAnchorDraft 的原子事务（revision 守卫 +
 // 单次章节持久化）；取消零写入；撤销先做锚点指纹校验。
@@ -4258,11 +3945,10 @@ const {
   getSceneAnchorStatus: () => sceneProjection.value?.anchorStatus,
   setSceneDetailNotice: (message) => { sceneDetailNotice.value = message },
   notify: (message) => authoringTask.notify(message),
-  onScopeInvalidated: () => authoringTask.notify('当前场作用域已变化，请在新的落笔处重新打开')
+  onScopeInvalidated: () => authoringTask.notify(tr('当前场作用域已变化，请在新的落笔处重新打开'))
 })
 const authoringSceneRunIntents = shallowRef([])
 const activeSceneLaboratoryIntent = computed(() => authoringSceneRunIntents.value[0] || null)
-
 const rehearsal = useAuthoringRehearsal({
   getSettings: getResolvedApiSettings,
   validate: async (run) => {
@@ -4270,10 +3956,14 @@ const rehearsal = useAuthoringRehearsal({
     return reconcileManifestDependencies(run.runSession.manifest, live).length === 0
   }
 })
+const rehearsalMemoryWorkflow = useAuthoringRehearsalMemoryWorkflow({
+  queue: queueMemoryCandidate,
+  openReview: () => { memoryReviewOpen.value = true }
+})
 const sceneLaboratoryWorkflow = useAuthoringSceneLaboratoryWorkflow({
   boundWorldbook,
   rehearsal,
-  notifyPendingDraft: () => { rehearsalNotice.value = '请先处理正文中已有的试稿，再开始新的试演。' },
+  notifyPendingDraft: () => { rehearsalNotice.value = tr('请先处理正文中已有的试稿，再开始新的试演。') },
   isBusy: () => Boolean(authoringTaskBusy.value || rehearsal.busy.value || ifBusy.value),
   hasPendingDrafts: () => Boolean(blockPreview.value || Object.values(ifBranchDrafts.value).some(Boolean)),
   resolveTarget: (target) => resolveBlockComposerTarget(target),
@@ -4377,7 +4067,7 @@ const {
   getDraftPreview: () => blockPreview.value,
   hasAlternativeDraft: () => Object.values(ifBranchDrafts.value).some(Boolean),
   isAuthoringTaskBusy: () => authoringTaskBusy.value,
-  confirmRestart: () => window.confirm('重新确定起点会清除本次试演。继续吗？'),
+  confirmRestart: () => window.confirm(tr('重新确定起点会清除本次试演。继续吗？')),
   prepareStart: () => openSceneLaboratory(),
   readStartFailure: () => sceneLaboratory.notice,
   closeComparison: () => {
@@ -4395,7 +4085,10 @@ const {
   dismissDraft: () => dismissBlockPreview(),
   revealDraft: () => revealRehearsalDraft()
 })
-watch([selectedBookId, selectedChapterId, wt3ActiveDocId], resetRehearsalWorkflow)
+watch([selectedBookId, selectedChapterId, wt3ActiveDocId], () => {
+  resetRehearsalWorkflow()
+  rehearsalMemoryWorkflow.reset()
+})
 onBeforeUnmount(() => rehearsal.clear())
 const ifEntryOpen = ref(false)
 const ifEntryActor = ref('')
@@ -4420,7 +4113,6 @@ function openSceneLaboratoryEvidence(evidence = {}) {
   if (!['character', 'location'].includes(evidence.kind) || !evidence.entityId) return
   openSceneDetail({ kind: evidence.kind, id: evidence.entityId })
 }
-
 function openOrdinaryTurnFromSceneLaboratory() {
   const target = sceneLaboratory.target
   const preserveSceneIntents = authoringSceneRunIntents.value.length > 0
@@ -4428,16 +4120,13 @@ function openOrdinaryTurnFromSceneLaboratory() {
   blockComposer.initialInstruction = '结合当前场与正文进度，推演自然发生的下一步。'
   openBlockComposer(target, { preserveInstruction: true, preserveSceneIntents })
 }
-
 function supplementSceneFromSceneLaboratory() {
   closeSceneLaboratory({ restoreSelection: true })
   nextTick(() => handleSceneEditRequest())
 }
-
 function clearAuthoringSceneRunIntents() {
   authoringSceneRunIntents.value = []
 }
-
 function handleSceneEditRequest(options = {}) {
   const unitId = activeWritingUnitId.value
   if (!unitId) return
@@ -4495,14 +4184,12 @@ function handleSceneEditRequest(options = {}) {
   }[options?.axis]
   if (focusSelector) nextTick(() => document.querySelector(focusSelector)?.focus())
 }
-
 // 临时意图跟随书 / 文档 / 世界书绑定，不跟随失焦时会回退到末单元的
 // activeWritingUnitId。具体 writingUnit 的切换由 frozen composer target 处理。
 watch([selectedBookId, selectedChapterId, wt3ActiveDocId, selectedBookWorldbookId], () => {
   if (authoringSceneRunIntents.value.length) clearAuthoringSceneRunIntents()
   if (sceneLaboratory.open) closeSceneLaboratory({ restoreSelection: false })
 })
-
 function handleDetailSetActor(id) {
   sceneActiveActorId.value = id
   sceneDialogueTargetId.value = ''
@@ -4520,7 +4207,7 @@ async function handleSceneRunIntent(payload = {}) {
   if (sceneCurationHasUnsavedChanges.value) {
     sceneCurationError.value = {
       phase: 'unsaved-current-scene',
-      message: '当前场还有未保存的纠正；请先保存当前场或取消改动，再选择临时推演意图。'
+      message: tr('当前场还有未保存的纠正；请先保存当前场或取消改动，再选择临时推演意图。')
     }
     return false
   }
@@ -4542,7 +4229,7 @@ async function handleSceneRunIntent(payload = {}) {
     presentCharacterIds: (sceneProjection.value.presentCharacters || []).map((character) => character.id)
   })
   if (!intent) {
-    sceneCurationError.value = { phase: 'invalid-run-intent', message: '这条设定已变化，请重新选择。' }
+    sceneCurationError.value = { phase: 'invalid-run-intent', message: tr('这条设定已变化，请重新选择。') }
     return false
   }
   authoringSceneRunIntents.value = [intent]
@@ -4588,14 +4275,12 @@ function handleDetailAddToOutline(id) {
     }
   })]
   syncChapterOutlineToCurrentChapter()
-  sceneDetailNotice.value = '已加入章节纲要。'
+  sceneDetailNotice.value = tr('已加入章节纲要。')
 }
-
 // —— 涌现候选审阅闭环（plan Phase 3 任务 5 / spec §8.3）——
 function currentEmergenceCandidate(id) {
   return (sceneProjection.value.emergenceCandidates || []).find((item) => item?.id === id) || null
 }
-
 // 确认：只走派生状态路径（runtime event + 移出待审），不自动成为 locked 事实。
 function handleDetailConfirmEmergence(id) {
   const candidate = currentEmergenceCandidate(id)
@@ -4603,19 +4288,17 @@ function handleDetailConfirmEmergence(id) {
   const result = gameStore.acknowledgeEmergenceCandidate(id)
   if (!result?.ok) return
   void closeSceneDetail().then(() => {
-    sceneDetailNotice.value = '已确认候选，可在纲要与正文中显式使用。'
+    sceneDetailNotice.value = tr('已确认候选，可在纲要与正文中显式使用。')
   })
 }
-
 // 忽略：走既有 dismissal 路径（dismissedIds 防止重复涌现）。
 function handleDetailDismissEmergence(id) {
   if (!currentEmergenceCandidate(id)) return
   gameStore.dismissEmergenceCandidate(id)
   void closeSceneDetail().then(() => {
-    sceneDetailNotice.value = '已忽略该候选。'
+    sceneDetailNotice.value = tr('已忽略该候选。')
   })
 }
-
 // 加入纲要：复用章节纲要派生写入路径，不动正文。
 function handleDetailEmergenceOutline(id) {
   const candidate = currentEmergenceCandidate(id)
@@ -4635,9 +4318,8 @@ function handleDetailEmergenceOutline(id) {
     }
   })]
   syncChapterOutlineToCurrentChapter()
-  sceneDetailNotice.value = '已加入章节纲要。'
+  sceneDetailNotice.value = tr('已加入章节纲要。')
 }
-
 // 打开来源：按 typed 来源映射到对应设置页；不修改任何状态。
 function handleDetailOpenEmergenceSource(id) {
   const candidate = currentEmergenceCandidate(id)
@@ -4657,7 +4339,6 @@ function handleDetailOpenFull(detail) {
   inspectorWorldbookEntryId.value = String(detail?.id || '')
   openInspectorTool('worldbook', { detailState: null })
 }
-
 async function handleDetailOpenMap(detail) {
   if (detail?.kind !== 'location') return false
   const bridge = sceneLocationBridge.value
@@ -4677,13 +4358,11 @@ const pendingGhostAdoption = shallowRef(null)
 const blockDraftRef = ref(null)
 const adoptionImpact = shallowRef(null)
 let adoptionImpactTimer = null
-
 function clearAdoptionImpact() {
   adoptionImpact.value = null
   if (adoptionImpactTimer) clearTimeout(adoptionImpactTimer)
   adoptionImpactTimer = null
 }
-
 function showAdoptionImpact(projection, target) {
   clearAdoptionImpact()
   if (!projection?.headline || !target?.unitId) return
@@ -4707,7 +4386,6 @@ const lastStructureRedoReceipt = computed(() => lastNotebookAtomicRedoReceipt.va
   ? lastNotebookAtomicRedoReceipt.value : null)
 const atomicHistoryBusy = ref(false)
 let applyingAtomicNotebookHistory = false
-
 function currentGhostTarget(overrides = {}) {
   const exploration = wt3ActiveDoc.value
   const selection = notebookSelection.value || {}
@@ -4724,7 +4402,6 @@ function currentGhostTarget(overrides = {}) {
     documentRevision: String(overrides.documentRevision ?? currentDocumentRevision())
   }
 }
-
 function ghostReceiptMatchesCurrentScope(receipt) {
   const target = currentGhostTarget()
   return Boolean(receipt
@@ -4732,19 +4409,16 @@ function ghostReceiptMatchesCurrentScope(receipt) {
     && receipt.documentId === target.documentId
     && receipt.documentRole === target.role)
 }
-
 function currentDocumentContainsGhostUnit(receipt) {
   const ids = receipt?.insertedUnitIds?.length ? receipt.insertedUnitIds : [receipt?.insertedUnitId]
   const currentIds = new Set((writingDocument.value?.content || []).map((unit) => unit?.attrs?.unitId))
   return Boolean(ids.length && ids.every((unitId) => unitId && currentIds.has(unitId)))
 }
-
 function currentDocumentContainsNoGhostUnits(receipt) {
   const ids = receipt?.insertedUnitIds?.length ? receipt.insertedUnitIds : [receipt?.insertedUnitId]
   const currentIds = new Set((writingDocument.value?.content || []).map((unit) => unit?.attrs?.unitId))
   return Boolean(ids.length && ids.every((unitId) => unitId && !currentIds.has(unitId)))
 }
-
 function currentDocumentMatchesGhostUnitSnapshot(receipt, direction) {
   const snapshot = direction === 'redo' ? receipt?.afterUnitSnapshot : receipt?.beforeUnitSnapshot
   const current = (writingDocument.value?.content || [])
@@ -4753,7 +4427,6 @@ function currentDocumentMatchesGhostUnitSnapshot(receipt, direction) {
   return getWritingDocumentMarkdown({ content: [current], meta: {} })
     === getWritingDocumentMarkdown({ content: [snapshot], meta: {} })
 }
-
 const hasGhostAdoptionUndoBoundary = computed(() => ghostReceiptMatchesCurrentScope(lastGhostAdoptionReceipt.value)
   && (lastGhostAdoptionReceipt.value.operation === 'rewrite-unit'
     ? currentDocumentMatchesGhostUnitSnapshot(lastGhostAdoptionReceipt.value, 'redo')
@@ -4766,7 +4439,6 @@ const hasGhostAdoptionRedoBoundary = computed(() => ghostReceiptMatchesCurrentSc
   && (lastGhostUndoReceipt.value.operation === 'rewrite-unit'
     ? currentDocumentContainsGhostUnit(lastGhostUndoReceipt.value)
     : currentDocumentContainsNoGhostUnits(lastGhostUndoReceipt.value)))
-
 const canUndoGhostAdoption = computed(() => !atomicHistoryBusy.value
   && hasGhostAdoptionUndoBoundary.value
   && canUndoWritingAdoptionDeltas(lastGhostAdoptionReceipt.value, {
@@ -4774,7 +4446,6 @@ const canUndoGhostAdoption = computed(() => !atomicHistoryBusy.value
     outlineNodes: wt3OutlineNodes.value,
     outlineEdges: wt3OutlineEdges.value
   }))
-
 const canRedoGhostAdoption = computed(() => !atomicHistoryBusy.value
   && hasGhostAdoptionRedoBoundary.value
   && canRedoWritingAdoptionDeltas(lastGhostUndoReceipt.value, {
@@ -4782,7 +4453,6 @@ const canRedoGhostAdoption = computed(() => !atomicHistoryBusy.value
     outlineNodes: wt3OutlineNodes.value,
     outlineEdges: wt3OutlineEdges.value
   }))
-
 function structureReceiptMatchesCurrentScope(receipt) {
   const target = currentGhostTarget()
   return Boolean(receipt
@@ -4790,7 +4460,6 @@ function structureReceiptMatchesCurrentScope(receipt) {
     && receipt.documentId === target.documentId
     && receipt.documentRole === target.role)
 }
-
 const hasStructureUndoBoundary = computed(() => structureReceiptMatchesCurrentScope(lastStructureUndoReceipt.value)
   && lastStructureUndoReceipt.value.afterBodyRevision === currentDocumentBodyRevision())
 const hasStructureRedoBoundary = computed(() => structureReceiptMatchesCurrentScope(lastStructureRedoReceipt.value)
@@ -4803,16 +4472,13 @@ const canRedoStructureTransition = computed(() => !atomicHistoryBusy.value
   && hasStructureRedoBoundary.value
   && fingerprintSceneAnchors(sceneAnchors.value) === lastStructureRedoReceipt.value.beforeAnchorFingerprint
   && fingerprintWritingAnnotationState(activeEditorAnnotations.value) === lastStructureRedoReceipt.value.beforeAnnotationFingerprint)
-
 function invalidateNotebookAtomicHistory() {
   notebookAtomicUndoReceipts.value = []
   notebookAtomicRedoReceipts.value = []
 }
-
 function clearNotebookAtomicRedoHistory() {
   if (notebookAtomicRedoReceipts.value.length) notebookAtomicRedoReceipts.value = []
 }
-
 function pushNotebookAtomicUndoReceipt(receipt) {
   notebookAtomicUndoReceipts.value = [
     ...notebookAtomicUndoReceipts.value.slice(-79),
@@ -4820,14 +4486,12 @@ function pushNotebookAtomicUndoReceipt(receipt) {
   ]
   notebookAtomicRedoReceipts.value = []
 }
-
 function canRunInlineWritingAgent() {
   return !pendingGhostAdoption.value
     && !blockPreview.value
     && !blockComposer.open
     && !blocksPassiveInlineSuggestion(writingInteractionOwner.value)
 }
-
 const {
   enabled: copilotEnabled,
   setEnabled: setWritingAgentEnabled,
@@ -4909,7 +4573,6 @@ const {
   }
 })
 const inlineSuggestionEnabled = copilotEnabled
-
 // 创作命令运行时：一个意图 = 一次 AI 请求 + 一个可撤销的正文事务。
 // 全部命令走统一链：canonical TaskRequest → resolveAgentContext（真实 facade + profile ledger）
 // → dispatcher workflow（叙事经 NarrativeKernel 适配器；文本走写作工作流；辅助只出候选）
@@ -4925,23 +4588,19 @@ const AUTHORING_COMMAND_QUESTIONS = {
   'authoring.dialogue-options': '给出当前情境下人物可以说的几条对话选项。',
   'authoring.emergence': '从当前正文中提炼可能浮现的新设定、关系或伏笔。'
 }
-
 function currentChapterDocumentText() {
   return String(markdownContent.value || '')
 }
-
 function activeDocumentRevisionKey() {
   return wt3ActiveDoc.value
     ? `exploration:${selectedBookId.value}:${wt3ActiveDoc.value.id}`
     : `chapter:${selectedChapterId.value || 'none'}`
 }
-
 function activeDocumentSourceRef() {
   return wt3ActiveDoc.value
     ? `exploration:${wt3ActiveDoc.value.id}`
     : `chapter:${selectedChapterId.value || 'none'}`
 }
-
 // Markdown 相同不代表编辑器状态相同：split/merge/move 会改变 writingUnit
 // 拓扑，却可能一个字都不改。body 签名保留 unit/node 身份，供 PM 原子历史
 // 对齐；上下文 revision 再叠加标题，供 AI stale 检查。标题编辑不产生 PM step，
@@ -4963,158 +4622,46 @@ function writingDocumentBodyStateSignature(document = writingDocument.value) {
     }))
   })
 }
-
 function writingDocumentStateSignature(document = writingDocument.value) {
   return JSON.stringify({
     title: wt3ActiveDoc.value?.title || currentChapterTitle.value || '',
     body: writingDocumentBodyStateSignature(document)
   })
 }
-
 function documentStateRevision(document = writingDocument.value) {
   return buildDocumentRevision(activeDocumentRevisionKey(), writingDocumentStateSignature(document))
 }
-
 function currentDocumentRevision() {
   return documentStateRevision(writingDocument.value)
 }
-
 function documentBodyStateRevision(document = writingDocument.value) {
   return buildDocumentRevision(activeDocumentRevisionKey(), writingDocumentBodyStateSignature(document))
 }
-
 function currentDocumentBodyRevision() {
   return documentBodyStateRevision(writingDocument.value)
 }
-
-function resolveAuthoringReaderSnapshot(request = {}) {
-  const target = request?.intent?.invocationTarget || null
-  const projectId = String(target?.projectId || selectedBookId.value || '')
-  const chapterId = String(target?.chapterId || selectedChapterId.value || '')
-  const book = books.value.find((item) => String(item.id || '') === projectId)
-  const chapter = book?.chapters?.find((item) => String(item.id || '') === chapterId) || null
-  const text = typeof target?.documentText === 'string'
-    ? target.documentText
-    : currentChapterDocumentText()
-  const documentRole = String(target?.documentRole || (wt3ActiveDoc.value ? 'exploration' : 'manuscript'))
-  const documentId = String(target?.documentId || (wt3ActiveDoc.value?.id || chapterId))
-  return {
-    target,
-    projectId,
-    chapterId,
-    chapter,
-    text,
-    documentRole,
-    documentId,
-    revision: String(target?.documentRevision || currentDocumentRevision()),
-    sourceRef: documentRole === 'exploration'
-      ? `exploration:${documentId}`
-      : `chapter:${chapterId}`
-  }
-}
-
-// 低敏感 facade readers：缓存的是 reader 函数，不是章/正文快照。每个 reader
-// 都从本次 request 的冻结 invocationTarget（长推演）或实时稿面重新解析，避免
-// 同一本书第一次调用后永久给后续章节返回旧正文。
-function buildAuthoringKnowledgeReaders() {
-  const requestSelection = (request = {}, snapshot = resolveAuthoringReaderSnapshot(request)) => {
-    const target = snapshot.target
-    if (target) {
-      const rawStart = target.markdownFrom ?? target.caret
-      const rawEnd = target.markdownTo ?? rawStart
-      const start = Math.max(0, Math.min(snapshot.text.length, Number(rawStart) || 0))
-      const end = Math.max(start, Math.min(snapshot.text.length, Number(rawEnd) || start))
-      return { start, end, text: snapshot.text.slice(start, end), hasSelection: end > start }
-    }
-    return readLiveWritingSelectionSnapshot()
-  }
-  return {
-    rules: () => ([{
-      text: '保持既有叙事声音与节奏；不引入未确认设定；不输出解释性元话语。',
-      sourceRefs: ['rules:authoring']
-    }]),
-    style: (request) => {
-      const snapshot = resolveAuthoringReaderSnapshot(request)
-      return snapshot.chapter?.styleNote
-        ? [{ text: String(snapshot.chapter.styleNote), sourceRefs: [snapshot.sourceRef] }]
-        : []
-    },
-    selection: (request) => {
-      const snapshot = resolveAuthoringReaderSnapshot(request)
-      if (!snapshot.text) return []
-      const selection = requestSelection(request, snapshot)
-      const start = Math.max(0, (selection.start ?? snapshot.text.length) - 520)
-      const end = Math.min(snapshot.text.length, (selection.end ?? snapshot.text.length) + 240)
-      return [{ text: snapshot.text.slice(start, end), sourceRefs: [snapshot.sourceRef] }]
-    },
-    scene: (request) => {
-      const snapshot = resolveAuthoringReaderSnapshot(request)
-      if (!snapshot.text) return []
-      const caret = requestSelection(request, snapshot).end ?? snapshot.text.length
-      return [{
-        text: snapshot.text.slice(Math.max(0, caret - 1200), Math.min(snapshot.text.length, caret + 240)),
-        sourceRefs: [snapshot.sourceRef]
-      }]
-    },
-    outline: () => chapterOutlineItems.value.slice(0, 8).map((item) => ({
-      text: String(item.preview || item.title || ''),
-      sourceRefs: [`asset:${item.assetId || item.id}`]
-    })),
-    worldbook: () => boundWorldbook.value
-      ? [{ text: `${boundWorldbook.value.name || ''}`, sourceRefs: [`worldbook:${boundWorldbook.value.id || ''}`] }]
-      : [],
-    character: () => (gameStore.writingCharacters || []).slice(0, 6).map((char) => ({
-      text: `${char.name || ''}${char.role ? `·${char.role}` : ''}`,
-      sourceRefs: [`character:${char.id || char.name || ''}`]
-    })),
-    location: () => gameStore.worldMapState?.currentScene
-      ? [{ text: String(gameStore.worldMapState.currentScene), sourceRefs: ['map:current-scene'] }]
-      : [],
-    history: () => (gameStore.activities || []).slice(-4).map((activity) => ({
-      text: `${activity.title || ''}`,
-      sourceRefs: [`activity:${activity.id || ''}`]
-    })),
-    memory: createProjectMemoryReader({
-      list: ({ status } = {}) => listMemoryCandidates({ status }),
-      context: (request) => {
-        const snapshot = resolveAuthoringReaderSnapshot(request)
-        return ({
-        // 项目标识与写入侧统一：都使用当前书 ID，而不是 worldbook ID。
-        projectId: snapshot.projectId,
-        sessionId: gameStore.currentSessionId || '',
-        currentRevisions: {
-          [snapshot.sourceRef]: snapshot.revision
-        }
-        })
-      }
-    }),
-    references: () => {
-      const reference = readCurrentCopilotReference()
-      return reference
-        ? [{ text: String(reference.content || '').slice(0, 1200), sourceRefs: [`asset:${reference.id}`] }]
-        : []
-    }
-  }
-}
-
-let authoringFacadeCache = null
-function getAuthoringFacade() {
-  const projectId = selectedBookId.value || ''
-  if (!projectId || !selectedChapterId.value) return null
-  const cacheKey = projectId
-  if (!authoringFacadeCache || authoringFacadeCache.projectId !== cacheKey) {
-    authoringFacadeCache = {
-      projectId,
-      facade: createProjectKnowledgeFacade({
-        projectId,
-        projectRevision: `project:${projectId}`,
-        readers: buildAuthoringKnowledgeReaders()
-      })
-    }
-  }
-  return authoringFacadeCache.facade
-}
-
+const authoringKnowledgeReaderHost = createAuthoringKnowledgeReaderHost({
+  readLiveDocument: () => ({
+    projectId: selectedBookId.value || '',
+    chapterId: selectedChapterId.value || '',
+    documentRole: wt3ActiveDoc.value ? 'exploration' : 'manuscript',
+    documentId: wt3ActiveDoc.value?.id || selectedChapterId.value || '',
+    text: currentChapterDocumentText(),
+    revision: currentDocumentRevision()
+  }),
+  readSelection: () => readLiveWritingSelectionSnapshot(),
+  findChapter: (projectId, chapterId) => books.value
+    .find((book) => String(book.id || '') === String(projectId || ''))
+    ?.chapters?.find((chapter) => String(chapter.id || '') === String(chapterId || '')) || null,
+  outline: () => chapterOutlineItems.value,
+  worldbook: () => boundWorldbook.value,
+  characters: () => gameStore.writingCharacters || [],
+  location: () => gameStore.worldMapState?.currentScene || '',
+  history: () => gameStore.activities || [],
+  sessionId: () => gameStore.currentSessionId || '',
+  reference: () => readCurrentCopilotReference()
+})
+const getAuthoringFacade = () => authoringKnowledgeReaderHost.getFacade()
 // 模型步骤：文本/辅助任务经既有 advisor 端点作为 provider 传输层，
 // 但命令链本身已全部走 dispatcher/workflow/事务。
 async function runAuthoringModelStep({ taskId, envelope, question, signal }) {
@@ -5132,7 +4679,6 @@ async function runAuthoringModelStep({ taskId, envelope, question, signal }) {
     || String(result.advice || '').trim()
   return { text, payload, advice: String(result.advice || '') }
 }
-
 function parseOptionsFromAdvice(rawAdvice) {
   const raw = String(rawAdvice || '').trim()
   try {
@@ -5149,30 +4695,25 @@ function parseOptionsFromAdvice(rawAdvice) {
     .filter((line) => line.length >= 2)
     .slice(0, 4)
 }
-
 function questionFromIntent(request, fallbackKey) {
   return String(request?.intent?.instruction || '').trim() || AUTHORING_COMMAND_QUESTIONS[fallbackKey]
 }
-
 // 真实 NarrativeKernel 执行器（spec §9）：模块级能力，页面只注入运行时快照。
 let narrativeKernelExecutor = null
 function getNarrativeKernelExecutor() {
   if (!narrativeKernelExecutor) narrativeKernelExecutor = createNarrativeKernelExecutor()
   return narrativeKernelExecutor
 }
-
 let authoringRunSessionAdapter = null
 let authoringRunSessionProjectId = ''
 let authoringNarrativeRun = null
 let authoringNarrativeRunProjectId = ''
 let authoringSceneLaboratoryRunner = null
 let authoringSceneLaboratoryProjectId = ''
-
 function cloneAuthoringRunValue(value) {
   if (value == null) return value
   return JSON.parse(JSON.stringify(value))
 }
-
 // 页面只实现“当前编辑器内存稿”的严格读取边界。adapter 会再次核对全部
 // scope ID；不匹配时返回 null，绝不把切章后的新页面状态冒充旧目标。
 function readLiveAuthoringRunTarget(expected = {}) {
@@ -5211,11 +4752,9 @@ function readLiveAuthoringRunTarget(expected = {}) {
     sceneProjection: cloneAuthoringRunValue(sceneProjection.value)
   }
 }
-
 function selectedAuthoringRunReferences() {
   return toAuthoringRunReferences(authoringRunReferenceSelections.value)
 }
-
 function getAuthoringRunSessionAdapter() {
   const projectId = String(selectedBookId.value || '')
   if (!authoringRunSessionAdapter || authoringRunSessionProjectId !== projectId) {
@@ -5239,7 +4778,6 @@ function getAuthoringRunSessionAdapter() {
   }
   return authoringRunSessionAdapter
 }
-
 function getAuthoringNarrativeRun() {
   const projectId = String(selectedBookId.value || '')
   if (!authoringNarrativeRun || authoringNarrativeRunProjectId !== projectId) {
@@ -5262,7 +4800,6 @@ function getAuthoringNarrativeRun() {
   }
   return authoringNarrativeRun
 }
-
 function getAuthoringSceneLaboratoryRunner() {
   const projectId = String(selectedBookId.value || '')
   if (!authoringSceneLaboratoryRunner || authoringSceneLaboratoryProjectId !== projectId) {
@@ -5274,7 +4811,6 @@ function getAuthoringSceneLaboratoryRunner() {
   }
   return authoringSceneLaboratoryRunner
 }
-
 const authoringWorkflows = {
   text: createAuthoringTextWorkflow({
     insert: ({ request, envelope, signal }) => runAuthoringModelStep({ taskId: 'authoring.insert', envelope, question: questionFromIntent(request, 'authoring.insert'), signal }),
@@ -5323,7 +4859,6 @@ const authoringWorkflows = {
     }
   })
 }
-
 let authoringRuntime = null
 let authoringRuntimeProjectId = ''
 function getAuthoringRuntime() {
@@ -5347,7 +4882,6 @@ function getAuthoringRuntime() {
   }
   return authoringRuntime
 }
-
 // 最近一次真实 resolveAgentContext ledger：AI 辅助只展示它，不用字数猜测拼装。
 const lastExecutionLedger = shallowRef(null)
 const lastCompiledContextManifest = shallowRef(null)
@@ -5365,7 +4899,6 @@ const authoringContextPreflightError = ref('')
 const authoringContextPreflightDraft = shallowRef(null)
 let authoringContextPreflightVersion = 0
 let authoringContextPreflightTimer = null
-
 const authoringRunReferenceCatalog = computed(() => {
   // epoch 由素材写入/手动刷新推进；computed 仍以当前项目和探索文档为作用域。
   void authoringRunReferenceCatalogEpoch.value
@@ -5380,7 +4913,6 @@ const reconciledAuthoringRunReferences = computed(() => reconcileAuthoringRunRef
   authoringRunReferenceCatalog.value,
   selectedBookId.value
 ))
-
 function scheduleAuthoringContextPreflight(draft = authoringContextPreflightDraft.value) {
   if (draft) authoringContextPreflightDraft.value = draft
   if (authoringContextPreflightTimer) clearTimeout(authoringContextPreflightTimer)
@@ -5415,7 +4947,6 @@ function scheduleAuthoringContextPreflight(draft = authoringContextPreflightDraf
     authoringContextPreflightManifest.value = prepared.session.manifest
   }, 180)
 }
-
 function addAuthoringRunReference(item) {
   const referenceTarget = blockComposer.target || resolveBlockComposerTarget(notebookSelection.value || {})
   const targetKey = authoringRunReferenceScopeKey(referenceTarget)
@@ -5425,8 +4956,8 @@ function addAuthoringRunReference(item) {
   const result = addAuthoringRunReferenceSelection(authoringRunReferenceSelections.value, item)
   if (!result.ok) {
     authoringRunReferenceNotice.value = result.reason === 'limit'
-      ? '本次最多选择三条参考'
-      : result.reason === 'duplicate' ? '这条参考已经选过' : '这条参考当前不可用'
+      ? tr('本次最多选择三条参考')
+      : result.reason === 'duplicate' ? tr('这条参考已经选过') : tr('这条参考当前不可用')
     return false
   }
   authoringRunReferenceSelections.value = result.selections
@@ -5435,13 +4966,11 @@ function addAuthoringRunReference(item) {
   scheduleAuthoringContextPreflight()
   return true
 }
-
 function removeAuthoringRunReference(id) {
   authoringRunReferenceSelections.value = removeAuthoringRunReferenceSelection(authoringRunReferenceSelections.value, id)
   authoringRunReferenceNotice.value = ''
   scheduleAuthoringContextPreflight()
 }
-
 function refreshAuthoringRunReference(id) {
   authoringRunReferenceCatalogEpoch.value += 1
   authoringRunReferenceSelections.value = refreshAuthoringRunReferenceSelection(
@@ -5449,10 +4978,9 @@ function refreshAuthoringRunReference(id) {
     id,
     authoringRunReferenceCatalog.value
   )
-  authoringRunReferenceNotice.value = '已确认使用来源的最新版本'
+  authoringRunReferenceNotice.value = tr('已确认使用来源的最新版本')
   scheduleAuthoringContextPreflight()
 }
-
 function clearAuthoringRunReferences() {
   authoringRunReferenceSelections.value = []
   authoringRunReferenceTargetKey.value = ''
@@ -5530,7 +5058,7 @@ const blockWorkflow = useAuthoringBlockWorkflow({
     authoringObserverWarning.value = normalizeAuthoringFailure({
       phase: 'observer',
       code: 'AUTHORING_OBSERVER_REFRESH_FAILED',
-      message: '正文已保存，现场状态将在稍后刷新',
+      message: tr('正文已保存，现场状态将在稍后刷新'),
       retryable: true
     })
     refreshAuthoringObserverState()
@@ -5564,8 +5092,8 @@ const blockWorkflow = useAuthoringBlockWorkflow({
     return {
       ifExperiment: experiment,
       note: [
-        experiment ? `人物 IF · ${characterIfActiveBranch.value} 条件：${experiment.branches[characterIfActiveBranch.value].belief}（作者假设）` : '',
-        manifest ? `来源版本：${JSON.stringify(manifest.dependencies || {})}` : ''
+        experiment ? tr('人物 IF · {value0} 条件：{value1}（作者假设）', { value0: characterIfActiveBranch.value, value1: experiment.branches[characterIfActiveBranch.value].belief }) : '',
+        manifest ? tr('来源版本：{value0}', { value0: JSON.stringify(manifest.dependencies || {}) }) : ''
       ].filter(Boolean).join('\n')
     }
   },
@@ -5603,7 +5131,6 @@ const {
   retryPersist: handleRetryAuthoringPersist,
   saveAsExploration: saveBlockDraftAsExploration
 } = blockWorkflow
-
 watch([selectedBookId, selectedChapterId, wt3ActiveDocId], () => {
   clearAuthoringRunReferences()
   contextRunPinnedIds.value = []
@@ -5621,7 +5148,6 @@ watch([selectedBookId, selectedChapterId, wt3ActiveDocId], () => {
   invalidateNotebookAtomicHistory()
   notebookCopilotCanUndo.value = false
 })
-
 const authoringTask = useAuthoringTask({
   replaceSelectionTaskIds: ['authoring.rewrite'],
   resolveTarget: (commandId, invocationTarget = null) => {
@@ -5673,7 +5199,7 @@ const authoringTask = useAuthoringTask({
   },
   execute: async ({ taskId, request, signal }) => {
     const runtime = getAuthoringRuntime()
-    if (!getAuthoringFacade()) throw Object.assign(new Error('请先选择章节'), { code: 'AGENT_NO_TARGET' })
+    if (!getAuthoringFacade()) throw Object.assign(new Error(tr('请先选择章节')), { code: 'AGENT_NO_TARGET' })
     const intent = {
       instruction: request.question,
       hasSelection: Boolean(request.hasSelection),
@@ -5709,7 +5235,7 @@ const authoringTask = useAuthoringTask({
         outcome.result?.contextReceipt || null,
         dependencyIssues
       )
-      throw Object.assign(new Error('文档已更新，本次结果未写入；可重新执行该命令'), {
+      throw Object.assign(new Error(tr('文档已更新，本次结果未写入；可重新执行该命令')), {
         code: 'AGENT_RESULT_STALE',
         adoptable: false,
         generatedText: String(generatedAction?.content || ''),
@@ -5870,7 +5396,6 @@ onBeforeUnmount(() => {
   authoringTask.cancel()
   sceneLaboratoryWorkflow.cancelRequest()
 })
-
 // —— 块间输入区：composer 发标准 turn request，页面负责契约校验与执行链。 ——
 const characterIfWorkflow = useAuthoringCharacterIfWorkflow({
   projectId: selectedBookId,
@@ -5927,42 +5452,23 @@ const {
   displayTarget: interventionDisplayTarget,
   clearRehearsalResult: clearInterventionRehearsalResult
 } = useAuthoringInterventionState({ selectedChapterId })
+// Keep the original composers and their drafts alive; only their display host
+// moves. The manuscript keeps its anchor and the existing adoption owner.
+async function revealRehearsalComposer() {
+  openInspectorTool('rehearsal')
+  await nextTick()
+  if (window.matchMedia('(max-width: 1180px)').matches) writingInspectorRef.value?.scrollIntoView({ block: 'start', behavior: 'instant' })
+}
+watch([() => blockComposer.open, () => interventionComposer.open], ([blockOpen, interventionOpen], previous = []) => {
+  if ((blockOpen && !previous[0]) || (interventionOpen && !previous[1])) void revealRehearsalComposer()
+})
 let authoringInterventionRunner = null
 let authoringInterventionRehearsalRunner = null
-const authoringCollaborationEnabled = import.meta.env.VITE_COLLABORATION_V2_ENABLED === 'true'
-const RehearsalReviewSurface = authoringCollaborationEnabled
-  ? defineAsyncComponent(() => import('../components/collaboration/RehearsalReviewSurface.vue'))
-  : null
-const authoringRehearsalState = shallowRef({
-  enabled: authoringCollaborationEnabled,
-  role: null,
-  connectionState: authoringCollaborationEnabled ? 'idle' : 'disabled',
-  stale: false,
-  error: null,
-  room: null,
-  members: [],
-  invite: null,
-  artifacts: {},
-  proposals: [],
-  votes: {},
-  generation: { requests: {} },
-  promotions: {}
-})
-const authoringRehearsalBusy = ref('')
-const authoringRehearsalError = ref('')
-const authoringRehearsalPromotion = shallowRef(null)
-const authoringRehearsalActive = computed(() => Boolean(authoringRehearsalState.value.room?.roomId))
-let authoringRehearsalController = null
-let authoringRehearsalUnsubscribe = null
-let authoringRehearsalReturnFocus = null
-let authoringRehearsalBridgeModule = null
-let authoringRehearsalRoomModule = null
 const historyInteractionLocked = computed(() => blockAdoptionBusy.value || Boolean(pendingGhostAdoption.value) || atomicHistoryBusy.value)
 const activeWritingMutationLocked = computed(() => (
   historyInteractionLocked.value && (activeWritingPane.value === 'main' || dualSharesMainDocument())
 ))
 const isEmptyChapter = computed(() => !String(markdownContent.value || '').trim())
-
 const firstRunCharacterCount = computed(() => (
   (boundWorldbook.value?.entries || []).filter((entry) => entry?.type === 'character').length
 ))
@@ -5994,36 +5500,30 @@ const firstRunGuideVisible = computed(() => Boolean(
   && selectedChapterId.value
   && !wt3ActiveDoc.value
 ))
-
 function clearFirstRunGuideQuery() {
   if (String(route.query.guide || '') !== 'first-run') return
   const query = { ...route.query }
   delete query.guide
   void router.replace({ name: 'authoring', query })
 }
-
 function dismissFirstRunGuide() {
   dismissFirstRunForBook()
   clearFirstRunGuideQuery()
 }
-
 function reopenFirstRunGuidance() {
   if (reopenFirstRun() !== 'need-book') return
   void router.push('/')
 }
-
 // 更多/帮助里的“备份与恢复”:AppShell 已挂载全局设置,直达存储分区。
 const appSettings = useSettingsPopup()
 function openBackupSettings() {
   appSettings.open('storage')
 }
-
 // 推演失败就地回程:打开模型连接检查,关闭设置后焦点回到“检查模型连接”,
 // 草拟行动保持不动,可继续重试。
 function openRehearsalConnectionSettings() {
   appSettings.open('ai')
 }
-
 function advanceFirstRunGuide(stage) {
   if (stage === 1) {
     notebookEditorRef.value?.focus?.({ scrollIntoView: false })
@@ -6040,26 +5540,20 @@ function advanceFirstRunGuide(stage) {
   }
   selectInspectorTool('rehearsal')
 }
-
 // query 与当前书哪个先就绪都激活一次;已关闭/已完成的书由 composable 拒绝。
 watch([selectedBookId, () => String(route.query.guide || '')], ([bookIdValue, guide]) => {
   if (bookIdValue && guide === 'first-run') activateFirstRun(bookIdValue)
 }, { immediate: true })
-
 watch(blockDraftText, () => {
   if (!blockPreview.value || pendingGhostAdoption.value) return
   blockComposer.failure = null
   blockComposer.staleResult = null
 })
-
-
 function authoringRunReferenceScopeKey(target = {}) {
   return [target.projectId, target.documentRole, target.documentId, target.unitId, target.nodeId]
     .map((value) => String(value || ''))
     .join(':')
 }
-
-
 function buildInterventionPositionIndex() {
   const index = buildCurrentAuthoringSearchIndex()
   if (!index?.ok) return null
@@ -6079,7 +5573,6 @@ function buildInterventionPositionIndex() {
     }))
   })
 }
-
 function getAuthoringInterventionRunner() {
   if (authoringInterventionRunner) return authoringInterventionRunner
   const evidenceReader = createAuthoringKnowledgeQuerySession()
@@ -6104,7 +5597,6 @@ function getAuthoringInterventionRunner() {
   })
   return authoringInterventionRunner
 }
-
 function getAuthoringInterventionRehearsalRunner() {
   if (authoringInterventionRehearsalRunner) return authoringInterventionRehearsalRunner
   authoringInterventionRehearsalRunner = createAuthoringInterventionRehearsalRun({
@@ -6113,7 +5605,6 @@ function getAuthoringInterventionRehearsalRunner() {
   })
   return authoringInterventionRehearsalRunner
 }
-
 function readCurrentRehearsalTarget(locator = {}) {
   const position = buildInterventionPositionIndex()?.entries?.find((entry) => (
     String(entry.documentId || '') === String(locator.documentId || '')
@@ -6128,206 +5619,54 @@ function readCurrentRehearsalTarget(locator = {}) {
     nodeRevision: position.nodeRevision
   }
 }
-
-async function readCurrentRehearsalEvidence(session, locator = {}) {
-  const sourceRef = sourceRefForAuthoringEvidenceLocator(locator)
-  if (!sourceRef) return null
-  const reconciled = await getAuthoringInterventionRunner().reconcile(session)
-  return authoringRehearsalBridgeModule?.resolveAuthoringRehearsalEvidenceAfterReconciliation({ reconciled, locator, sourceRef }) || null
-}
-
-function openAuthoringRehearsalInspector(payload = {}) {
-  if (typeof payload?.returnFocus?.focus === 'function') authoringRehearsalReturnFocus = payload.returnFocus
-  openInspectorTool('collaboration', { pinned: true })
-}
-
-function closeActiveWritingInspector() {
-  const restoreCollaborationFocus = activeInspectorTool.value === 'collaboration'
-  closeWritingInspector()
-  if (!restoreCollaborationFocus) return
-  const target = authoringRehearsalReturnFocus
-  nextTick(() => target?.isConnected && target.focus({ preventScroll: true }))
-}
-
-function disposeAuthoringRehearsalController() {
-  authoringRehearsalUnsubscribe?.()
-  authoringRehearsalUnsubscribe = null
-  authoringRehearsalController?.destroy()
-  authoringRehearsalController = null
-}
-
-async function startAuthoringRehearsalRoom(payload = {}) {
-  if (!authoringCollaborationEnabled || authoringRehearsalBusy.value || interventionComposer.phase !== 'ready'
-    || !interventionComposer.session || !interventionRehearsalScopeResult.value?.ok) return false
-  if (authoringRehearsalActive.value) {
-    openAuthoringRehearsalInspector(payload)
-    return true
+const collaborationWorkflow = useAuthoringCollaborationWorkflow({
+  enabled: import.meta.env.VITE_COLLABORATION_V2_ENABLED === 'true',
+  canStart: () => interventionComposer.phase === 'ready' && Boolean(interventionComposer.session) && Boolean(interventionRehearsalScopeResult.value?.ok),
+  session: () => interventionComposer.session,
+  scope: () => interventionRehearsalScopeResult.value,
+  runRehearsal: () => getAuthoringInterventionRehearsalRunner(),
+  readTarget: readCurrentRehearsalTarget,
+  sourceRef: sourceRefForAuthoringEvidenceLocator,
+  reconcileEvidence: (session) => getAuthoringInterventionRunner().reconcile(session),
+  openInspector: () => openInspectorTool('collaboration', { pinned: true }),
+  isInspectorActive: () => activeInspectorTool.value === 'collaboration',
+  closeInspector: () => closeWritingInspector(),
+  leaveInspector: () => {
+    closeWritingInspector({ restoreSurface: false })
+    activeInspectorTool.value = 'annotations'
+  },
+  notify: (message) => authoringTask.notify(message),
+  applyPromotion: async (prepared) => {
+    interventionComposer.open = true
+    interventionComposer.target = prepared.session.target
+    interventionComposer.originalText = prepared.session.intervention?.before || ''
+    interventionComposer.session = prepared.session
+    interventionComposer.rehearsalSelection = prepared.selection
+    interventionComposer.rehearsalResult = prepared.result
+    interventionComposer.phase = 'ghosts'
+    interventionComposer.activeGhostId = prepared.ghostIds?.[0] || ''
+    if (interventionComposer.activeGhostId) await selectInterventionGhost(interventionComposer.activeGhostId)
   }
-  if (typeof payload?.returnFocus?.focus === 'function') authoringRehearsalReturnFocus = payload.returnFocus
-  authoringRehearsalBusy.value = 'create-room'
-  authoringRehearsalError.value = ''
-  try {
-    [authoringRehearsalBridgeModule, authoringRehearsalRoomModule] = await Promise.all([
-      import('../services/collaboration/authoringRehearsalBridge.js'),
-      import('../services/collaboration/authoringRehearsalRoom.js')
-    ])
-  } catch {
-    authoringRehearsalBusy.value = ''
-    authoringRehearsalError.value = '共同排演模块加载失败，请重试。'
-    return false
-  }
-  const session = interventionComposer.session
-  const liveReader = authoringRehearsalBridgeModule.createAuthoringRehearsalLiveReader({
-    readTarget: readCurrentRehearsalTarget,
-    readEvidence: locator => readCurrentRehearsalEvidence(session, locator)
-  })
-  const registry = authoringRehearsalBridgeModule.createAuthoringRehearsalHostRegistry({
-    runRehearsal: getAuthoringInterventionRehearsalRunner(),
-    liveReader
-  })
-  const registered = registry.registerSource({ session, scope: interventionRehearsalScopeResult.value.scope })
-  if (!registered.ok) {
-    authoringRehearsalBusy.value = ''
-    authoringRehearsalError.value = '当前排演范围无法安全分享，请重新核对。'
-    return false
-  }
-  disposeAuthoringRehearsalController()
-  authoringRehearsalController = authoringRehearsalRoomModule.createAuthoringRehearsalRoomController({ enabled: true, registry })
-  authoringRehearsalState.value = { ...authoringRehearsalController.state }
-  authoringRehearsalUnsubscribe = authoringRehearsalController.subscribe(value => {
-    authoringRehearsalState.value = value
-    if (value.connectionState === 'connected') flushAuthoringRehearsalPromotionReceipt()
-  })
-  const result = await authoringRehearsalController.createHostRoom({
-    sourceHandle: registered.sourceHandle,
-    roomSlug: `rehearsal-${Date.now().toString(36)}`,
-    displayName: '作者'
-  })
-  authoringRehearsalBusy.value = ''
-  if (!result.ok) {
-    authoringRehearsalError.value = result.reason || '共同排演房间创建失败'
-    disposeAuthoringRehearsalController()
-    return false
-  }
-  openAuthoringRehearsalInspector(payload)
-  return true
-}
-
-async function runAuthoringRehearsalAction(action, task) {
-  if (!authoringRehearsalController || authoringRehearsalBusy.value) return null
-  authoringRehearsalBusy.value = action
-  authoringRehearsalError.value = ''
-  const result = await task()
-  authoringRehearsalBusy.value = ''
-  if (!result?.ok) authoringRehearsalError.value = result?.reason || '协作操作未完成'
-  return result
-}
-
-function proposeAuthoringRehearsalDirection(payload) {
-  return runAuthoringRehearsalAction('proposal', () => authoringRehearsalController.proposeDirection(payload))
-}
-
-function voteAuthoringRehearsalProposal(payload) {
-  return runAuthoringRehearsalAction(`vote:${payload.proposalId}`, () => authoringRehearsalController.castVote(payload))
-}
-
-function generateAuthoringRehearsalProposal(proposalId) {
-  return runAuthoringRehearsalAction(`generation:${proposalId}`, () => authoringRehearsalController.selectAndGenerate({ proposalId }))
-}
-
-async function promoteAuthoringRehearsalBranch({ proposalId, generationRequestId } = {}) {
-  const prepared = await runAuthoringRehearsalAction(`promotion:${proposalId}`, () => (
-    authoringRehearsalController.preparePromotion({ proposalId, generationRequestId })
-  ))
-  if (!prepared?.ok) return false
-  const request = authoringRehearsalState.value.promotions?.[proposalId]
-  const artifact = authoringRehearsalState.value.generation?.requests?.[generationRequestId]?.artifact
-  authoringRehearsalPromotion.value = {
-    proposalId,
-    artifactFingerprint: request?.artifactFingerprint || artifact?.fingerprint || '',
-    pendingReceipt: null,
-    reported: false
-  }
-  interventionComposer.open = true
-  interventionComposer.target = prepared.session.target
-  interventionComposer.originalText = prepared.session.intervention?.before || ''
-  interventionComposer.session = prepared.session
-  interventionComposer.rehearsalSelection = prepared.selection
-  interventionComposer.rehearsalResult = prepared.result
-  interventionComposer.phase = 'ghosts'
-  interventionComposer.activeGhostId = prepared.ghostIds?.[0] || ''
-  if (interventionComposer.activeGhostId) await selectInterventionGhost(interventionComposer.activeGhostId)
-  return true
-}
-
-async function flushAuthoringRehearsalPromotionReceipt() {
-  const promotion = authoringRehearsalPromotion.value
-  if (!promotion?.pendingReceipt || promotion.reported || !authoringRehearsalController
-    || authoringRehearsalState.value.connectionState !== 'connected') return false
-  const result = await authoringRehearsalController.reportPromotionStatus({
-    proposalId: promotion.proposalId,
-    artifactFingerprint: promotion.artifactFingerprint,
-    status: 'adopted',
-    receipt: promotion.pendingReceipt
-  })
-  if (!result?.ok) return false
-  const settled = authoringRehearsalRoomModule?.settleAuthoringRehearsalPromotionReceipt({
-    current: authoringRehearsalPromotion.value,
-    owner: promotion,
-    result
-  })
-  if (settled === authoringRehearsalPromotion.value) return false
-  authoringRehearsalPromotion.value = settled
-  return true
-}
-
-function queueAuthoringRehearsalAdoptionReceipt(targetCount = 1) {
-  const promotion = authoringRehearsalPromotion.value
-  if (!promotion || promotion.reported || promotion.pendingReceipt) return
-  authoringRehearsalPromotion.value = {
-    ...promotion,
-    pendingReceipt: { code: 'adopted', targetCount: Math.max(1, Number(targetCount) || 1) }
-  }
-  flushAuthoringRehearsalPromotionReceipt()
-}
-
-async function copyAuthoringRehearsalInvite() {
-  const url = authoringRehearsalState.value.invite?.url
-  if (!url) return false
-  try {
-    await navigator.clipboard.writeText(url)
-    authoringTask.notify('共同排演邀请已复制')
-    return true
-  } catch {
-    authoringRehearsalError.value = '浏览器未授权复制，请选中页面中的邀请链接复制。'
-    return false
-  }
-}
-
-function leaveAuthoringRehearsalRoom() {
-  authoringRehearsalController?.disconnect()
-  disposeAuthoringRehearsalController()
-  authoringRehearsalState.value = {
-    ...authoringRehearsalState.value,
-    role: null,
-    connectionState: 'closed',
-    room: null,
-    members: [],
-    invite: null,
-    artifacts: {},
-    proposals: [],
-    votes: {},
-    generation: { requests: {} },
-    promotions: {}
-  }
-  authoringRehearsalPromotion.value = null
-  closeWritingInspector({ restoreSurface: false })
-  activeInspectorTool.value = 'annotations'
-  const target = authoringRehearsalReturnFocus
-  authoringRehearsalReturnFocus = null
-  nextTick(() => target?.isConnected && target.focus({ preventScroll: true }))
-}
-
+})
+const {
+  enabled: authoringCollaborationEnabled,
+  ReviewSurface: RehearsalReviewSurface,
+  state: authoringRehearsalState,
+  busy: authoringRehearsalBusy,
+  error: authoringRehearsalError,
+  active: authoringRehearsalActive,
+  open: openAuthoringRehearsalInspector,
+  closeInspector: closeActiveWritingInspector,
+  start: startAuthoringRehearsalRoom,
+  propose: proposeAuthoringRehearsalDirection,
+  vote: voteAuthoringRehearsalProposal,
+  generate: generateAuthoringRehearsalProposal,
+  promote: promoteAuthoringRehearsalBranch,
+  queueAdoptionReceipt: queueAuthoringRehearsalAdoptionReceipt,
+  copyInvite: copyAuthoringRehearsalInvite,
+  leave: leaveAuthoringRehearsalRoom,
+  dispose: disposeAuthoringRehearsalController
+} = collaborationWorkflow
 const interventionWorkflow = useAuthoringInterventionWorkflow({
   state: interventionComposer,
   scopeResult: interventionRehearsalScopeResult,
@@ -6348,7 +5687,6 @@ const {
   retryGhost: retryInterventionGhost,
   discardGhost: discardInterventionGhost
 } = interventionWorkflow
-
 function openInterventionComposer(target = notebookSelection.value) {
   if (authoringTaskBusy.value || wt3ActiveDoc.value) return false
   const frozenTarget = resolveBlockComposerTarget(target || {})
@@ -6372,11 +5710,10 @@ function openInterventionComposer(target = notebookSelection.value) {
   notebookEditorRef.value?.blur?.()
   return true
 }
-
 function closeInterventionComposer({ restoreSelection = true } = {}) {
   if (!interventionComposer.open) return false
   if (interventionComposer.pendingAdoption) {
-    interventionComposer.persistError = interventionComposer.persistError || '正文修改尚未保存，请先重试保存。'
+    interventionComposer.persistError = interventionComposer.persistError || tr('正文修改尚未保存，请先重试保存。')
     return false
   }
   const bookmark = interventionComposer.target?.selectionBookmark
@@ -6394,7 +5731,6 @@ function closeInterventionComposer({ restoreSelection = true } = {}) {
   if (restoreSelection) nextTick(() => restoreBlockSelection(bookmark))
   return true
 }
-
 async function selectInterventionGhost(ghostId = '') {
   if (interventionComposer.pendingAdoption && interventionComposer.pendingAdoption.ghostId !== ghostId) return false
   const ghost = interventionGhosts.value.find((item) => item.id === ghostId)
@@ -6423,7 +5759,6 @@ async function selectInterventionGhost(ghostId = '') {
   }
   return true
 }
-
 function readMainInterventionTarget(expected = {}) {
   if (String(expected.documentId || '') !== String(selectedChapterId.value || '')) return null
   const unit = (writingDocument.value?.content || []).find((item) => (
@@ -6449,7 +5784,6 @@ function readMainInterventionTarget(expected = {}) {
     title: String(currentChapterTitle.value || '')
   }
 }
-
 function readLiveInterventionAdoptionTarget(ghost) {
   const expected = ghost?.target || {}
   const surface = String(expected.documentId || '') === String(selectedChapterId.value || '')
@@ -6472,7 +5806,6 @@ function readLiveInterventionAdoptionTarget(ghost) {
     nodeText: position.text
   }
 }
-
 async function persistPendingInterventionAdoption() {
   const pending = interventionComposer.pendingAdoption
   if (!pending || interventionComposer.adoptingGhostId) return false
@@ -6489,7 +5822,7 @@ async function persistPendingInterventionAdoption() {
   }
   if (!persisted) {
     interventionComposer.adoptingGhostId = ''
-    interventionComposer.persistError = '保存失败，草稿与正文修改仍保留；不会再次生成。'
+    interventionComposer.persistError = tr('保存失败，草稿与正文修改仍保留；不会再次生成。')
     return false
   }
   await nextTick()
@@ -6497,7 +5830,7 @@ async function persistPendingInterventionAdoption() {
   const finalized = markAuthoringInterventionAdoptionPersisted(pending.adoption, live)
   if (!finalized.ok) {
     interventionComposer.adoptingGhostId = ''
-    interventionComposer.persistError = '保存后无法核对目标修订，请保留当前页面并重试核对。'
+    interventionComposer.persistError = tr('保存后无法核对目标修订，请保留当前页面并重试核对。')
     return false
   }
   lastInterventionUmbrellaReceipt.value = createAuthoringInterventionSingleReceipt(finalized.receipt)
@@ -6517,7 +5850,7 @@ async function persistPendingInterventionAdoption() {
     authoringObserverWarning.value = normalizeAuthoringFailure({
       phase: 'observer',
       code: 'AUTHORING_INTERVENTION_OBSERVER_FAILED',
-      message: '正文已保存，相关记忆将在稍后刷新',
+      message: tr('正文已保存，相关记忆将在稍后刷新'),
       retryable: true
     })
   }
@@ -6532,10 +5865,9 @@ async function persistPendingInterventionAdoption() {
     interventionComposer.rehearsalResult = discarded.result
     await selectInterventionGhost(discarded.result.drafts[0].id)
   }
-  authoringTask.notify('这一处已采用并保存；其他排演草稿未改变', { canUndo: true })
+  authoringTask.notify(tr('这一处已采用并保存；其他排演草稿未改变'), { canUndo: true })
   return true
 }
-
 async function adoptInterventionGhost(ghostId = '') {
   if (interventionComposer.phase !== 'ghosts' || interventionComposer.pendingAdoption || interventionComposer.adoptingGhostId) return false
   const ghost = interventionGhosts.value.find((item) => item.id === ghostId)
@@ -6545,7 +5877,7 @@ async function adoptInterventionGhost(ghostId = '') {
   const reconciled = await getAuthoringInterventionRunner().reconcile(interventionComposer.session)
   if (!reconciled?.ok || reconciled.stale) {
     interventionComposer.adoptingGhostId = ''
-    interventionComposer.notice = '原文或依据已经变化；已有草稿可查看，但不能采用。'
+    interventionComposer.notice = tr('原文或依据已经变化；已有草稿可查看，但不能采用。')
     interventionComposer.rehearsalResult = Object.freeze({
       ...interventionComposer.rehearsalResult,
       status: 'stale',
@@ -6563,11 +5895,11 @@ async function adoptInterventionGhost(ghostId = '') {
   })
   if (!prepared.ok) {
     interventionComposer.adoptingGhostId = ''
-    interventionComposer.notice = '目标正文已经变化，请重新核对后再排演。'
-    interventionComposer.persistError = '目标正文已经变化，请重新核对后再排演。'
+    interventionComposer.notice = tr('目标正文已经变化，请重新核对后再排演。')
+    interventionComposer.persistError = tr('目标正文已经变化，请重新核对后再排演。')
     return false
   }
-  const protection = recordWritingProtectionSnapshot({
+  const protection = authoringHistory.recordProtection({
     chapterId: prepared.adoption.target.chapterId,
     chapterTitle: live.title,
     reason: 'before-adoption',
@@ -6579,18 +5911,18 @@ async function adoptInterventionGhost(ghostId = '') {
   })
   if (!protection.ok) {
     interventionComposer.adoptingGhostId = ''
-    interventionComposer.persistError = '无法保存采用前版本，正文没有变化。'
+    interventionComposer.persistError = tr('无法保存采用前版本，正文没有变化。')
     return false
   }
   if (prepared.adoption.target.documentId === String(selectedChapterId.value || '')) {
-    writingSnapshots.value = listWritingSnapshots(prepared.adoption.target.chapterId)
+    writingSnapshots.value = authoringHistory.refreshSnapshots(prepared.adoption.target.chapterId)
   }
   const changed = prepared.adoption.target.documentId === String(selectedChapterId.value || '')
     ? notebookEditorRef.value?.replaceNodeRanges?.([prepared.adoption.patch], { origin: 'writing-agent' }) === true
     : dualPaneRef.value?.applyInterventionAdoption?.(prepared.adoption.patch) === true
   if (!changed) {
     interventionComposer.adoptingGhostId = ''
-    interventionComposer.persistError = '编辑器没有接受这次修改，正文未变化。'
+    interventionComposer.persistError = tr('编辑器没有接受这次修改，正文未变化。')
     return false
   }
   cancelContentSave()
@@ -6598,13 +5930,12 @@ async function adoptInterventionGhost(ghostId = '') {
   interventionComposer.adoptingGhostId = ''
   return persistPendingInterventionAdoption()
 }
-
 function protectInterventionUmbrella(receipt, book) {
   const chapterIds = [...new Set((receipt?.groups || []).map((group) => group.target?.chapterId).filter(Boolean))]
   for (const chapterId of chapterIds) {
     const chapter = (book?.chapters || []).find((item) => String(item?.id || '') === String(chapterId))
     if (!chapter?.editorDocument) return false
-    const protection = recordWritingProtectionSnapshot({
+    const protection = authoringHistory.recordProtection({
       chapterId: chapter.id,
       chapterTitle: chapter.title,
       reason: 'before-adoption',
@@ -6618,7 +5949,6 @@ function protectInterventionUmbrella(receipt, book) {
   }
   return true
 }
-
 function reloadInterventionBookSurfaces(nextBooks) {
   books.value = nextBooks
   const nextBook = books.value.find((book) => String(book.id) === String(selectedBookId.value))
@@ -6641,10 +5971,9 @@ function reloadInterventionBookSurfaces(nextBooks) {
       })
     }
   }
-  writingBlockHistory.value = selectedChapterId.value ? listWritingBlockHistory(selectedChapterId.value) : []
-  writingSnapshots.value = selectedChapterId.value ? listWritingSnapshots(selectedChapterId.value) : []
+  writingBlockHistory.value = selectedChapterId.value ? authoringHistory.refreshBlockHistory(selectedChapterId.value) : []
+  writingSnapshots.value = selectedChapterId.value ? authoringHistory.refreshSnapshots(selectedChapterId.value) : []
 }
-
 function recordInterventionBlockHistory(beforeBook, afterBook, receipt, source) {
   for (const chapterId of [...new Set((receipt?.groups || []).map((group) => group.target?.chapterId).filter(Boolean))]) {
     const before = (beforeBook?.chapters || []).find((chapter) => String(chapter.id) === String(chapterId))
@@ -6657,10 +5986,9 @@ function recordInterventionBlockHistory(beforeBook, afterBook, receipt, source) 
       nextDocument: after.editorDocument,
       source
     })
-    if (entries.length) appendWritingBlockHistory(entries)
+    if (entries.length) authoringHistory.appendBlockEntries(entries)
   }
 }
-
 async function adoptAllInterventionGhosts() {
   const ghosts = interventionBatchGhosts.value
   if (interventionComposer.phase !== 'ghosts' || ghosts.length < 2
@@ -6669,13 +5997,13 @@ async function adoptAllInterventionGhosts() {
   interventionComposer.persistError = ''
   if (!saveCurrentChapter({ automaticHistory: false }) || dualPaneRef.value?.prepareClose?.() === false) {
     interventionComposer.adoptingGhostId = ''
-    interventionComposer.persistError = '当前正文无法保存，批量采用尚未执行。'
+    interventionComposer.persistError = tr('当前正文无法保存，批量采用尚未执行。')
     return false
   }
   const reconciled = await getAuthoringInterventionRunner().reconcile(interventionComposer.session)
   if (!reconciled?.ok || reconciled.stale) {
     interventionComposer.adoptingGhostId = ''
-    interventionComposer.notice = '原文或依据已经变化；已有草稿可查看，但不能批量采用。'
+    interventionComposer.notice = tr('原文或依据已经变化；已有草稿可查看，但不能批量采用。')
     interventionComposer.rehearsalResult = Object.freeze({
       ...interventionComposer.rehearsalResult,
       status: 'stale',
@@ -6696,13 +6024,13 @@ async function adoptAllInterventionGhosts() {
   if (!prepared.ok) {
     interventionComposer.adoptingGhostId = ''
     interventionComposer.persistError = prepared.reason === 'intervention-umbrella-target-conflict'
-      ? '多个草稿指向同一位置，请逐一选择后采用。'
-      : '部分目标已经变化，批量采用没有写入正文。'
+      ? tr('多个草稿指向同一位置，请逐一选择后采用。')
+      : tr('部分目标已经变化，批量采用没有写入正文。')
     return false
   }
   if (!protectInterventionUmbrella(prepared.receipt, latestBook)) {
     interventionComposer.adoptingGhostId = ''
-    interventionComposer.persistError = '无法保存采用前版本，批量采用没有写入正文。'
+    interventionComposer.persistError = tr('无法保存采用前版本，批量采用没有写入正文。')
     return false
   }
   const nextBooks = latestBooks.map((book) => (
@@ -6710,7 +6038,7 @@ async function adoptAllInterventionGhosts() {
   ))
   if (!saveWritingBooksDurable(nextBooks).ok) {
     interventionComposer.adoptingGhostId = ''
-    interventionComposer.persistError = '保存失败，批量采用没有写入正文；草稿仍已保留。'
+    interventionComposer.persistError = tr('保存失败，批量采用没有写入正文；草稿仍已保留。')
     return false
   }
   recordInterventionBlockHistory(latestBook, prepared.nextBook, prepared.receipt, 'intervention-umbrella')
@@ -6733,7 +6061,7 @@ async function adoptAllInterventionGhosts() {
   } catch {
     authoringObserverWarning.value = normalizeAuthoringFailure({
       phase: 'observer', code: 'AUTHORING_INTERVENTION_OBSERVER_FAILED',
-      message: '正文已保存，相关记忆将在稍后刷新', retryable: true
+      message: tr('正文已保存，相关记忆将在稍后刷新'), retryable: true
     })
   }
   queueAuthoringRehearsalAdoptionReceipt(prepared.receipt.groupCount)
@@ -6741,15 +6069,14 @@ async function adoptAllInterventionGhosts() {
   const changedCount = prepared.receipt.groupCount
   const chapterCount = prepared.receipt.chapterCount
   closeInterventionComposer({ restoreSelection: false })
-  authoringTask.notify(`已采用 ${changedCount} 处 · ${chapterCount} 章；未修改现场、大纲或世界事实`, { canUndo: true })
+  authoringTask.notify(tr('已采用 {value0} 处 · {value1} 章；未修改现场、大纲或世界事实', { value0: changedCount, value1: chapterCount }), { canUndo: true })
   return true
 }
-
 async function undoInterventionUmbrella() {
   const receipt = lastInterventionUmbrellaReceipt.value
   if (!receipt || String(receipt.projectId) !== String(selectedBookId.value)) return false
   if (!saveCurrentChapter({ automaticHistory: false }) || dualPaneRef.value?.prepareClose?.() === false) {
-    authoringTask.notify('当前正文保存失败，尚未撤销这次介入')
+    authoringTask.notify(tr('当前正文保存失败，尚未撤销这次介入'))
     return false
   }
   const latestBooks = loadWritingBooks()
@@ -6757,14 +6084,14 @@ async function undoInterventionUmbrella() {
   const undo = prepareAuthoringInterventionUmbrellaUndo({ receipt, book: latestBook })
   if (!undo.ok) {
     lastInterventionUmbrellaReceipt.value = null
-    authoringTask.notify('采用后的目标又被修改，不能越过新修改撤销')
+    authoringTask.notify(tr('采用后的目标又被修改，不能越过新修改撤销'))
     return false
   }
   const nextBooks = latestBooks.map((book) => (
     String(book.id) === String(receipt.projectId) ? undo.nextBook : book
   ))
   if (!saveWritingBooksDurable(nextBooks).ok) {
-    authoringTask.notify('撤销保存失败，正文仍保持采用后的状态')
+    authoringTask.notify(tr('撤销保存失败，正文仍保持采用后的状态'))
     return false
   }
   const undoneReceipt = { ...receipt, groups: undo.undoneGroups }
@@ -6780,37 +6107,31 @@ async function undoInterventionUmbrella() {
   } catch {
     authoringObserverWarning.value = normalizeAuthoringFailure({
       phase: 'observer', code: 'AUTHORING_INTERVENTION_UNDO_OBSERVER_FAILED',
-      message: '正文已撤销，记忆状态将在稍后刷新', retryable: true
+      message: tr('正文已撤销，记忆状态将在稍后刷新'), retryable: true
     })
   }
   authoringTask.notify(undo.unsafeGroups.length
-    ? `已撤销 ${undo.undoneGroups.length} 处；${undo.unsafeGroups.length} 处有后续修改，未覆盖`
-    : `已撤销本次介入的 ${undo.undoneGroups.length} 处正文修改`)
+    ? tr('已撤销 {value0} 处；{value1} 处有后续修改，未覆盖', { value0: undo.undoneGroups.length, value1: undo.unsafeGroups.length })
+    : tr('已撤销本次介入的 {value0} 处正文修改', { value0: undo.undoneGroups.length }))
   return true
 }
-
 watch(() => currentDocumentRevision(), (revision) => {
   if (!interventionComposer.open || !interventionComposer.session) return
   if (interventionComposer.pendingAdoption || interventionComposer.adoptingGhostId) return
   if (String(interventionComposer.target?.documentRevision || '') === String(revision || '')) return
   interventionWorkflow.markDocumentStale()
 })
-
 watch(knowledgeAssistantRevisionSignal, () => interventionWorkflow.reconcileKnowledgeChange())
-
 onBeforeUnmount(() => {
   interventionWorkflow.cancel()
   disposeAuthoringRehearsalController()
 })
-
 function restoreBlockSelection(bookmark) {
   notebookEditorRef.value?.restoreSelectionBookmark?.(bookmark)
 }
-
 function abandonBlockComposer({ restoreSelection = false } = {}) {
   return abandonBlockComposerWorkflow({ shouldRestoreSelection: restoreSelection })
 }
-
 const { perform: performBlockPreviewAdoption } = useAuthoringGhostAdoptionWorkflow({
   preview: blockPreview,
   draftText: blockDraftText,
@@ -6829,7 +6150,7 @@ const { perform: performBlockPreviewAdoption } = useAuthoringGhostAdoptionWorkfl
   },
   cancelContentSave: () => cancelContentSave(),
   persistProtectionBase: () => saveCurrentChapter({ automaticHistory: false }),
-  recordProtection: ({ reason, operation, transactionId }) => recordWritingProtectionSnapshot({
+  recordProtection: ({ reason, operation, transactionId }) => authoringHistory.recordProtection({
     chapterId: selectedChapterId.value,
     chapterTitle: currentChapterTitle.value,
     reason,
@@ -6840,7 +6161,7 @@ const { perform: performBlockPreviewAdoption } = useAuthoringGhostAdoptionWorkfl
     transactionId
   }),
   refreshSnapshots: () => {
-    writingSnapshots.value = listWritingSnapshots(selectedChapterId.value)
+    writingSnapshots.value = authoringHistory.refreshSnapshots(selectedChapterId.value)
   },
   currentBodyRevision: () => currentDocumentBodyRevision(),
   currentDocumentRevision: () => currentDocumentRevision(),
@@ -6914,7 +6235,7 @@ const { perform: performBlockPreviewAdoption } = useAuthoringGhostAdoptionWorkfl
   reportObserverFailure: () => {
     authoringObserverWarning.value = normalizeAuthoringFailure({
       phase: 'observer', code: 'AUTHORING_OBSERVER_REFRESH_FAILED',
-      message: '正文已保存，现场状态将在稍后刷新', retryable: true
+      message: tr('正文已保存，现场状态将在稍后刷新'), retryable: true
     })
   },
   consumeCharacterIfBranch: () => {
@@ -6922,7 +6243,7 @@ const { perform: performBlockPreviewAdoption } = useAuthoringGhostAdoptionWorkfl
     if (!otherBranch) return null
     ifBranchDrafts.value = { ...ifBranchDrafts.value, [characterIfActiveBranch.value]: null }
     characterIfExperiment.stale('adopted-other-branch')
-    sceneLaboratory.notice = '正文已变化。另一支仅保留供阅读或留作构思，重新对照需重新核对现场。'
+    sceneLaboratory.notice = tr('正文已变化。另一支仅保留供阅读或留作构思，重新对照需重新核对现场。')
     return otherBranch
   },
   clearAdoptedDraft: () => {
@@ -6934,18 +6255,34 @@ const { perform: performBlockPreviewAdoption } = useAuthoringGhostAdoptionWorkfl
     pendingGhostAdoption.value = null
     clearAuthoringSceneRunIntents()
   },
+  captureRehearsalAdoption: ({ committedReceipt, draftSource }) => {
+    rehearsalMemoryWorkflow.capture({
+      adoptionReceipt: committedReceipt,
+      draftSource,
+      formalLocator: {
+        bookId: selectedBookId.value,
+        chapterId: selectedChapterId.value,
+        writingUnitId: committedReceipt.insertedUnitIds?.at(-1) || committedReceipt.insertedUnitId,
+        revision: committedReceipt.afterDocumentRevision,
+        text: committedReceipt.adoptedText
+      }
+    })
+  },
   commitUndoReceipt: (receipt) => pushNotebookAtomicUndoReceipt({ kind: 'ghost-adoption', ...receipt }),
   fenceEditorHistory: () => fenceNotebookHistory(),
   finishComposer: () => {
     blockComposer.open = false
+    blockComposer.target = null
+    blockComposer.failure = null
+    blockComposer.staleResult = null
     blockComposer.initialInstruction = ''
     clearAuthoringRunReferences()
   },
   showImpact: (impact, focus) => showAdoptionImpact(impact, focus),
   notifySuccess: ({ adoption, exploration }) => {
     authoringTask.notify(exploration
-      ? (adoption.operation === 'rewrite-unit' ? '当前探索文本块已替换' : '推演已纳入探索稿')
-      : (adoption.operation === 'rewrite-unit' ? '当前文本块已替换' : '推演已纳入正文'), { canUndo: true })
+      ? (adoption.operation === 'rewrite-unit' ? tr('当前探索文本块已替换') : tr('推演已纳入探索稿'))
+      : (adoption.operation === 'rewrite-unit' ? tr('当前文本块已替换') : tr('推演已纳入正文')), { canUndo: true })
   },
   restoreOtherIfBranch: (branch) => {
     if (!blockAdoptionBusy.value && ifBranchDrafts.value[branch]) switchIfDraft(branch)
@@ -6953,7 +6290,6 @@ const { perform: performBlockPreviewAdoption } = useAuthoringGhostAdoptionWorkfl
 })
 // 复验修复 3：行动者/对象优先从共享投影解析（世界书角色的名字不依赖旧 encountered 列表）。
 // Task 9：现场人物名单（投影在场 + 视角），供 Composer 行动者/对象选择。
-
 // 本次 AI 参考：低敏感度 ledger，只描述采用/截断，不含任何原文。
 const contextLedger = computed(() => {
   const ledger = lastExecutionLedger.value
@@ -6972,12 +6308,10 @@ const contextLedger = computed(() => {
   }
   return { parts }
 })
-
 // 派生观察器 UI 状态：常规观察保持安静，只有 typed exception 需要用户裁决。
 const authoringExceptions = ref([])
 // 观察器刷新失败警告：出现在现场条/检查器状态里，绝不要求用户重新生成正文。
 const authoringObserverWarning = shallowRef(null)
-
 function refreshAuthoringObserverState() {
   const derived = gameStore.getAuthoringDerivedState?.() || []
   // 保留观察的正文摘要、来源与 revision 证据（Task 5 Step 5）：
@@ -7012,7 +6346,6 @@ function refreshAuthoringObserverState() {
     }))
   if (pending.length) authoringExceptions.value.push(...pending)
 }
-
 function resolveObserverCharacterId(value) {
   const label = String(value || '').trim()
   if (!label) return ''
@@ -7023,7 +6356,6 @@ function resolveObserverCharacterId(value) {
   ))
   return String(entry?.id || '')
 }
-
 function currentAuthoringObserverTarget(unitId = activeWritingUnitId.value) {
   const unit = (writingDocument.value?.content || [])
     .find((candidate) => String(candidate?.attrs?.unitId || '') === String(unitId || ''))
@@ -7036,7 +6368,6 @@ function currentAuthoringObserverTarget(unitId = activeWritingUnitId.value) {
     sourceDocumentRevision: currentDocumentRevision()
   }
 }
-
 let stopAuthoringObserverResultSubscription = null
 onMounted(() => {
   stopAuthoringObserverResultSubscription = gameStore.subscribeAuthoringObserverResults?.(() => {
@@ -7047,7 +6378,6 @@ onBeforeUnmount(() => {
   stopAuthoringObserverResultSubscription?.()
   stopAuthoringObserverResultSubscription = null
 })
-
 const {
   visibleExceptions: authoringVisibleExceptions,
   resolveException: resolveAuthoringException
@@ -7058,18 +6388,15 @@ const {
     authoringExceptions.value = authoringExceptions.value.filter((item) => item.id !== exceptionId)
   }
 })
-
 function cancelAuthoringTask() {
   invalidateBlockRequest()
   authoringTask.cancel()
 }
-
 // —— 受控记忆投影：普通候选静默提示，异常才进审阅面板 ——
 const authoringMemoryNotice = ref(null)
 const memoryReviewOpen = ref(false)
 const authoringMemoryCandidates = ref([])
 let memoryNoticeTimer = null
-
 // 行内写作助手的页面编排 owner:光标/组合态/触发调度/互斥仲裁收口在
 // host;agent(composable)只保留请求身份、timer 与候选内核。
 const writingAgentHost = useInlineWritingAgentHost({
@@ -7109,7 +6436,6 @@ const writingAgentHost = useInlineWritingAgentHost({
   })
 })
 const writingInteractionOwner = writingAgentHost.interactionOwner
-
 function showMemoryNotice(text, count = 0, reviewable = false) {
   authoringMemoryNotice.value = { text, count, reviewable }
   if (memoryNoticeTimer) clearTimeout(memoryNoticeTimer)
@@ -7118,7 +6444,6 @@ function showMemoryNotice(text, count = 0, reviewable = false) {
     memoryNoticeTimer = null
   }, 4000)
 }
-
 function refreshAuthoringMemoryCandidates() {
   const currentProjectId = String(selectedBookId.value || '')
   const belongsToCurrentProject = (item) => (
@@ -7141,7 +6466,6 @@ function refreshAuthoringMemoryCandidates() {
     || item.metadata?.migrationWarning === 'identity-ambiguity'
   ))
 }
-
 async function rememberSelectionFromMenu() {
   selectionActionsVisible.value = false
   const selectionText = window.getSelection?.()?.toString?.() || ''
@@ -7158,59 +6482,52 @@ async function rememberSelectionFromMenu() {
       sourceRefs: [documentSourceRef, unitSourceRef].filter(Boolean),
       sourceRevision: currentDocumentRevision()
     })
-    showMemoryNotice(result?.candidate ? '已加入待确认事实' : '没有可提取的事实', result?.candidate ? 0 : 0)
+    showMemoryNotice(result?.candidate ? tr('已加入待确认事实') : tr('没有可提取的事实'), result?.candidate ? 0 : 0)
     refreshAuthoringMemoryCandidates()
   } catch {
-    showMemoryNotice('记忆保存失败，请重试')
+    showMemoryNotice(tr('记忆保存失败，请重试'))
   }
 }
-
 async function confirmAuthoringMemoryCandidate(candidateId) {
   // 确认 = 显式升级为 accepted 权威；缺来源 revision 的 derived 记录会被拒绝。
   const confirmed = confirmMemoryCandidate(candidateId)
   if (!confirmed) {
-    showMemoryNotice('该候选缺少来源引用或来源版本，无法确认为记忆')
+    showMemoryNotice(tr('该候选缺少来源引用或来源版本，无法确认为记忆'))
   }
   refreshAuthoringMemoryCandidates()
   if (!authoringMemoryCandidates.value.length) memoryReviewOpen.value = false
 }
-
 async function rejectAuthoringMemoryCandidate(candidateId) {
   rejectMemoryCandidate(candidateId)
   refreshAuthoringMemoryCandidates()
   if (!authoringMemoryCandidates.value.length) memoryReviewOpen.value = false
 }
-
 function pinAuthoringMemoryCandidate(candidateId) {
   updateMemoryCandidate(candidateId, { importanceOverride: 1 })
 }
-
 function demoteAuthoringMemoryCandidate(candidateId) {
   updateMemoryCandidate(candidateId, { importanceOverride: 0.25 })
 }
-
 // append-only 替换：新 revision 带 supersedes[]，旧条目统一 stale。
 function supersedeAuthoringMemoryCandidate(candidateId) {
   const result = replaceMemoryCandidateConflicts(candidateId)
   if (!result?.success) {
-    showMemoryNotice('没有可替换的冲突记忆')
+    showMemoryNotice(tr('没有可替换的冲突记忆'))
   }
   refreshAuthoringMemoryCandidates()
   if (!authoringMemoryCandidates.value.length) memoryReviewOpen.value = false
   return result
 }
-
 // append-only 合并：合并内容成为新 revision，旧条目统一 stale。
 function mergeAuthoringMemoryCandidate(candidateId) {
   const result = mergeMemoryCandidateConflicts(candidateId)
   if (!result?.success) {
-    showMemoryNotice(result?.reason === 'no-conflicts' ? '没有可合并的冲突记忆' : '合并失败')
+    showMemoryNotice(result?.reason === 'no-conflicts' ? tr('没有可合并的冲突记忆') : tr('合并失败'))
   }
   refreshAuthoringMemoryCandidates()
   if (!authoringMemoryCandidates.value.length) memoryReviewOpen.value = false
   return result
 }
-
 function parseMemorySourceRef(value) {
   if (typeof value !== 'string') return { type: '', id: '' }
   const separator = value.indexOf(':')
@@ -7218,11 +6535,9 @@ function parseMemorySourceRef(value) {
     ? { type: value.slice(0, separator), id: value.slice(separator + 1) }
     : { type: '', id: '' }
 }
-
 function canJumpToMemorySource(value) {
   return ['chapter', 'unit', 'exploration'].includes(parseMemorySourceRef(value).type)
 }
-
 function findMemoryUnitLocation(unitId) {
   const currentUnit = (writingDocument.value?.content || []).find((unit) => (
     String(unit?.attrs?.unitId || '') === String(unitId || '')
@@ -7239,7 +6554,6 @@ function findMemoryUnitLocation(unitId) {
   }
   return null
 }
-
 function openMemoryChapterSource(chapterId) {
   const found = findChapterAcrossBooks(chapterId)
   if (!found) return false
@@ -7250,7 +6564,6 @@ function openMemoryChapterSource(chapterId) {
   nextTick(() => notebookEditorRef.value?.focus?.())
   return true
 }
-
 function jumpToMemorySource(item) {
   const refs = (item?.sourceRefs || []).map(parseMemorySourceRef)
   const source = ['unit', 'exploration', 'chapter']
@@ -7271,11 +6584,10 @@ function jumpToMemorySource(item) {
   nextTick(() => nextTick(() => notebookEditorRef.value?.focusWritingUnit?.(location.unitId)))
   return true
 }
-
 function openAuthoringKnowledgeEvidence(evidence) {
   const locator = evidence?.locator
   if (!locator || String(evidence?.projectId || '') !== String(selectedBookId.value || '')) {
-    authoringTask.notify('这条依据不属于当前作品，未打开')
+    authoringTask.notify(tr('这条依据不属于当前作品，未打开'))
     return false
   }
   // 点击依据是作者主动改变阅读位置，不是临时 inspector 的焦点借用。
@@ -7296,16 +6608,14 @@ function openAuthoringKnowledgeEvidence(evidence) {
   }
   return navigateAuthoringKnowledgeEvidence(evidence)
 }
-
 function navigateAuthoringKnowledgeEvidence(evidence) {
   const locator = evidence?.locator
   if (!locator) return false
-
   if (locator.kind === 'manuscript' || locator.kind === 'scene') {
     activeWritingPane.value = 'main'
     const chapterId = String(locator.chapterId || '')
     if (!chapterId || (chapterId !== String(selectedChapterId.value || '') && !selectChapter(chapterId))) {
-      authoringTask.notify('原文章节已删除或暂时无法打开')
+      authoringTask.notify(tr('原文章节已删除或暂时无法打开'))
       return false
     }
     nextTick(() => nextTick(() => {
@@ -7321,20 +6631,18 @@ function navigateAuthoringKnowledgeEvidence(evidence) {
     }))
     return true
   }
-
   if (locator.kind === 'worldbook-entry') {
     if (String(locator.worldbookId || '') !== String(boundWorldbook.value?.id || '')) {
-      authoringTask.notify('设定已删除或与当前作品解绑')
+      authoringTask.notify(tr('设定已删除或与当前作品解绑'))
       return false
     }
     openWorldbookMentionDetail(locator.entryId)
     return true
   }
-
   if (locator.kind === 'outline-node') {
     const exists = wt3OutlineNodes.value.some((node) => String(node?.id || '') === String(locator.nodeId || ''))
     if (!exists) {
-      authoringTask.notify('大纲节点已删除')
+      authoringTask.notify(tr('大纲节点已删除'))
       return false
     }
     inspectorOutlineNodeId.value = ''
@@ -7342,38 +6650,32 @@ function navigateAuthoringKnowledgeEvidence(evidence) {
     nextTick(() => { inspectorOutlineNodeId.value = String(locator.nodeId) })
     return true
   }
-
   if (locator.kind === 'exploration') {
     if (!openExplorationDoc(locator.documentId)) {
-      authoringTask.notify('速记已删除或暂时无法打开')
+      authoringTask.notify(tr('速记已删除或暂时无法打开'))
       return false
     }
     return true
   }
-
   if (locator.kind === 'memory-source') {
     const memory = listMemoryCandidates({ status: null }).find((item) => String(item?.id || '') === String(locator.memoryId || ''))
     if (!memory || !jumpToMemorySource(memory)) {
-      authoringTask.notify('记忆的原始来源已不可用')
+      authoringTask.notify(tr('记忆的原始来源已不可用'))
       return false
     }
     return true
   }
-
   if (locator.kind === 'history') {
     const historyNodeId = String(locator.historyNodeId || locator.historyId || '')
     if (openProjectSettingsSurface('map', { historyNodeId })) return true
     router.push({ name: 'settings-world-map', query: { historyNodeId } })
     return true
   }
-
   return false
 }
-
 function closeMemoryReview() {
   memoryReviewOpen.value = false
 }
-
 onMounted(() => {
   window.addEventListener('memory-candidate-created', handleMemoryCandidateCreated)
   refreshAuthoringMemoryCandidates()
@@ -7383,7 +6685,6 @@ onBeforeUnmount(() => {
   if (memoryNoticeTimer) clearTimeout(memoryNoticeTimer)
   clearAdoptionImpact()
 })
-
 function handleMemoryCandidateCreated(event) {
   const detail = event?.detail || {}
   if (detail.scope !== 'project' || String(detail.scopeId || '') !== String(selectedBookId.value || '')) return
@@ -7392,9 +6693,8 @@ function handleMemoryCandidateCreated(event) {
   // 才在当前书的 AI 检查器里给出一次可打开的聚合提示。
   if (!detail.attention || !authoringMemoryCandidates.value.length) return
   const count = authoringMemoryCandidates.value.length
-  showMemoryNotice(`有 ${count} 条记忆冲突待确认`, count, true)
+  showMemoryNotice(tr('有 {count} 条记忆冲突待确认', { count }), count, true)
 }
-
 watch(selectedBookId, () => {
   lastInterventionUmbrellaReceipt.value = null
   refreshAuthoringMemoryCandidates()
@@ -7407,7 +6707,6 @@ watch(selectedBookId, () => {
     memoryNoticeTimer = null
   }
 })
-
 function applyGhostAdoptionDeltaState(receipt, direction) {
   const redo = direction === 'redo'
   sceneAnchors.value = normalizeSceneAnchors(redo ? receipt.appliedAnchors : receipt.previousAnchors)
@@ -7415,13 +6714,11 @@ function applyGhostAdoptionDeltaState(receipt, direction) {
   const book = books.value.find((item) => String(item.id) === String(selectedBookId.value))
   if (book) book.outlineNodes = wt3OutlineNodes.value
 }
-
 function persistGhostAdoptionHistory(receipt) {
   return receipt.documentRole === 'exploration'
     ? wt3PersistActiveDoc()?.ok === true
     : saveCurrentChapter({ preservePageOutline: true })
 }
-
 function ghostDocumentMatchesReceipt(receipt, direction) {
   const redo = direction === 'redo'
   if (receipt.operation === 'rewrite-unit') {
@@ -7430,12 +6727,11 @@ function ghostDocumentMatchesReceipt(receipt, direction) {
   return currentDocumentBodyRevision() === (redo ? receipt.afterBodyRevision : receipt.beforeBodyRevision)
     && (redo ? currentDocumentContainsGhostUnit(receipt) : currentDocumentContainsNoGhostUnits(receipt))
 }
-
 async function undoGhostAdoption() {
   const receipt = lastGhostAdoptionReceipt.value
   if (!hasGhostAdoptionUndoBoundary.value) return false
   if (!canUndoGhostAdoption.value) {
-    authoringTask.notify('当前场或大纲已变化，无法只撤正文；请先处理这些变更')
+    authoringTask.notify(tr('当前场或大纲已变化，无法只撤正文；请先处理这些变更'))
     return false
   }
   writingAgentHost.notifyHistory('historyUndo')
@@ -7450,8 +6746,8 @@ async function undoGhostAdoption() {
       : notebookEditorRef.value?.undo?.()
     if (receipt.operation === 'rewrite-unit' ? !restored?.ok : !restored) {
       authoringTask.notify(receipt.operation === 'rewrite-unit'
-        ? `无法恢复重写前文本块：${restored?.reason || 'editor-unavailable'}`
-        : '当前编辑历史不可用，未执行撤销')
+        ? tr('无法恢复重写前文本块：{value0}', { value0: restored?.reason || 'editor-unavailable' })
+        : tr('当前编辑历史不可用，未执行撤销'))
       return false
     }
     if (!ghostDocumentMatchesReceipt(receipt, 'undo')) {
@@ -7459,7 +6755,7 @@ async function undoGhostAdoption() {
         notebookEditorRef.value?.restoreWritingUnitSnapshot?.({ unitId: receipt.insertedUnitId, snapshot: receipt.afterUnitSnapshot })
       } else notebookEditorRef.value?.redo?.()
       fenceNotebookHistory()
-      authoringTask.notify('撤销历史与推演事务不一致，已恢复正文并隔离旧历史')
+      authoringTask.notify(tr('撤销历史与推演事务不一致，已恢复正文并隔离旧历史'))
       return false
     }
     applyGhostAdoptionDeltaState(receipt, 'undo')
@@ -7468,7 +6764,7 @@ async function undoGhostAdoption() {
         notebookEditorRef.value?.restoreWritingUnitSnapshot?.({ unitId: receipt.insertedUnitId, snapshot: receipt.afterUnitSnapshot })
       } else notebookEditorRef.value?.redo?.()
       applyGhostAdoptionDeltaState(receipt, 'redo')
-      authoringTask.notify('撤销保存失败，正文与当前场已恢复到撤销前')
+      authoringTask.notify(tr('撤销保存失败，正文与当前场已恢复到撤销前'))
       return false
     }
     if (receipt.documentRole !== 'exploration') {
@@ -7484,7 +6780,7 @@ async function undoGhostAdoption() {
       } catch {
         authoringObserverWarning.value = normalizeAuthoringFailure({
           phase: 'observer', code: 'AUTHORING_OBSERVER_REFRESH_FAILED',
-          message: '正文已撤销，记忆状态将在稍后刷新', retryable: true
+          message: tr('正文已撤销，记忆状态将在稍后刷新'), retryable: true
         })
       }
     }
@@ -7499,20 +6795,19 @@ async function undoGhostAdoption() {
     notebookAtomicRedoReceipts.value = [...notebookAtomicRedoReceipts.value, historyReceipt]
     if (receipt.operation === 'rewrite-unit') fenceNotebookHistory()
     authoringTask.notify(receipt.operation === 'rewrite-unit'
-      ? '已恢复重写前的文本块'
-      : '已同时撤销推演正文、当前场与大纲变更')
+      ? tr('已恢复重写前的文本块')
+      : tr('已同时撤销推演正文、当前场与大纲变更'))
     return true
   } finally {
     applyingAtomicNotebookHistory = false
     atomicHistoryBusy.value = false
   }
 }
-
 async function redoGhostAdoption() {
   const receipt = lastGhostUndoReceipt.value
   if (!hasGhostAdoptionRedoBoundary.value) return false
   if (!canRedoGhostAdoption.value) {
-    authoringTask.notify('当前场或大纲已变化，无法安全重做这次推演')
+    authoringTask.notify(tr('当前场或大纲已变化，无法安全重做这次推演'))
     return false
   }
   writingAgentHost.notifyHistory('historyRedo')
@@ -7527,8 +6822,8 @@ async function redoGhostAdoption() {
       : notebookEditorRef.value?.redo?.()
     if (receipt.operation === 'rewrite-unit' ? !restored?.ok : !restored) {
       authoringTask.notify(receipt.operation === 'rewrite-unit'
-        ? `无法重新应用文本块重写：${restored?.reason || 'editor-unavailable'}`
-        : '当前编辑历史不可用，未执行重做')
+        ? tr('无法重新应用文本块重写：{value0}', { value0: restored?.reason || 'editor-unavailable' })
+        : tr('当前编辑历史不可用，未执行重做'))
       return false
     }
     if (!ghostDocumentMatchesReceipt(receipt, 'redo')) {
@@ -7536,7 +6831,7 @@ async function redoGhostAdoption() {
         notebookEditorRef.value?.restoreWritingUnitSnapshot?.({ unitId: receipt.insertedUnitId, snapshot: receipt.beforeUnitSnapshot })
       } else notebookEditorRef.value?.undo?.()
       fenceNotebookHistory()
-      authoringTask.notify('重做历史与推演事务不一致，已保持撤销状态并隔离旧历史')
+      authoringTask.notify(tr('重做历史与推演事务不一致，已保持撤销状态并隔离旧历史'))
       return false
     }
     applyGhostAdoptionDeltaState(receipt, 'redo')
@@ -7545,7 +6840,7 @@ async function redoGhostAdoption() {
         notebookEditorRef.value?.restoreWritingUnitSnapshot?.({ unitId: receipt.insertedUnitId, snapshot: receipt.beforeUnitSnapshot })
       } else notebookEditorRef.value?.undo?.()
       applyGhostAdoptionDeltaState(receipt, 'undo')
-      authoringTask.notify('重做保存失败，正文与当前场仍保持撤销状态')
+      authoringTask.notify(tr('重做保存失败，正文与当前场仍保持撤销状态'))
       return false
     }
     if (receipt.documentRole !== 'exploration') {
@@ -7570,7 +6865,7 @@ async function redoGhostAdoption() {
         authoringObserverWarning.value = normalizeAuthoringFailure({
           phase: 'observer',
           code: 'AUTHORING_OBSERVER_REFRESH_FAILED',
-          message: '正文已重做，现场状态将在稍后刷新',
+          message: tr('正文已重做，现场状态将在稍后刷新'),
           retryable: true
         })
       }
@@ -7586,15 +6881,14 @@ async function redoGhostAdoption() {
     notebookAtomicUndoReceipts.value = [...notebookAtomicUndoReceipts.value, historyReceipt]
     if (receipt.operation === 'rewrite-unit') fenceNotebookHistory()
     authoringTask.notify(receipt.operation === 'rewrite-unit'
-      ? '已重新应用文本块重写'
-      : '已同时重做推演正文、当前场与大纲变更', { canUndo: true })
+      ? tr('已重新应用文本块重写')
+      : tr('已同时重做推演正文、当前场与大纲变更'), { canUndo: true })
     return true
   } finally {
     applyingAtomicNotebookHistory = false
     atomicHistoryBusy.value = false
   }
 }
-
 function snapshotWritingAnnotationState(annotations = activeEditorAnnotations.value) {
   return normalizeWritingAnnotations(annotations, activeAnnotationScopeKey()).map((annotation) => ({
     ...annotation,
@@ -7602,13 +6896,11 @@ function snapshotWritingAnnotationState(annotations = activeEditorAnnotations.va
     selector: annotation.selector ? { ...annotation.selector } : null
   }))
 }
-
 function fingerprintWritingAnnotationState(annotations = activeEditorAnnotations.value) {
   const stable = snapshotWritingAnnotationState(annotations)
     .sort((left, right) => String(left.id || '').localeCompare(String(right.id || '')))
   return buildDocumentRevision('annotations', JSON.stringify(stable))
 }
-
 function applyStructureSideState(receipt, direction) {
   const redo = direction === 'redo'
   sceneAnchors.value = normalizeSceneAnchors(redo ? receipt.afterSceneAnchors : receipt.beforeSceneAnchors)
@@ -7618,17 +6910,15 @@ function applyStructureSideState(receipt, direction) {
   lastSceneAnchorUndoReceipt.value = null
   scheduleAnnotationLayout()
 }
-
 function structureDocumentMatchesReceipt(receipt, direction) {
   const redo = direction === 'redo'
   return currentDocumentBodyRevision() === (redo ? receipt.afterBodyRevision : receipt.beforeBodyRevision)
 }
-
 async function undoStructureTransition() {
   const receipt = lastStructureUndoReceipt.value
   if (!hasStructureUndoBoundary.value) return false
   if (!canUndoStructureTransition.value) {
-    authoringTask.notify('当前场或批注已变化，无法安全撤销这次文本块调整')
+    authoringTask.notify(tr('当前场或批注已变化，无法安全撤销这次文本块调整'))
     return false
   }
   writingAgentHost.notifyHistory('historyUndo')
@@ -7640,31 +6930,30 @@ async function undoStructureTransition() {
       notebookEditorRef.value?.redo?.()
       invalidateNotebookAtomicHistory()
       fenceNotebookHistory()
-      authoringTask.notify('文本块历史与正文不一致，已恢复并隔离旧历史')
+      authoringTask.notify(tr('文本块历史与正文不一致，已恢复并隔离旧历史'))
       return false
     }
     applyStructureSideState(receipt, 'undo')
     if (!persistGhostAdoptionHistory(receipt)) {
       notebookEditorRef.value?.redo?.()
       applyStructureSideState(receipt, 'redo')
-      authoringTask.notify('文本块撤销保存失败，已恢复到撤销前')
+      authoringTask.notify(tr('文本块撤销保存失败，已恢复到撤销前'))
       return false
     }
     notebookAtomicUndoReceipts.value = notebookAtomicUndoReceipts.value.slice(0, -1)
     notebookAtomicRedoReceipts.value = [...notebookAtomicRedoReceipts.value, receipt]
-    authoringTask.notify('已撤销文本块调整及其当前场、批注迁移')
+    authoringTask.notify(tr('已撤销文本块调整及其当前场、批注迁移'))
     return true
   } finally {
     applyingAtomicNotebookHistory = false
     atomicHistoryBusy.value = false
   }
 }
-
 async function redoStructureTransition() {
   const receipt = lastStructureRedoReceipt.value
   if (!hasStructureRedoBoundary.value) return false
   if (!canRedoStructureTransition.value) {
-    authoringTask.notify('当前场或批注已变化，无法安全重做这次文本块调整')
+    authoringTask.notify(tr('当前场或批注已变化，无法安全重做这次文本块调整'))
     return false
   }
   writingAgentHost.notifyHistory('historyRedo')
@@ -7676,30 +6965,28 @@ async function redoStructureTransition() {
       notebookEditorRef.value?.undo?.()
       invalidateNotebookAtomicHistory()
       fenceNotebookHistory()
-      authoringTask.notify('文本块重做历史与正文不一致，已保持撤销状态')
+      authoringTask.notify(tr('文本块重做历史与正文不一致，已保持撤销状态'))
       return false
     }
     applyStructureSideState(receipt, 'redo')
     if (!persistGhostAdoptionHistory(receipt)) {
       notebookEditorRef.value?.undo?.()
       applyStructureSideState(receipt, 'undo')
-      authoringTask.notify('文本块重做保存失败，仍保持撤销状态')
+      authoringTask.notify(tr('文本块重做保存失败，仍保持撤销状态'))
       return false
     }
     notebookAtomicRedoReceipts.value = notebookAtomicRedoReceipts.value.slice(0, -1)
     notebookAtomicUndoReceipts.value = [...notebookAtomicUndoReceipts.value, receipt]
-    authoringTask.notify('已重做文本块调整及其当前场、批注迁移')
+    authoringTask.notify(tr('已重做文本块调整及其当前场、批注迁移'))
     return true
   } finally {
     applyingAtomicNotebookHistory = false
     atomicHistoryBusy.value = false
   }
 }
-
 function handleNotebookHistoryCommand(direction) {
   return direction === 'redo' ? redoNotebookEdit() : undoNotebookEdit()
 }
-
 function undoAuthoringTask() {
   if (lastInterventionUmbrellaReceipt.value) return undoInterventionUmbrella()
   if (hasStructureUndoBoundary.value) return undoStructureTransition()
@@ -7714,19 +7001,16 @@ function undoAuthoringTask() {
     })
   }
 }
-
 // 初始状态也要同步：页面加载时全局 Agent 已关闭的话，记忆派生同样默认关闭。
 watch(copilotEnabled, (value) => {
   gameStore.setAuthoringMemoryAgentEnabled(Boolean(value))
 }, { immediate: true })
-
 const chapterDrawerOpen = ref(false)
 const chapterShelfSheetMode = ref(false)
 const chapterDrawerTriggerRef = ref(null)
 const moreToolsTriggerRef = ref(null)
 const chapterShelfRef = ref(null)
 let chapterShelfViewportCleanup = null
-
 const {
   activeDocumentSaveScopeKey,
   cancelContentSave,
@@ -7758,7 +7042,7 @@ const {
   persistActiveDocument: () => wt3PersistActiveDoc(),
   confirmDurablePersistence: () => flushNativeStorageMirror(),
   writeRecoveryDraft: () => writeCurrentWritingRecoveryDraft(),
-  clearRecoveryDraft: (key) => clearWritingRecoveryDraft(key),
+  clearRecoveryDraft: (key) => authoringHistory.clearRecovery(key),
   getActiveRecoveryKey: () => wt3ActiveDoc.value
     ? authoringDocumentKey({ role: 'exploration', bookId: selectedBookId.value, documentId: wt3ActiveDoc.value.id })
     : selectedChapterId.value,
@@ -7775,7 +7059,6 @@ const {
     workspaceTabsStore.updateContextByKey(`project:${selectedBookId.value}:authoring`, { dirty: true })
   }
 })
-
 watch(() => activeDocumentSaveScopeKey(), (nextScope, previousScope) => {
   if (!previousScope || nextScope === previousScope) return
   referenceSource.clearIfScopeChanged(nextScope)
@@ -7788,7 +7071,6 @@ watch(() => activeDocumentSaveScopeKey(), (nextScope, previousScope) => {
     abandonBlockComposer({ restoreSelection: false })
   }
 })
-
 watch([
   selectedBookId,
   selectedChapterId,
@@ -7802,13 +7084,10 @@ watch([
 ], () => {
   if (illustratorBrief.value) reconcileIllustratorSource()
 })
-
 const shouldLockPageScroll = computed(() => {
   return assetInboxOpen.value || showNewBookModal.value || showManuscriptImport.value || illustratorBlocking.value
 })
-
 useBodyScrollLock(shouldLockPageScroll)
-
 // U33：键盘 undo/redo 后 PM 事务副作用可能使编辑器丢失焦点（DOM 重渲染
 // 替换含 caret 的节点），导致后续 redo 键盘事件落在 BODY 上。当选区仍在
 // 编辑器内但焦点不在时，转发 undo/redo 到编辑器。
@@ -7829,7 +7108,6 @@ function handleEditorHistoryKeyForward(event) {
     else undoNotebookEdit()
   })
 }
-
 onMounted(() => {
   document.addEventListener('keydown', handleEditorHistoryKeyForward)
   const syncChapterShelfMode = () => {
@@ -7870,7 +7148,6 @@ onMounted(() => {
   window.visualViewport?.addEventListener('resize', handleContextMenuViewportChange, { passive: true })
   window.visualViewport?.addEventListener('scroll', handleContextMenuViewportChange, { passive: true })
 })
-
 onBeforeUnmount(() => {
   if (authoringContextPreflightTimer) clearTimeout(authoringContextPreflightTimer)
   chapterShelfViewportCleanup?.()
@@ -7886,29 +7163,24 @@ onBeforeUnmount(() => {
   window.visualViewport?.removeEventListener('resize', handleContextMenuViewportChange)
   window.visualViewport?.removeEventListener('scroll', handleContextMenuViewportChange)
 })
-
 function openChapterDrawer() {
   chapterDrawerOpen.value = true
   nextTick(() => chapterShelfRef.value?.focus())
 }
-
 function closeChapterDrawer({ restoreFocus = true } = {}) {
   const wasOpen = chapterDrawerOpen.value
   chapterDrawerOpen.value = false
   if (restoreFocus && wasOpen) nextTick(() => chapterDrawerTriggerRef.value?.focus())
 }
-
 function isWritingCompositionKey(event) {
   return Boolean(event?.isComposing || event?.keyCode === 229 || writingCompositionActive.value || dualCompositionActive.value)
 }
-
 function handleChapterDrawerKeydown(event) {
   if (event.defaultPrevented || isWritingCompositionKey(event)) return
   if (event.key !== 'Escape' || !chapterDrawerOpen.value) return
   event.preventDefault()
   closeChapterDrawer()
 }
-
 function handleWritingInspectorKeydown(event) {
   if (event.defaultPrevented || isWritingCompositionKey(event)) return
   if (event.key !== 'Escape' || !inspectorOpen.value) return
@@ -7921,7 +7193,6 @@ function handleWritingInspectorKeydown(event) {
   }
   closeActiveWritingInspector()
 }
-
 const activeWritingBlock = computed(() => {
   const selection = notebookSelection.value
   if (notebookEditorActive.value && selection?.nodeId) {
@@ -7935,9 +7206,6 @@ const activeWritingUnit = computed(() => {
   const nodeId = notebookSelection.value?.nodeId
   return nodeId ? getWritingUnitByNodeId(nodeId) : null
 })
-const recentWritingSnapshots = computed(() => writingSnapshots.value.slice(0, 3))
-const recentWritingBlockHistory = computed(() => writingBlockHistory.value.slice(0, 4))
-
 const turndownService = new TurndownService({
   headingStyle: 'atx',
   bulletListMarker: '-',
@@ -7952,32 +7220,22 @@ turndownService.addRule('underline', {
     return `<u>${content}</u>`
   }
 })
-
 marked.setOptions({
   gfm: true,
   breaks: true
 })
-
 const charCount = computed(() => getEditorText().length)
-
-const wordCount = computed(() => {
-  const text = getEditorText().trim()
-  if (!text) return 0
-  const chineseChars = (text.match(/[一-龥]/g) || []).length
-  const englishWords = (text.match(/[a-zA-Z]+/g) || []).length
-  return chineseChars + englishWords
-})
+const wordCount = computed(() => countWritingText(getEditorText(), currentBook.value?.manuscriptLanguage))
 
 const revisionLabel = computed(() => {
   const chapter = chapters.value.find((item) => item.id === selectedChapterId.value)
   const stamp = Date.parse(chapter?.updatedAt || chapter?.createdAt || '')
   if (!Number.isFinite(stamp)) return '--:--'
-  return new Date(stamp).toLocaleString('zh-CN', { hour: '2-digit', minute: '2-digit' })
+  return new Date(stamp).toLocaleString(uiLocale.value, { hour: '2-digit', minute: '2-digit' })
 })
-
 function goToAdventure() {
   if (pendingGhostAdoption.value) {
-    authoringTask.notify('推演正文尚未保存，请先重试保存或留在当前章节')
+    authoringTask.notify(tr('推演正文尚未保存，请先重试保存或留在当前章节'))
     return false
   }
   const outgoingChapterBoundary = !wt3ActiveDoc.value
@@ -7987,7 +7245,7 @@ function goToAdventure() {
     ? wt3PersistBeforeLeaving()?.ok === true
     : (!selectedChapterId.value || saveCurrentChapter())
   if (!saved) {
-    authoringTask.notify('文档保存失败，已留在创作页')
+    authoringTask.notify(tr('文档保存失败，已留在创作页'))
     return false
   }
   if (outgoingChapterBoundary) dispatchChapterBoundary(outgoingChapterBoundary)
@@ -8000,23 +7258,19 @@ function goToAdventure() {
   }
   return true
 }
-
 // 打开带 sessionId 的旧体验会话链接时，把已提交的助手回合幂等投影进当前章节。
 // 每个页面实例只跑一次；重复导入由 writing-unit 指纹去重兜底。
 const projectedSessionIds = new Set()
-
 function projectLinkedLegacySession() {
   const sessionId = String(route.query.sessionId || '')
   if (!sessionId || projectedSessionIds.has(sessionId)) return
   const session = gameStore.sessions.find((item) => item?.id === sessionId)
   if (!session) return
   projectedSessionIds.add(sessionId)
-
   const bookId = String(route.query.bookId || selectedBookId.value || books.value[0]?.id || '')
   const book = books.value.find((item) => item.id === bookId)
   const chapterId = String(route.query.chapterId || selectedChapterId.value || book?.chapters?.[0]?.id || '')
   if (!book || !chapterId) return
-
   const result = projectExperienceSession({
     session,
     books: books.value,
@@ -8026,23 +7280,20 @@ function projectLinkedLegacySession() {
     // 不传 confirmWorldbookBinding：绑定必须显式确认，绝不隐式改书的世界书。
   })
   if (!result.importedCount) return
-
   // 绑定提案（Task 7）：目标书未绑定且会话带世界书时，给 typed 提示，
   // 由用户通过书架上的“关联世界书”动作显式确认。
   if (result.bindingProposal) {
-    authoringTask.notify(`来源会话使用世界书 ${result.bindingProposal.worldbookId}；如需绑定请用左侧“关联世界书”`)
+    authoringTask.notify(tr('来源会话使用世界书 {value0}；如需绑定请用左侧“关联世界书”', { value0: result.bindingProposal.worldbookId }))
   }
-
   books.value = result.books
   saveBooks()
   if (selectedChapterId.value === chapterId) {
     selectChapter(chapterId)
   }
 }
-
 function goBack() {
   if (pendingGhostAdoption.value) {
-    authoringTask.notify('推演正文尚未保存，请先重试保存或留在当前章节')
+    authoringTask.notify(tr('推演正文尚未保存，请先重试保存或留在当前章节'))
     return false
   }
   const outgoingChapterBoundary = !wt3ActiveDoc.value
@@ -8052,14 +7303,13 @@ function goBack() {
     ? wt3PersistBeforeLeaving()?.ok === true
     : (!selectedChapterId.value || saveCurrentChapter())
   if (!saved) {
-    authoringTask.notify('文档保存失败，已留在创作页')
+    authoringTask.notify(tr('文档保存失败，已留在创作页'))
     return false
   }
   if (outgoingChapterBoundary) dispatchChapterBoundary(outgoingChapterBoundary)
   router.push('/')
   return true
 }
-
 function readLiveWritingSelectionSnapshot() {
   if (notebookEditorActive.value && notebookSelection.value) {
     const selection = notebookSelection.value
@@ -8103,7 +7353,6 @@ function readLiveWritingSelectionSnapshot() {
       editorTo: Number(selection.to || selection.from || 1)
     }
   }
-
   const editor = notebookEditorActive.value
     ? notebookEditorRef.value?.getRootElement?.()
     : editorRef.value
@@ -8114,7 +7363,6 @@ function readLiveWritingSelectionSnapshot() {
   const start = Math.max(0, Math.min(text.length, Math.min(rawStart, rawEnd)))
   const end = Math.max(0, Math.min(text.length, Math.max(rawStart, rawEnd)))
   const selectionText = text.slice(start, end)
-
   return {
     start,
     end,
@@ -8122,11 +7370,9 @@ function readLiveWritingSelectionSnapshot() {
     hasSelection: end > start
   }
 }
-
 function getWritingSelectionSnapshot() {
   return readLiveWritingSelectionSnapshot()
 }
-
 function getWritingParagraphSnapshot(position = null) {
   const text = markdownContent.value || ''
   const fallbackPosition = Math.max(0, Math.min(text.length, copilotCursorPos.value || 0))
@@ -8140,7 +7386,6 @@ function getWritingParagraphSnapshot(position = null) {
   const end = endBoundary === -1 ? text.length : cursor + endBoundary
   const rawText = text.slice(start, end)
   const paragraphText = rawText.trim()
-
   return {
     start,
     end,
@@ -8149,7 +7394,6 @@ function getWritingParagraphSnapshot(position = null) {
     hasParagraph: Boolean(paragraphText)
   }
 }
-
 function collectWritingContext() {
   const selectedBook = books.value.find(b => b.id === selectedBookId.value)
   const currentChapter = selectedBook?.chapters?.find(c => c.id === selectedChapterId.value)
@@ -8164,7 +7408,7 @@ function collectWritingContext() {
     bookTitle: selectedBook?.title || '',
     chapterId: selectedChapterId.value,
     chapterTitle: currentChapterTitle.value || currentChapter?.title || '',
-    wordCount: editorContent.value.replace(/\s/g, '').length,
+    wordCount: countWritingText(editorContent.value, currentBook.value?.manuscriptLanguage),
     selectedText: selection.text || selectedText.value || '',
     selectionStart: selection.start,
     selectionEnd: selection.end,
@@ -8178,7 +7422,6 @@ function collectWritingContext() {
     totalChapters: selectedBook?.chapters?.length || 0
   }
 }
-
 function buildWritingTaskContext(task = {}, selectionOverride = null) {
   const selection = selectionOverride || getWritingSelectionSnapshot()
   const paragraph = getWritingParagraphSnapshot(selection.start)
@@ -8186,7 +7429,6 @@ function buildWritingTaskContext(task = {}, selectionOverride = null) {
     upstream: 520,
     downstream: 240
   })
-
   return {
     ...collectWritingContext(),
     writingTask: {
@@ -8202,7 +7444,6 @@ function buildWritingTaskContext(task = {}, selectionOverride = null) {
     referenceAsset: buildCopilotAssetContext(readCurrentCopilotReference())
   }
 }
-
 function readCurrentEditorCursor(content) {
   if (notebookEditorActive.value && notebookSelection.value) {
     const snapshot = readLiveWritingSelectionSnapshot()
@@ -8213,7 +7454,6 @@ function readCurrentEditorCursor(content) {
   if (!Number.isFinite(start)) return String(content || '').length
   return Math.max(0, Math.min(String(content || '').length, start))
 }
-
 function openAssetInbox() {
   assetInboxOpen.value = true
   refreshAssetInbox()
@@ -8223,15 +7463,13 @@ function openAssetInbox() {
     }
   })
 }
-
 function openInboxAssetFromInspector(asset) {
   assetInboxActiveId.value = String(asset?.id || '')
   openAssetInbox()
 }
-
 function openMaterialsPage() {
   if (pendingGhostAdoption.value) {
-    authoringTask.notify('推演正文尚未保存，请先重试保存或留在当前章节')
+    authoringTask.notify(tr('推演正文尚未保存，请先重试保存或留在当前章节'))
     return false
   }
   const outgoingChapterBoundary = !wt3ActiveDoc.value
@@ -8241,18 +7479,16 @@ function openMaterialsPage() {
     ? wt3PersistBeforeLeaving()?.ok === true
     : (!selectedChapterId.value || saveCurrentChapter())
   if (!saved) {
-    authoringTask.notify('文档保存失败，未打开素材页')
+    authoringTask.notify(tr('文档保存失败，未打开素材页'))
     return false
   }
   if (outgoingChapterBoundary) dispatchChapterBoundary(outgoingChapterBoundary)
   router.push({ name: 'materials' })
   return true
 }
-
 function closeAssetInbox() {
   assetInboxOpen.value = false
 }
-
 function refreshAssetInbox() {
   const filters = { status: 'inbox' }
   if (assetInboxScope.value === 'current-book') {
@@ -8270,7 +7506,6 @@ function refreshAssetInbox() {
     assetInboxActiveId.value = inboxAssets.value[0]?.id || ''
   }
 }
-
 function toggleInboxAssetSelection(assetId) {
   const nextIds = [...selectedInboxAssetIds.value]
   const idx = nextIds.indexOf(assetId)
@@ -8278,59 +7513,48 @@ function toggleInboxAssetSelection(assetId) {
   else nextIds.push(assetId)
   selectedInboxAssetIds.value = nextIds
 }
-
 function selectAllInboxAssets() {
   selectedInboxAssetIds.value = inboxAssets.value.map((asset) => asset.id)
 }
-
 function clearInboxAssetSelection() {
   selectedInboxAssetIds.value = []
 }
-
 function focusInboxAsset(assetId) {
   assetInboxActiveId.value = assetId
 }
-
 function getSelectedInboxAssets() {
   const picked = new Set(selectedInboxAssetIds.value)
   return inboxAssets.value.filter((asset) => picked.has(asset.id))
 }
-
 // 素材状态是独立持久域：只有真正写盘后才刷新收件箱。
 // 若正文/大纲/世界书事务已先完成，失败文案明示部分成功，不伪装原子跨域写入。
 function persistInboxAssetStatus(assetIds, status, completedAction = '') {
   const result = setNarrativeAssetsStatusDurable(assetIds, status)
   if (result.ok) return true
   quickNoteStatus.value = completedAction
-    ? `${completedAction}，但素材状态未保存，请重试`
-    : '素材状态未保存，请重试'
+    ? tr('{value0}，但素材状态未保存，请重试', { value0: completedAction })
+    : tr('素材状态未保存，请重试')
   return false
 }
-
 function getSelectedWorldbookDraftAssets() {
   return getSelectedInboxAssets().filter((asset) => canConvertAssetToWorldbookEntry(asset))
 }
-
 const activeInboxAsset = computed(() => {
   if (!inboxAssets.value.length) return null
   return inboxAssets.value.find((asset) => asset.id === assetInboxActiveId.value) || inboxAssets.value[0] || null
 })
-
 function buildCopilotAssetContext(asset) {
   const content = String(asset?.content || '').trim()
   if (!content) return ''
-
   const parts = [
-    asset.title ? `标题：${asset.title}` : '',
+    asset.title ? tr('标题：{value0}', { value0: asset.title }) : '',
     `类型：${getAssetKindLabel(asset.kind)}`,
-    asset.source ? `来源：${getAssetSourceDetail(asset.source)}` : '',
+    asset.source ? tr('来源：{value0}', { value0: getAssetSourceDetail(asset.source) }) : '',
     '',
     content
   ]
-
   return parts.filter((part) => part !== '').join('\n')
 }
-
 function getWritingAgentPageContext(invocationTarget = null) {
   const contextProjectId = String(invocationTarget?.projectId || selectedBookId.value || '')
   const contextChapterId = String(invocationTarget?.chapterId || selectedChapterId.value || '')
@@ -8429,7 +7653,6 @@ function getWritingAgentPageContext(invocationTarget = null) {
     contextDependencyRevisions
   }
 }
-
 function buildLiveContextDependencyRevisions() {
   const selectedBook = books.value.find((book) => book.id === selectedBookId.value)
   return {
@@ -8446,7 +7669,6 @@ function buildLiveContextDependencyRevisions() {
     outline: fingerprintOutline(wt3OutlineNodes.value, wt3OutlineEdges.value)
   }
 }
-
 function selectedCopilotReferenceAssets() {
   const byId = new Map()
   for (const asset of [
@@ -8457,7 +7679,6 @@ function selectedCopilotReferenceAssets() {
   }
   return [...byId.values()]
 }
-
 function clearCopilotReference(options = {}) {
   const { silent = false } = options
   if (!referenceSource.clear()) return
@@ -8466,7 +7687,6 @@ function clearCopilotReference(options = {}) {
     quickNoteStatus.value = '已清除续写参考'
   }
 }
-
 function useAssetAsCopilotContext(asset) {
   // 收件箱弹层本身令 interaction owner 变为 modal;“续写参考”是作者从
   // 收件箱发起的显式意图,确认后弹层即关闭并交还所有权,不能被自己的
@@ -8480,11 +7700,9 @@ function useAssetAsCopilotContext(asset) {
     quickNoteStatus.value = '素材内容为空'
     return
   }
-
   referenceSource.select(asset, { scopeKey: activeDocumentSaveScopeKey() })
   assetInboxOpen.value = false
   quickNoteStatus.value = `已设为续写参考：${asset.title || '未命名素材'}`
-
   nextTick(() => {
     editorRef.value?.focus()
     syncCursorAndSelection()
@@ -8493,65 +7711,54 @@ function useAssetAsCopilotContext(asset) {
     }
   })
 }
-
 function syncChapterOutlineToCurrentChapter() {
   const chapter = chapters.value.find(c => c.id === selectedChapterId.value)
   if (!chapter) return
   chapter.outlineItems = normalizeChapterOutlineItems(chapterOutlineItems.value)
   saveChapters()
 }
-
 function addInboxAssetsToChapterOutline(assets = []) {
   if (!selectedChapterId.value) {
     quickNoteStatus.value = '先选择章节'
     return null
   }
-
   const result = addAssetsToChapterOutline(chapterOutlineItems.value, assets)
   if (!result.addedItems.length) {
-    quickNoteStatus.value = result.skippedCount ? '所选素材已在纲要中或内容为空' : '先选择素材'
+    quickNoteStatus.value = result.skippedCount ? tr('所选素材已在纲要中或内容为空') : tr('先选择素材')
     return result
   }
-
   chapterOutlineItems.value = result.items
   const addedIds = new Set(result.addedItems.map((item) => item.assetId).filter(Boolean))
   recordChapterAssetSources(assets.filter((asset) => addedIds.has(asset.id)))
   syncChapterOutlineToCurrentChapter()
   return result
 }
-
 function addAssetToChapterOutline(asset) {
   const result = addInboxAssetsToChapterOutline([asset])
   if (!result?.addedItems.length) return
-
   if (!persistInboxAssetStatus([asset.id], 'accepted', '章节纲要已更新')) return
   refreshAssetInbox()
   quickNoteStatus.value = `已加入章节纲要：${result.addedItems[0].title}，会参与续写和章节分镜`
 }
-
 function addSelectedAssetsToChapterOutline() {
   const selectedAssets = getSelectedInboxAssets()
   if (!selectedAssets.length) {
     quickNoteStatus.value = '先选择素材'
     return
   }
-
   const result = addInboxAssetsToChapterOutline(selectedAssets)
   if (!result?.addedItems.length) return
-
   const acceptedIds = result.addedItems.map((item) => item.assetId).filter(Boolean)
   if (!persistInboxAssetStatus(acceptedIds, 'accepted', '章节纲要已更新')) return
   selectedInboxAssetIds.value = []
   refreshAssetInbox()
   quickNoteStatus.value = `已加入 ${result.addedItems.length} 条章节纲要，会参与续写和章节分镜`
 }
-
 function removeChapterOutlineItemFromChapter(itemId) {
   chapterOutlineItems.value = removeChapterOutlineItem(chapterOutlineItems.value, itemId)
   syncChapterOutlineToCurrentChapter()
   quickNoteStatus.value = '已移出章节纲要'
 }
-
 function addManualChapterOutlineItem(payload = {}) {
   const content = String(payload.content || '').trim()
   if (!selectedChapterId.value || !content) return
@@ -8563,7 +7770,6 @@ function addManualChapterOutlineItem(payload = {}) {
   syncChapterOutlineToCurrentChapter()
   quickNoteStatus.value = '已添加章纲节点'
 }
-
 function updateChapterOutlineItem(itemId, updates = {}) {
   chapterOutlineItems.value = chapterOutlineItems.value.map((item) => (
     item.id === itemId
@@ -8573,7 +7779,6 @@ function updateChapterOutlineItem(itemId, updates = {}) {
   syncChapterOutlineToCurrentChapter()
   quickNoteStatus.value = '章纲已更新'
 }
-
 function moveChapterOutlineItem(index, direction) {
   const target = index + direction
   if (index < 0 || target < 0 || target >= chapterOutlineItems.value.length) return
@@ -8583,19 +7788,16 @@ function moveChapterOutlineItem(index, direction) {
   chapterOutlineItems.value = next
   syncChapterOutlineToCurrentChapter()
 }
-
 function insertChapterOutlineItem(item) {
   if (!insertAssetsIntoChapter([{ content: item?.content }])) return
   quickNoteStatus.value = '已插入纲要内容'
 }
-
 function insertAssetsIntoChapter(assets = []) {
   const usable = assets.filter((asset) => String(asset?.content || '').trim())
   if (!usable.length) {
     quickNoteStatus.value = '素材内容为空'
     return false
   }
-
   const snippet = usable.map((asset) => asset.content.trim()).join('\n\n')
   markdownContent.value = markdownContent.value
     ? `${markdownContent.value.trimEnd()}\n\n${snippet}\n`
@@ -8605,21 +7807,18 @@ function insertAssetsIntoChapter(assets = []) {
   onContentChange()
   return true
 }
-
 function insertAssetIntoChapter(asset) {
   if (!insertAssetsIntoChapter([asset])) return
   if (!persistInboxAssetStatus([asset.id], 'accepted', '正文已插入')) return
   refreshAssetInbox()
   quickNoteStatus.value = '已插入章节'
 }
-
 function saveAssetAsMaterial(asset) {
   const content = String(asset?.content || '').trim()
   if (!content) {
     quickNoteStatus.value = '素材内容为空'
     return false
   }
-
   try {
     const note = prependWritingNote({
       ...createWritingNoteFromAsset(asset, { fallbackLabel: '素材' }),
@@ -8634,12 +7833,10 @@ function saveAssetAsMaterial(asset) {
     return false
   }
 }
-
 async function ensureWorldbookTarget() {
   // 有显式绑定时优先写入绑定世界书，不再隐式借用全局 active 世界书。
   if (boundWorldbook.value?.id) return boundWorldbook.value
   if (worldStore.activeWorldbook?.id) return worldStore.activeWorldbook
-
   await worldStore.loadWorldbooksIndex()
   if (worldStore.worldbooksIndex.length === 0) {
     return worldStore.createWorldbook({
@@ -8647,23 +7844,19 @@ async function ensureWorldbookTarget() {
       description: '从写作素材收件箱创建的世界书'
     })
   }
-
   return worldStore.ensureActiveWorldbook()
 }
-
 async function acceptWorldbookDraftAsset(asset) {
   if (!canConvertAssetToWorldbookEntry(asset)) {
     quickNoteStatus.value = formatWorldbookStatus('仅支持将世界书草稿写入世界书。')
     return
   }
-
   try {
     const worldbook = await ensureWorldbookTarget()
     if (!worldbook?.id) {
       quickNoteStatus.value = formatWorldbookStatus('没有可写入的目标世界书。')
       return
     }
-
     const entry = buildWorldbookEntryFromAsset(asset)
     await worldStore.addEntry(worldbook.id, entry)
     if (!persistInboxAssetStatus([asset.id], 'accepted', '世界书条目已写入')) return
@@ -8673,28 +7866,24 @@ async function acceptWorldbookDraftAsset(asset) {
     quickNoteStatus.value = formatWorldbookStatus(`写入失败：${error?.message || '未知错误'}`)
   }
 }
-
 async function acceptSelectedWorldbookDraftAssets() {
   const selectedAssets = getSelectedWorldbookDraftAssets()
   if (!selectedAssets.length) {
     quickNoteStatus.value = formatWorldbookStatus('请先选择世界书草稿素材。')
     return
   }
-
   try {
     const worldbook = await ensureWorldbookTarget()
     if (!worldbook?.id) {
       quickNoteStatus.value = formatWorldbookStatus('没有可写入的目标世界书。')
       return
     }
-
     const acceptedIds = []
     for (const asset of selectedAssets) {
       const entry = buildWorldbookEntryFromAsset(asset)
       await worldStore.addEntry(worldbook.id, entry)
       acceptedIds.push(asset.id)
     }
-
     if (!persistInboxAssetStatus(acceptedIds, 'accepted', '世界书条目已批量写入')) return
     selectedInboxAssetIds.value = selectedInboxAssetIds.value.filter((id) => !acceptedIds.includes(id))
     refreshAssetInbox()
@@ -8703,7 +7892,6 @@ async function acceptSelectedWorldbookDraftAssets() {
     quickNoteStatus.value = formatWorldbookStatus(`批量写入失败：${error?.message || '未知错误'}`)
   }
 }
-
 function insertSelectedAssetsIntoChapter() {
   const selectedAssets = getSelectedInboxAssets()
   if (!selectedAssets.length) {
@@ -8716,7 +7904,6 @@ function insertSelectedAssetsIntoChapter() {
   refreshAssetInbox()
   quickNoteStatus.value = `已插入 ${selectedAssets.length} 条素材`
 }
-
 function buildChapterStoryboardExcerpt(shots = []) {
   return shots
     .slice(0, 4)
@@ -8725,7 +7912,6 @@ function buildChapterStoryboardExcerpt(shots = []) {
     .join(' / ')
     .slice(0, 240)
 }
-
 function recordChapterAssetSources(assets = [], chapter = null) {
   const target = chapter || chapters.value.find((item) => item.id === selectedChapterId.value)
   if (!target) return []
@@ -8736,7 +7922,6 @@ function recordChapterAssetSources(assets = [], chapter = null) {
   target.sourceRefs = mergeSourceRefs(target.sourceRefs, refs)
   return target.sourceRefs
 }
-
 function exportCurrentChapterManuscript() {
   if (!selectedChapterId.value) {
     quickNoteStatus.value = '先选择章节'
@@ -8756,7 +7941,6 @@ function exportCurrentChapterManuscript() {
     quickNoteStatus.value = error?.message || '章节导出失败'
   }
 }
-
 function exportCurrentBookManuscript() {
   if (!selectedBookId.value) {
     quickNoteStatus.value = '先选择书籍'
@@ -8775,13 +7959,11 @@ function exportCurrentBookManuscript() {
     quickNoteStatus.value = error?.message || '整书导出失败'
   }
 }
-
 function exportChapterStoryboardDraft() {
   if (!selectedChapterId.value) {
     quickNoteStatus.value = '先选择章节'
     return
   }
-
   if (!saveCurrentChapter()) {
     quickNoteStatus.value = '当前章节保存失败，已取消导出'
     return
@@ -8793,12 +7975,10 @@ function exportChapterStoryboardDraft() {
     chapterTitle,
     outlineItems: chapterOutlineItems.value
   })
-
   if (!shots.length) {
     quickNoteStatus.value = '当前章节没有可生成分镜的内容'
     return
   }
-
   try {
     const result = saveValidatedStoryboardVersion({
       source: {
@@ -8826,7 +8006,6 @@ function exportChapterStoryboardDraft() {
         wordCount: wordCount.value
       }
     })
-
     const markdown = toMarkdown(result.shots, {
       title: '章节分镜草稿',
       topic: chapterTitle
@@ -8837,13 +8016,11 @@ function exportChapterStoryboardDraft() {
     quickNoteStatus.value = error?.validation?.errors?.[0] || error?.message || '分镜校验未通过'
   }
 }
-
 function archiveAsset(asset) {
   if (!persistInboxAssetStatus([asset.id], 'archived')) return
   refreshAssetInbox()
   quickNoteStatus.value = '已归档素材'
 }
-
 function archiveSelectedAssets() {
   const selectedAssets = getSelectedInboxAssets()
   if (!selectedAssets.length) {
@@ -8855,13 +8032,11 @@ function archiveSelectedAssets() {
   refreshAssetInbox()
   quickNoteStatus.value = `已归档 ${selectedAssets.length} 条素材`
 }
-
 function rejectAsset(asset) {
   if (!persistInboxAssetStatus([asset.id], 'rejected')) return
   refreshAssetInbox()
   quickNoteStatus.value = '已拒绝素材'
 }
-
 function rejectSelectedAssets() {
   const selectedAssets = getSelectedInboxAssets()
   if (!selectedAssets.length) {
@@ -8873,7 +8048,6 @@ function rejectSelectedAssets() {
   refreshAssetInbox()
   quickNoteStatus.value = `已拒绝 ${selectedAssets.length} 条素材`
 }
-
 watch(assetInboxOpen, (open) => {
   if (open) {
     refreshAssetInbox()
@@ -8886,7 +8060,6 @@ watch(assetInboxOpen, (open) => {
   }
   selectedInboxAssetIds.value = []
 })
-
 function quickNoteWordCount(text) {
   const normalized = String(text || '').trim()
   if (!normalized) return 0
@@ -8894,54 +8067,6 @@ function quickNoteWordCount(text) {
   const englishWords = (normalized.match(/[a-zA-Z]+/g) || []).length
   return chineseChars + englishWords
 }
-
-function updateWritingHistoryPreference(patch = {}) {
-  const result = saveWritingHistoryPreferences({
-    ...writingHistoryPreferences.value,
-    ...patch
-  })
-  writingHistoryPreferences.value = result.preferences
-  snapshotStatus.value = result.ok
-    ? (result.preferences.enabled
-        ? `自动历史已开启 · 每 ${result.preferences.intervalWords.toLocaleString()} 字`
-        : '自动历史已关闭；手动与保护快照仍会保留。')
-    : '自动历史设置保存失败，已保留原设置。'
-  if (!result.ok) writingHistoryPreferences.value = loadWritingHistoryPreferences()
-  return result.ok
-}
-
-function recordAutomaticHistoryAfterPersist({
-  chapterId,
-  chapterTitle,
-  previousDocument,
-  previousMarkdown,
-  persistedDocument,
-  persistedMarkdown,
-  annotations
-} = {}) {
-  const plan = planWritingMilestoneSnapshot({
-    persisted: true,
-    chapterId,
-    chapterTitle,
-    previousDocument,
-    previousMarkdown,
-    persistedDocument,
-    persistedMarkdown,
-    annotations,
-    preferences: writingHistoryPreferences.value,
-    snapshots: listWritingSnapshots(chapterId)
-  })
-  if (!plan.shouldRecord) return plan
-  const result = recordWritingMilestoneSnapshot(plan)
-  if (result.recorded && String(chapterId) === String(selectedChapterId.value)) {
-    writingSnapshots.value = listWritingSnapshots(chapterId)
-  }
-  if (!result.ok && activeInspectorTool.value === 'history') {
-    snapshotStatus.value = '正文已保存，但自动历史空间不足；请清理较旧版本。'
-  }
-  return result
-}
-
 function recordDestructiveWritingProtection(payload = {}) {
   const documentRole = payload.documentRole === 'exploration' ? 'exploration' : 'manuscript'
   const documentId = String(payload.documentId || payload.chapterId || '')
@@ -8957,10 +8082,10 @@ function recordDestructiveWritingProtection(payload = {}) {
   const exploration = documentRole === 'exploration'
     ? wt3ExplorationDocs.value.find((item) => String(item?.id || '') === documentId)
     : null
-  const result = recordWritingProtectionSnapshot({
+  const result = authoringHistory.recordProtection({
     chapterId: snapshotKey,
     chapterTitle: String(payload.title || chapter?.title || exploration?.title || ''),
-    label: `删除前 · 修订 ${Number(document.revision || 0)}`,
+    label: tr('删除前 · 修订 {value0}', { value0: Number(document.revision || 0) }),
     reason: 'before-rewrite',
     document,
     markdown: String(payload.markdown ?? getWritingDocumentMarkdown(document)),
@@ -8972,15 +8097,14 @@ function recordDestructiveWritingProtection(payload = {}) {
   })
   if (!result.ok) {
     snapshotStatus.value = '无法保存删除前版本，本次删除已取消。'
-    authoringTask.notify('无法保存删除前版本，本次删除已取消')
+    authoringTask.notify(tr('无法保存删除前版本，本次删除已取消'))
     return false
   }
   if (documentRole === 'manuscript' && documentId === String(selectedChapterId.value || '')) {
-    writingSnapshots.value = listWritingSnapshots(documentId)
+    writingSnapshots.value = authoringHistory.refreshSnapshots(documentId)
   }
   return true
 }
-
 function protectMainDestructiveEdit(payload = {}) {
   const exploration = wt3ActiveDoc.value
   return recordDestructiveWritingProtection({
@@ -8994,11 +8118,9 @@ function protectMainDestructiveEdit(payload = {}) {
     annotations: exploration ? wt3Annotations.value : chapterAnnotations.value
   })
 }
-
 function protectDualDestructiveEdit(payload = {}) {
   return recordDestructiveWritingProtection(payload)
 }
-
 function protectCurrentRewrite(candidate) {
   const exploration = wt3ActiveDoc.value
   const persisted = exploration
@@ -9009,7 +8131,7 @@ function protectCurrentRewrite(candidate) {
   const snapshotKey = exploration
     ? authoringDocumentKey({ role: 'exploration', bookId: selectedBookId.value, documentId })
     : documentId
-  const protection = recordWritingProtectionSnapshot({
+  const protection = authoringHistory.recordProtection({
     chapterId: snapshotKey,
     chapterTitle: String(exploration?.title || currentChapterTitle.value || ''),
     reason: 'before-rewrite',
@@ -9019,263 +8141,14 @@ function protectCurrentRewrite(candidate) {
     operation: String(candidate?.kind || 'rewrite'),
     transactionId: String(candidate?.id || '')
   })
-  if (protection.ok && !exploration) writingSnapshots.value = listWritingSnapshots(documentId)
+  if (protection.ok && !exploration) writingSnapshots.value = authoringHistory.refreshSnapshots(documentId)
   return protection.ok
 }
-
-function loadChapterSnapshots(chapterId) {
-  writingSnapshots.value = chapterId ? listWritingSnapshots(chapterId) : []
-  writingBlockHistory.value = chapterId ? listWritingBlockHistory(chapterId) : []
-  const recoveryDraft = chapterId ? listWritingRecoveryDrafts(chapterId)[0] : null
-  if (recoveryDraft) {
-    const recoveryGuard = getWritingSnapshotRestoreGuard(recoveryDraft, {
-      chapterId,
-      documentRevision: writingDocument.value?.revision || 0,
-      markdown: markdownContent.value
-    })
-    if (!recoveryGuard) {
-      clearWritingRecoveryDraft(chapterId)
-      writingRecoveryDraft.value = null
-    } else {
-      writingRecoveryDraft.value = recoveryDraft
-    }
-  } else {
-    writingRecoveryDraft.value = null
-  }
-  snapshotStatus.value = ''
-}
-
-function formatWritingSnapshotTime(value) {
-  const date = new Date(value)
-  if (Number.isNaN(date.getTime())) return '未知时间'
-  return date.toLocaleString('zh-CN', {
-    month: 'numeric',
-    day: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit'
-  })
-}
-
-function formatWritingHistoryPreview(value) {
-  const preview = String(value || '').replace(/\s+/g, ' ').trim()
-  if (!preview) return '空片段'
-  return preview.length > 96 ? `${preview.slice(0, 96)}…` : preview
-}
-
-function createCurrentWritingSnapshot({ label = snapshotLabel.value, reason = 'manual', quiet = false } = {}) {
-  if (!selectedChapterId.value) return null
-  if (!saveCurrentChapter({ automaticHistory: false })) {
-    snapshotStatus.value = '当前正文保存失败，未创建快照。'
-    return null
-  }
-  const snapshot = createWritingSnapshot({
-    chapterId: selectedChapterId.value,
-    chapterTitle: currentChapterTitle.value,
-    label: label || (reason === 'manual' ? `修订 ${writingDocument.value?.revision || 0}` : ''),
-    reason,
-    document: writingDocument.value,
-    markdown: markdownContent.value,
-    annotations: chapterAnnotations.value
-  })
-  if (!snapshot) {
-    snapshotStatus.value = '当前章节过大或结构无效，未能创建快照。'
-    return null
-  }
-
-  const result = saveWritingSnapshot(snapshot)
-  if (!result.ok) {
-    snapshotStatus.value = result.reason === 'storage-budget-exceeded'
-      ? '快照空间已达到上限，请删除旧版本后重试。'
-      : '快照保存失败，当前正文未受影响。'
-    return null
-  }
-
-  writingSnapshots.value = listWritingSnapshots(selectedChapterId.value)
-  snapshotLabel.value = ''
-  if (!quiet) snapshotStatus.value = `已保存「${snapshot.label}」`
-  return snapshot
-}
-
-function restoreWritingSnapshot(snapshot) {
-  if (rejectLockedNotebookMutation()) return false
-  if (!snapshot || !selectedChapterId.value) return false
-  const dualSource = dualPaneRef.value?.getActiveSource?.()
-  const dualShowsCurrentChapter = dualSource?.kind === 'chapter'
-    && String(dualSource.id || '') === String(selectedChapterId.value || '')
-  // 同章双栏共享一个 canonical document handle。先收口副栏尚未保存的
-  // 事务，再计算 restore guard；否则副栏的延迟 autosave 会复活旧稿并覆盖恢复。
-  if (dualShowsCurrentChapter && dualPaneRef.value?.prepareClose?.() === false) {
-    snapshotStatus.value = '恢复已停止：副栏正文尚未保存。'
-    return false
-  }
-  const guard = getWritingSnapshotRestoreGuard(snapshot, {
-    chapterId: selectedChapterId.value,
-    documentRevision: writingDocument.value?.revision || 0,
-    markdown: markdownContent.value
-  })
-  if (guard === 'chapter-mismatch') {
-    snapshotStatus.value = '这个快照不属于当前章节，未执行恢复。'
-    return false
-  }
-  if (guard && typeof window !== 'undefined' && !window.confirm('当前章节在此快照之后已有修改。恢复会先保存一个“恢复前”检查点，继续吗？')) {
-    return false
-  }
-
-  const checkpoint = createCurrentWritingSnapshot({
-    label: `恢复前 · 修订 ${writingDocument.value?.revision || 0}`,
-    reason: 'before-restore',
-    quiet: true
-  })
-  if (!checkpoint) {
-    snapshotStatus.value = '恢复已停止：无法先保存当前正文的恢复前检查点。'
-    return false
-  }
-
-  const document = cloneWritingSnapshotDocument(snapshot)
-  const chapter = chapters.value.find((item) => item.id === selectedChapterId.value)
-  if (!document || !chapter) {
-    snapshotStatus.value = '快照结构无效，未执行恢复。'
-    return false
-  }
-
-  // 恢复旧正文不能复活旧 AI/校对/search session。正文内容即使与历史版本
-  // 完全相同，也以新的 revision/epoch 进入当前时间线。
-  document.revision = Math.max(
-    Number(writingDocument.value?.revision || 0),
-    Number(document.revision || 0)
-  ) + 1
-  document.meta = {
-    ...(document.meta || {}),
-    historyRestoreEpoch: `restore-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
-  }
-
-  chapter.editorDocument = document
-  chapter.editorDocumentSchemaVersion = document.schemaVersion
-  chapter.content = snapshot.markdown
-  chapter.contentFormat = 'md'
-  chapter.annotations = normalizeWritingAnnotations(snapshot.annotations, chapter.id)
-  if (!saveChapters()) {
-    snapshotStatus.value = '恢复失败：章节正文无法写入，原正文仍保留在当前页面。'
-    return false
-  }
-  selectChapter(selectedChapterId.value)
-  if (dualShowsCurrentChapter) {
-    dualPaneRef.value?.reloadSearchSource?.({
-      sourceKind: 'chapter',
-      sourceId: chapter.id,
-      title: chapter.title,
-      document,
-      markdown: snapshot.markdown
-    })
-  }
-  snapshotStatus.value = `已恢复「${snapshot.label}」 · 当前修订 ${document.revision}`
-  saveStatus.value = 'saved'
-  return true
-}
-
-function restoreWritingRecoveryDraft() {
-  if (!writingRecoveryDraft.value) return
-  if (!restoreWritingSnapshot(writingRecoveryDraft.value)) return
-  clearWritingRecoveryDraft(selectedChapterId.value)
-  writingRecoveryDraft.value = null
-  snapshotStatus.value = '已恢复未保存草稿，并保留恢复前检查点。'
-}
-
-function discardWritingRecoveryDraft() {
-  if (!selectedChapterId.value) return
-  clearWritingRecoveryDraft(selectedChapterId.value)
-  writingRecoveryDraft.value = null
-  snapshotStatus.value = '已丢弃未保存草稿，当前正文未改变。'
-}
-
-function canRestoreWritingBlockHistory(entry) {
-  if (!entry?.nodeId) return false
-  const unit = getWritingUnitByNodeId(entry.nodeId)
-  return Boolean(unit && (!entry.unitId || unit.attrs?.unitId === entry.unitId))
-}
-
-function restoreWritingBlockHistory(entry) {
-  if (rejectLockedNotebookMutation()) {
-    snapshotStatus.value = '正文事务正在提交，暂不能恢复片段历史。'
-    return false
-  }
-  if (!canRestoreWritingBlockHistory(entry)) {
-    snapshotStatus.value = '这个片段已经不存在或已移到其他写作单元，无法单独恢复。'
-    return
-  }
-  if (!notebookEditorActive.value || !notebookEditorRef.value) {
-    snapshotStatus.value = '片段恢复请先切回所见即所得编辑面。'
-    return
-  }
-  const checkpoint = createCurrentWritingSnapshot({
-    label: `片段恢复前 · 修订 ${writingDocument.value?.revision || 0}`,
-    reason: 'before-restore',
-    quiet: true
-  })
-  if (!checkpoint) {
-    snapshotStatus.value = '恢复已停止：无法保存片段恢复前检查点。'
-    return
-  }
-  if (!notebookEditorRef.value.replaceNodeText(entry.nodeId, entry.previousText)) {
-    snapshotStatus.value = '编辑器未接受这次片段恢复。'
-    return
-  }
-  snapshotStatus.value = `已恢复片段历史 · 修订 ${entry.fromDocumentRevision}`
-}
-
-function writeCurrentWritingRecoveryDraft() {
-  // Phase 1：探索文档以稳定文档 key 写恢复草稿（复用同一 store，兼容旧 chapter key）。
-  if (wt3ActiveDoc.value) {
-    if (!writingDocument.value) return null
-    const key = authoringDocumentKey({ role: 'exploration', bookId: selectedBookId.value, documentId: wt3ActiveDoc.value.id })
-    const draft = createWritingSnapshot({
-      chapterId: key,
-      chapterTitle: wt3ActiveDoc.value.title,
-      label: '未保存草稿',
-      reason: 'crash-recovery',
-      document: writingDocument.value,
-      markdown: markdownContent.value,
-      annotations: wt3Annotations.value
-    })
-    if (!draft) return null
-    const result = saveWritingRecoveryDraft(draft)
-    if (result.ok) writingRecoveryDraft.value = draft
-    return result.ok ? draft : null
-  }
-  if (!selectedChapterId.value || !writingDocument.value) return null
-  const draft = createWritingSnapshot({
-    chapterId: selectedChapterId.value,
-    chapterTitle: currentChapterTitle.value,
-    label: '未保存草稿',
-    reason: 'crash-recovery',
-    document: writingDocument.value,
-    markdown: markdownContent.value,
-    annotations: chapterAnnotations.value
-  })
-  if (!draft) return null
-  const result = saveWritingRecoveryDraft(draft)
-  if (result.ok) writingRecoveryDraft.value = draft
-  return result.ok ? draft : null
-}
-
-function removeWritingSnapshot(snapshot) {
-  if (!snapshot?.id) return
-  if (typeof window !== 'undefined' && !window.confirm(`删除「${snapshot.label}」？正文不会改变。`)) return
-  const result = deleteWritingSnapshot(snapshot.id)
-  if (!result.ok) {
-    snapshotStatus.value = '删除快照失败。'
-    return
-  }
-  writingSnapshots.value = listWritingSnapshots(selectedChapterId.value)
-  snapshotStatus.value = `已删除「${snapshot.label}」`
-}
-
 // —— 书与世界书绑定（Task 2）——
 const bookWorldbookStatus = computed(() => resolveBookWorldbookStatus({
   book: currentBook.value,
   worldbooks: worldStore.worldbooksIndex
 }))
-
 const {
   loadBooks,
   saveBooks,
@@ -9329,14 +8202,13 @@ const {
   markSaved: () => { saveStatus.value = 'saved' },
   notify: (message) => authoringTask.notify(message)
 })
-
 function selectChapter(chapterId) {
   if (pendingGhostAdoption.value) {
-    authoringTask.notify('推演正文尚未保存，请先重试保存或留在当前章节')
+    authoringTask.notify(tr('推演正文尚未保存，请先重试保存或留在当前章节'))
     return false
   }
   if (blockPreview.value) {
-    authoringTask.notify('推演草稿尚未处理，请先采用或丢弃')
+    authoringTask.notify(tr('推演草稿尚未处理，请先采用或丢弃'))
     return false
   }
   // Phase 1：离开探索文档先持久化（含批注），再进入章节管线。
@@ -9357,9 +8229,10 @@ function selectChapter(chapterId) {
       memoryProjectId: selectedBookId.value || ''
     }
     if (!saveCurrentChapter()) {
-      authoringTask.notify('当前章节保存失败，未切换章节')
+      authoringTask.notify(tr('当前章节保存失败，未切换章节'))
       return false
     }
+    authoringHistory.closeBlockHistorySessions({ chapterId: selectedChapterId.value })
     dispatchChapterBoundary(outgoingBoundary)
   }
   cancelChapterReview()
@@ -9392,11 +8265,10 @@ function selectChapter(chapterId) {
   closeChapterDrawer()
   return true
 }
-
-
 function createNewBook({ clearRouteIntent = false } = {}) {
   showNewBookModal.value = true
   newBookTitle.value = ''
+  newBookLanguage.value = uiLocale.value
   newBookDesc.value = ''
   newBookWorldbookId.value = ''
   void worldStore.loadWorldbooksIndex()
@@ -9406,7 +8278,6 @@ function createNewBook({ clearRouteIntent = false } = {}) {
   delete query.start
   void router.replace({ name: 'authoring', query })
 }
-
 function openManuscriptImport({ clearRouteIntent = false } = {}) {
   if (!showManuscriptImport.value) manuscriptImportReturnFocus.value = document.activeElement
   showManuscriptImport.value = true
@@ -9415,7 +8286,6 @@ function openManuscriptImport({ clearRouteIntent = false } = {}) {
   delete query.start
   void router.replace({ name: 'authoring', query })
 }
-
 function closeManuscriptImport() {
   showManuscriptImport.value = false
   const returnTarget = manuscriptImportReturnFocus.value
@@ -9424,10 +8294,9 @@ function closeManuscriptImport() {
     if (returnTarget?.isConnected) returnTarget.focus()
   })
 }
-
 function confirmManuscriptImport(book, respond = null) {
   if (!book?.id || !Array.isArray(book.chapters) || !book.chapters.length) {
-    authoringTask.notify('书稿结构无效，未执行导入')
+    authoringTask.notify(tr('书稿结构无效，未执行导入'))
     respond?.(false)
     return false
   }
@@ -9435,30 +8304,45 @@ function confirmManuscriptImport(book, respond = null) {
   books.value = [...books.value, book]
   if (!saveBooks()) {
     books.value = previousBooks
-    authoringTask.notify('导入未能保存，请检查浏览器存储空间')
+    authoringTask.notify(tr('导入未能保存，请检查浏览器存储空间'))
     respond?.(false)
     return false
   }
   showManuscriptImport.value = false
   manuscriptImportReturnFocus.value = null
   selectBook(book.id)
-  authoringTask.notify(`已导入《${book.title}》· ${book.chapters.length} 章`)
+  authoringTask.notify(tr('已导入《{value0}》· {value1} 章', { value0: book.title, value1: book.chapters.length }))
   respond?.(true)
   return true
 }
-
+function setManuscriptLanguage(value) {
+  const book = currentBook.value
+  if (!book) return
+  const previous = book.manuscriptLanguage
+  const next = normalizeManuscriptLanguage(value)
+  if (next) book.manuscriptLanguage = next
+  else delete book.manuscriptLanguage
+  if (!saveBooks()) {
+    if (previous === undefined) delete book.manuscriptLanguage
+    else book.manuscriptLanguage = previous
+    authoringTask.notify(tr('作品语言未能保存，请重试。'))
+  } else {
+    markRewriteCandidatesStale()
+    reviewWorkflow.reconcile()
+  }
+}
 function confirmCreateBook() {
   if (!newBookTitle.value.trim()) return
-
   const createdAt = new Date().toISOString()
   const newBook = createWritingBookRecord({
     title: newBookTitle.value.trim(),
     description: newBookDesc.value.trim(),
+    manuscriptLanguage: newBookLanguage.value,
     worldbookId: String(newBookWorldbookId.value || '')
   })
   newBook.chapters = [{
     id: `${Date.now()}-chapter-1`,
-    title: '第一章',
+    title: newBookLanguage.value === 'en' ? 'Chapter 1' : '第一章',
     content: '',
     contentFormat: 'md',
     outlineItems: [],
@@ -9466,19 +8350,17 @@ function confirmCreateBook() {
     createdAt,
     updatedAt: createdAt
   }]
-
   const previousBooks = books.value
   books.value = [...books.value, newBook]
   if (!saveBooks()) {
     books.value = previousBooks
-    authoringTask.notify('书稿未能保存，请检查浏览器存储空间')
+    authoringTask.notify(tr('书稿未能保存，请检查浏览器存储空间'))
     return
   }
   selectBook(newBook.id)
   showNewBookModal.value = false
   nextTick(() => requestAnimationFrame(() => notebookEditorRef.value?.focus?.({ scrollIntoView: false })))
 }
-
 // 显式换绑当前书的世界书：有受影响锚点时先请求确认；
 // 写入 book.worldbookId 后精确加载该世界书并刷新现场。
 async function bindSelectedBookWorldbook(nextId, { confirmed = false } = {}) {
@@ -9530,39 +8412,34 @@ async function bindSelectedBookWorldbook(nextId, { confirmed = false } = {}) {
     clearedReferenceCount: migration.clearedReferenceCount || 0
   }
 }
-
 // 绑定选择的内联交互（一行文字 + 文字动作，无卡片）。
 const bindingSelectOpen = ref(false)
 const bindingDraftWorldbookId = ref('')
-
 async function openBindingSelect() {
   void worldStore.loadWorldbooksIndex()
   bindingDraftWorldbookId.value = selectedBookWorldbookId.value
   bindingSelectOpen.value = true
 }
-
 async function confirmBindingSelect() {
   const nextId = String(bindingDraftWorldbookId.value || '')
   let result = await bindSelectedBookWorldbook(nextId)
   if (result.reason === 'confirmation-required') {
     const confirmed = window.confirm(nextId
-      ? `换绑世界书将使 ${result.preview.affectedAnchorCount} 个旧现场需要重新确认，继续？`
-      : `解除关联将保留时间，但移除 ${result.preview.affectedAnchorCount} 个现场中的人物与地点引用，继续？`)
+      ? tr('换绑世界书将使 {value0} 个旧现场需要重新确认，继续？', { value0: result.preview.affectedAnchorCount })
+      : tr('解除关联将保留时间，但移除 {value0} 个现场中的人物与地点引用，继续？', { value0: result.preview.affectedAnchorCount }))
     if (!confirmed) return
     result = await bindSelectedBookWorldbook(nextId, { confirmed: true })
   }
   if (!result.ok) {
     authoringTask.notify(result.reason === 'stale'
-      ? '书稿已切换，本次关联未写入'
-      : nextId ? '世界书不可用，已保留原关联' : '解除关联失败，已保留原关联')
+      ? tr('书稿已切换，本次关联未写入')
+      : nextId ? tr('世界书不可用，已保留原关联') : tr('解除关联失败，已保留原关联'))
     return
   }
   bindingSelectOpen.value = false
 }
-
 function createNewChapter() {
   if (!selectedBookId.value || pendingGhostAdoption.value || wt3ActiveDoc.value) return false
-
   const newChapter = {
     id: Date.now().toString(),
     title: '',
@@ -9572,16 +8449,14 @@ function createNewChapter() {
     wordCount: 0,
     createdAt: new Date().toISOString()
   }
-
   chapters.value.push(newChapter)
   if (!saveChapters()) {
     chapters.value.pop()
-    authoringTask.notify('新章节保存失败，请检查存储空间')
+    authoringTask.notify(tr('新章节保存失败，请检查存储空间'))
     return false
   }
   return selectChapter(newChapter.id)
 }
-
 function deleteChapter(chapterId) {
   if (pendingGhostAdoption.value || wt3ActiveDoc.value) return false
   const previous = chapters.value
@@ -9590,12 +8465,10 @@ function deleteChapter(chapterId) {
   chapters.value = next
   if (!saveChapters()) {
     chapters.value = previous
-    authoringTask.notify('删除章节失败，正文未变更')
+    authoringTask.notify(tr('删除章节失败，正文未变更'))
     return false
   }
-  deleteWritingSnapshotsForChapter(chapterId)
-  deleteWritingBlockHistoryForChapter(chapterId)
-  clearWritingRecoveryDraft(chapterId)
+  authoringHistory.removeChapter(chapterId)
   if (selectedChapterId.value === chapterId) {
     selectedChapterId.value = null
     if (next[0]) selectChapter(next[0].id)
@@ -9610,7 +8483,6 @@ function deleteChapter(chapterId) {
   }
   return true
 }
-
 function saveChapters() {
   const book = books.value.find(b => b.id === selectedBookId.value)
   if (book) {
@@ -9620,7 +8492,6 @@ function saveChapters() {
   }
   return false
 }
-
 function saveDualChapter({ chapterId = '', title = '', markdown = '', document = null, wordCount: nextWordCount = 0, automaticHistory = true } = {}) {
   const chapter = chapters.value.find((item) => String(item?.id) === String(chapterId))
   if (!chapter || !document) return false
@@ -9665,7 +8536,6 @@ function saveDualChapter({ chapterId = '', title = '', markdown = '', document =
   }
   return true
 }
-
 function saveDualExploration({ documentId = '', title = '', markdown = '', document = null } = {}) {
   const target = wt3ExplorationDocs.value.find((doc) => String(doc?.id) === String(documentId))
   if (!target || !document) return false
@@ -9682,17 +8552,14 @@ function saveDualExploration({ documentId = '', title = '', markdown = '', docum
   }
   return true
 }
-
 // 自动保存只负责落盘。语义观察器在章节/页面边界消费这段时间真正改过的
 // 稳定文本节点；同一节点连续修改只保留最后版本，避免每秒重扫整章。
 const pendingObserverNodesByChapter = new Map()
-
 function observerScheduleAcknowledged(receipt) {
   const schedule = receipt?.observerSchedule
   return Boolean(schedule?.accepted
     || ['duplicate-pending', 'duplicate-executed'].includes(schedule?.reason))
 }
-
 // 直接观察与章节边界共享一份 changed-node backlog。这里只确认本次确实
 // 已进入观察器队列的 unit/revision；同章其他单元、以及等待期间又编辑出的
 // 同单元新 revision 必须继续留给 boundary，不能整章清空。
@@ -9715,7 +8582,6 @@ function acknowledgePendingObserverUnit({ chapterId = '', unitId = '', unitRevis
   if (!pending.size) pendingObserverNodesByChapter.delete(chapterKey)
   return removed
 }
-
 async function commitDirectAuthoringObservation(payload = {}) {
   // 捕获调用时目标，避免 await provider/bridge 期间移动光标后确认错 unit。
   const target = Object.freeze({
@@ -9731,7 +8597,6 @@ async function commitDirectAuthoringObservation(payload = {}) {
   }
   return receipt
 }
-
 function collectChangedWritingNodes(previousDocument, nextDocument) {
   const previousById = new Map()
   for (const unit of previousDocument?.content || []) {
@@ -9755,6 +8620,8 @@ function collectChangedWritingNodes(previousDocument, nextDocument) {
       changed.push({
         nodeId,
         text,
+        // NC04：携带改前文本，供 pending delta 裁剪出真实变更切片。
+        previousText: previous?.text || '',
         unitId,
         unitRevision: Number(unit?.attrs?.unitRevision || 0)
       })
@@ -9762,7 +8629,6 @@ function collectChangedWritingNodes(previousDocument, nextDocument) {
   }
   return changed
 }
-
 // 清空节点、删除节点/单元、或把节点迁到另一单元时都没有可供 observer
 // 重算的正文，但旧候选仍需按原 unit 失效。文本改写本身由调度器在重算前
 // 统一失效，避免这里与正常 derive 重复做两次。
@@ -9792,6 +8658,22 @@ function collectInvalidatedWritingUnits(previousDocument, nextDocument) {
   }
   return [...invalidated]
 }
+// NC04：取前后文本的最长公共前后缀，中间切片即真实变更；
+// 全新内容（无改前文本）退化为整段 after。
+function trimToChangedSlice(before, after) {
+  const beforeText = String(before || '')
+  const afterText = String(after || '')
+  if (!beforeText) return afterText.trim()
+  if (beforeText === afterText) return ''
+  let prefix = 0
+  const maxPrefix = Math.min(beforeText.length, afterText.length)
+  while (prefix < maxPrefix && beforeText[prefix] === afterText[prefix]) prefix += 1
+  let suffix = 0
+  const maxSuffix = Math.min(beforeText.length - prefix, afterText.length - prefix)
+  while (suffix < maxSuffix && beforeText[beforeText.length - 1 - suffix] === afterText[afterText.length - 1 - suffix]) suffix += 1
+  const slice = afterText.slice(prefix, afterText.length - suffix)
+  return slice.trim()
+}
 
 function rememberPendingObserverNodes(chapterId, changedNodes) {
   const key = String(chapterId || '')
@@ -9805,7 +8687,6 @@ function rememberPendingObserverNodes(chapterId, changedNodes) {
   while (pending.size > 24) pending.delete(pending.keys().next().value)
   pendingObserverNodesByChapter.set(key, pending)
 }
-
 function listPendingObserverDeltas(chapterId, maxCharsPerUnit = 5000) {
   const pending = pendingObserverNodesByChapter.get(String(chapterId || ''))
   if (!pending?.size) return []
@@ -9818,18 +8699,28 @@ function listPendingObserverDeltas(chapterId, maxCharsPerUnit = 5000) {
     grouped.set(unitId, items)
   }
   return [...grouped.entries()].map(([unitId, items]) => {
-    const selected = []
+    // NC04：逐节点裁剪出真实变更切片。有改前文本的节点是真实编辑，
+    // 优先派生；新节点（无改前文本，段落拆分等）的整段文本只在没有
+    // 真实编辑切片时兜底，避免与本次改动无关的块开头被反复摘成“记忆”。
+    const editedSlices = []
+    const createdSlices = []
     let used = 0
     for (let index = items.length - 1; index >= 0; index -= 1) {
       const item = items[index]
-      const value = String(item.text || '').trim()
+      const afterText = String(item.text || '').trim()
+      const beforeText = String(item.previousText || '').trim()
       const remaining = Math.max(0, maxCharsPerUnit - used)
       if (!remaining) break
-      selected.unshift(value.length > remaining ? value.slice(value.length - remaining) : value)
-      used += Math.min(value.length, remaining) + 2
+      const slice = trimToChangedSlice(beforeText, afterText)
+      if (!slice) continue
+      const bounded = slice.length > remaining ? slice.slice(slice.length - remaining) : slice
+      if (beforeText) editedSlices.unshift(bounded)
+      else createdSlices.unshift(bounded)
+      used += Math.min(slice.length, remaining) + 2
     }
+    const chosen = editedSlices.length ? editedSlices : createdSlices
     return {
-      changedText: selected.join('\n\n').trim(),
+      changedText: chosen.join('\n\n').trim(),
       unitId,
       unitRevision: Math.max(0, ...items.map((item) => Number(item?.unitRevision || 0))),
       // 保存对象快照而不只保存 nodeId：等待异步 boundary 回执期间同一节点
@@ -9838,7 +8729,6 @@ function listPendingObserverDeltas(chapterId, maxCharsPerUnit = 5000) {
     }
   }).filter((delta) => delta.changedText)
 }
-
 function acknowledgePendingObserverNodes(chapterId, pendingNodes = []) {
   const chapterKey = String(chapterId || '')
   const pending = pendingObserverNodesByChapter.get(chapterKey)
@@ -9853,7 +8743,6 @@ function acknowledgePendingObserverNodes(chapterId, pendingNodes = []) {
   if (!pending.size) pendingObserverNodesByChapter.delete(chapterKey)
   return removed
 }
-
 function dispatchChapterBoundary(payload) {
   if (!payload) return null
   const chapterId = String(payload.scopeKey || '').replace(/^chapter:/, '')
@@ -9875,14 +8764,13 @@ function dispatchChapterBoundary(payload) {
     authoringObserverWarning.value = normalizeAuthoringFailure({
       phase: 'observer',
       code: 'AUTHORING_OBSERVER_BOUNDARY_FAILED',
-      message: '章节已保存，部分记忆观察将在下次离开章节时重试',
+      message: tr('章节已保存，部分记忆观察将在下次离开章节时重试'),
       retryable: true
     })
     return null
   }))
   return Promise.allSettled(dispatches)
 }
-
 function buildCurrentChapterObserverBoundary() {
   return buildChapterBoundaryPayload({
     previousChapterId: selectedChapterId.value,
@@ -9891,17 +8779,14 @@ function buildCurrentChapterObserverBoundary() {
     revision: currentDocumentRevision()
   })
 }
-
 function saveCurrentChapter({ preservePageOutline = false, automaticHistory = true } = {}) {
   clearPendingDocumentSaveTimers()
   // Phase 1 防御：探索文档激活期间正文保存管线必须离场；
   // 正常离开路径已由 wt3PersistBeforeLeaving 先清 handle 并恢复章内容。
   if (wt3ActiveDoc.value) return false
   if (!selectedChapterId.value) return false
-
   const chapter = chapters.value.find(c => c.id === selectedChapterId.value)
   if (!chapter) return false
-
   const chapterBeforeSave = {
     title: chapter.title,
     editorDocument: chapter.editorDocument,
@@ -9958,7 +8843,7 @@ function saveCurrentChapter({ preservePageOutline = false, automaticHistory = tr
         authoringObserverWarning.value = normalizeAuthoringFailure({
           phase: 'observer',
           code: 'AUTHORING_OBSERVER_INVALIDATION_FAILED',
-          message: '正文已保存，旧记忆来源将在稍后刷新',
+          message: tr('正文已保存，旧记忆来源将在稍后刷新'),
           retryable: true
         })
       })
@@ -9984,17 +8869,16 @@ function saveCurrentChapter({ preservePageOutline = false, automaticHistory = tr
       source: 'manual-save'
     })
     if (historyEntries.length) {
-      appendWritingBlockHistory(historyEntries)
-      writingBlockHistory.value = listWritingBlockHistory(chapter.id)
+      authoringHistory.appendBlockEntries(historyEntries)
+      writingBlockHistory.value = authoringHistory.refreshBlockHistory(chapter.id)
     }
   }
   cancelRecoveryDraftSchedule()
-  clearWritingRecoveryDraft(chapter.id)
+  authoringHistory.clearRecovery(chapter.id)
   writingRecoveryDraft.value = null
   saveStatus.value = 'saved'
   return true
 }
-
 // 插入分隔线
 function insertSeparator() {
   if (activeWritingPane.value === 'dual') {
@@ -10007,7 +8891,6 @@ function insertSeparator() {
     notebookEditorRef.value.insertDivider()
     return
   }
-
   const editor = editorRef.value
   if (!editor) return
   const start = editor.selectionStart ?? markdownContent.value.length
@@ -10022,13 +8905,11 @@ function insertSeparator() {
   syncMarkdownToEditor()
   onContentChange()
 }
-
 const generatedNameBatches = new Map()
 function currentNameBatchKey() {
   if (nameCategory.value !== 'person') return nameCategory.value
   return [nameCategory.value, nameStyle.value, nameLength.value, nameGender.value, fixedSurname.value.trim()].join(':')
 }
-
 function doGenerateName() {
   if (nameEntityBusy.value) return
   activeNameEntityMenu.value = ''
@@ -10067,7 +8948,6 @@ function doGenerateName() {
     note: explainWritingName({ category: nameCategory.value, value, index })
   }))
 }
-
 function openNameGenerator() {
   showFontPanel.value = false
   closeSearchPanel({ restore: false })
@@ -10076,7 +8956,6 @@ function openNameGenerator() {
   showNameGen.value = true
   doGenerateName()
 }
-
 function toggleQuickWords() {
   showFontPanel.value = false
   closeSearchPanel({ restore: false })
@@ -10084,7 +8963,6 @@ function toggleQuickWords() {
   showNameGen.value = false
   showQuickWords.value = !showQuickWords.value
 }
-
 function toggleQuickWord(id) {
   const key = String(id || '')
   if (!quickWordCatalog.value.some((item) => item.id === key)) return false
@@ -10093,7 +8971,6 @@ function toggleQuickWord(id) {
     : [...quickWordEnabledIds.value, key]
   return true
 }
-
 function insertQuickWord(value) {
   const insertion = String(value || '')
   if (!insertion || writingCompositionActive.value || dualCompositionActive.value) return false
@@ -10102,7 +8979,6 @@ function insertQuickWord(value) {
   if (!notebookEditorActive.value || !notebookEditorRef.value) return false
   return Boolean(notebookEditorRef.value.insertText(insertion))
 }
-
 function recordQuickWordUse(item) {
   const id = String(item?.id || '')
   const bookId = String(selectedBookId.value || '')
@@ -10110,7 +8986,6 @@ function recordQuickWordUse(item) {
   const current = quickWordRecentIdsByBook.get(bookId) || []
   quickWordRecentIdsByBook.set(bookId, [id, ...current.filter((candidate) => candidate !== id)].slice(0, 24))
 }
-
 function completeQuickWord(item) {
   const value = String(item?.text || '')
   const prefix = quickWordPrefix.value
@@ -10119,7 +8994,6 @@ function completeQuickWord(item) {
   if (inserted) recordQuickWordUse(item)
   return inserted
 }
-
 function closeNameGenerator({ force = false } = {}) {
   if (nameEntityBusy.value && !force) return
   showNameGen.value = false
@@ -10129,11 +9003,9 @@ function closeNameGenerator({ force = false } = {}) {
   nameEntityNotice.value = ''
   nameEntityNoticeKind.value = ''
 }
-
 function nameEntityCategoryLabel(category) {
   return nameCategoryOptions.find((item) => item.value === category)?.label || '设定'
 }
-
 function createNameEntitySelection(item) {
   const value = typeof item === 'object' ? item?.value : item
   const rationale = typeof item === 'object' ? item?.note : ''
@@ -10144,7 +9016,6 @@ function createNameEntitySelection(item) {
     rationale
   })
 }
-
 function insertNameEntitySelection(selection) {
   if (!selection || String(selection.projectId || '') !== String(selectedBookId.value || '')) return false
   if (activeWritingPane.value === 'dual') {
@@ -10161,7 +9032,6 @@ function insertNameEntitySelection(selection) {
     generatedNames.value = []
     return true
   }
-
   const editor = editorRef.value
   if (!editor) return false
   const name = selection.text
@@ -10179,11 +9049,9 @@ function insertNameEntitySelection(selection) {
   generatedNames.value = []
   return true
 }
-
 function selectName(item) {
   return insertNameEntitySelection(createNameEntitySelection(item))
 }
-
 function toggleNameEntityMenu(item) {
   if (nameEntityBusy.value) return
   const key = String(item?.value || '')
@@ -10194,7 +9062,6 @@ function toggleNameEntityMenu(item) {
   nameEntityNoticeKind.value = ''
   lastNameEntityReceipt.value = null
 }
-
 function currentNameEntityTarget() {
   const projectId = String(selectedBookId.value || '')
   const worldbookId = String(selectedBookWorldbookId.value || '')
@@ -10209,7 +9076,6 @@ function currentNameEntityTarget() {
   ) return null
   return { projectId, worldbookId, book: currentBook.value, worldbook: boundWorldbook.value }
 }
-
 async function requestNameEntityCreation(item) {
   if (nameEntityBusy.value) return false
   const selection = createNameEntitySelection(item)
@@ -10217,13 +9083,13 @@ async function requestNameEntityCreation(item) {
   if (!selection || !target) {
     activeNameEntityMenu.value = ''
     nameEntityNoticeKind.value = 'needs-binding'
-    nameEntityNotice.value = boundWorldbookSyncing.value ? '正在读取当前书的世界书，请稍后再试' : '请先为当前书关联世界书'
+    nameEntityNotice.value = boundWorldbookSyncing.value ? tr('正在读取当前书的世界书，请稍后再试') : tr('请先为当前书关联世界书')
     return false
   }
   const command = createAuthoringEntityEntryCommand(selection, target)
   if (!command) {
     nameEntityNoticeKind.value = 'error'
-    nameEntityNotice.value = '当前书或世界书已经变化，请重新选择名称'
+    nameEntityNotice.value = tr('当前书或世界书已经变化，请重新选择名称')
     return false
   }
   const conflicts = findAuthoringEntitySelectionConflicts(selection, target.worldbook)
@@ -10238,13 +9104,12 @@ async function requestNameEntityCreation(item) {
   }
   return persistNameEntityCommand(command)
 }
-
 async function persistNameEntityCommand(command) {
   if (nameEntityBusy.value || command?.kind !== 'create-worldbook-entry') return false
   const target = currentNameEntityTarget()
   if (!target || target.projectId !== command.projectId || target.worldbookId !== command.worldbookId) {
     nameEntityNoticeKind.value = 'error'
-    nameEntityNotice.value = '当前书或世界书已经变化，本次没有写入'
+    nameEntityNotice.value = tr('当前书或世界书已经变化，本次没有写入')
     return false
   }
   if (!command.allowDuplicate) {
@@ -10275,18 +9140,16 @@ async function persistNameEntityCommand(command) {
     recovered = Boolean(entry)
     if (!entry) {
       nameEntityNoticeKind.value = 'error'
-      nameEntityNotice.value = error?.message || '世界书条目创建失败，请稍后重试'
+      nameEntityNotice.value = error?.message || tr('世界书条目创建失败，请稍后重试')
       nameEntityBusy.value = false
       return false
     }
   }
-
   const receipt = createAuthoringEntitySelectionReceipt(command, { entry })
   lastNameEntityReceipt.value = receipt
   pendingNameEntityCommand.value = null
   nameEntityConflicts.value = []
   activeNameEntityMenu.value = ''
-
   const stillCurrent = (
     String(selectedBookId.value || '') === command.projectId
     && String(selectedBookWorldbookId.value || '') === command.worldbookId
@@ -10303,17 +9166,15 @@ async function persistNameEntityCommand(command) {
   }
   nameEntityNoticeKind.value = 'success'
   nameEntityNotice.value = refreshed
-    ? `已建为${nameEntityCategoryLabel(command.selection.entityKind)}条目${recovered ? '，写入已恢复' : ''}`
-    : `条目已创建，将在重新打开世界书后显示`
+    ? tr('已建为{value0}条目{value1}', { value0: nameEntityCategoryLabel(command.selection.entityKind), value1: recovered ? '，写入已恢复' : '' })
+    : tr('条目已创建，将在重新打开世界书后显示')
   nameEntityBusy.value = false
   return true
 }
-
 function cancelNameEntityConflict() {
   pendingNameEntityCommand.value = null
   nameEntityConflicts.value = []
 }
-
 function confirmDuplicateNameEntity() {
   const pending = pendingNameEntityCommand.value
   if (!pending) return false
@@ -10324,7 +9185,6 @@ function confirmDuplicateNameEntity() {
   })
   return persistNameEntityCommand(command)
 }
-
 function reuseNameEntityConflict(conflict) {
   const command = pendingNameEntityCommand.value
   if (!command || !conflict?.entryId) return false
@@ -10336,40 +9196,34 @@ function reuseNameEntityConflict(conflict) {
   nextTick(() => openWorldbookMentionDetail(conflict.entryId))
   return true
 }
-
 function openCreatedNameEntityEntry() {
   const entryId = lastNameEntityReceipt.value?.entryId
   if (!entryId) return
   closeNameGenerator({ force: true })
   nextTick(() => openWorldbookMentionDetail(entryId))
 }
-
 function openNameWorldbookBinding() {
   closeNameGenerator({ force: true })
   nextTick(openBindingSelect)
 }
-
 function adjustFontSize(delta) {
   writingTypography.adjustFontSize(delta)
   onContentChange()
 }
-
 function rejectLockedNotebookMutation() {
   if (!historyInteractionLocked.value) return false
   authoringTask.notify(pendingGhostAdoption.value
-    ? '推演正文正在提交或等待重试，暂不能改动稿面'
-    : '正在提交推演正文，请稍候')
+    ? tr('推演正文正在提交或等待重试，暂不能改动稿面')
+    : tr('正在提交推演正文，请稍候'))
   return true
 }
-
 function rejectActiveWritingMutation() {
   if (!activeWritingMutationLocked.value) return false
   authoringTask.notify(pendingGhostAdoption.value
-    ? '当前文档正在提交推演正文或等待重试，暂不能改动'
-    : '当前文档正在提交推演正文，请稍候')
+    ? tr('当前文档正在提交推演正文或等待重试，暂不能改动')
+    : tr('当前文档正在提交推演正文，请稍候'))
   return true
 }
-
 function undoNotebookEdit() {
   if (rejectActiveWritingMutation()) return false
   if (activeWritingPane.value === 'dual') return Boolean(dualPaneRef.value?.runCommand?.('undo'))
@@ -10382,7 +9236,6 @@ function undoNotebookEdit() {
   if (result) nextTick(() => notebookEditorRef.value?.focus?.({ scrollIntoView: false }))
   return result
 }
-
 function redoNotebookEdit() {
   if (rejectActiveWritingMutation()) return false
   if (activeWritingPane.value === 'dual') return Boolean(dualPaneRef.value?.runCommand?.('redo'))
@@ -10391,7 +9244,6 @@ function redoNotebookEdit() {
   if (hasGhostAdoptionRedoBoundary.value) return redoGhostAdoption()
   return Boolean(notebookEditorRef.value?.redo?.())
 }
-
 function toggleNotebookMark(mark) {
   if (rejectActiveWritingMutation()) return
   if (activeWritingPane.value === 'dual') {
@@ -10401,17 +9253,14 @@ function toggleNotebookMark(mark) {
   if (!notebookEditorRef.value?.toggleMark?.(mark)) return
   nextTick(refreshNotebookCommandAvailability)
 }
-
 // 沉浸三件套（P0c）：打字机滚动 / 段落聚焦 / 专注全屏。
 // Zen 态联动 AppShell 全局 chrome（body 级类，离开页面时清理）。
 watch(() => writingTypography.zen, (zen) => {
   document.body.classList.toggle('is-writing-zen', Boolean(zen))
 }, { immediate: true })
-
 function toggleWritingZen() {
   writingTypography.toggleZen()
 }
-
 function handleQuickWordDigitKey(event) {
   if (
     event.repeat
@@ -10433,7 +9282,6 @@ function handleQuickWordDigitKey(event) {
   event.preventDefault()
   return true
 }
-
 // Zen 下隐藏顶栏/书架/检查器；Esc 或快捷键退出。
 function handleWritingFocusKeydown(event) {
   if (event.defaultPrevented || isWritingCompositionKey(event)) return
@@ -10472,13 +9320,10 @@ function handleWritingFocusKeydown(event) {
     toggleWritingZen()
   }
 }
-
 function captureSelectionAsAsset() {
   if (!canCaptureSelection.value) return
-
   const snapshot = getWritingSelectionSnapshot()
   if (!snapshot.hasSelection || !selectedChapterId.value) return
-
   const result = createAssetFromSelection({
     chapterId: selectedChapterId.value,
     content: snapshot.text,
@@ -10487,12 +9332,10 @@ function captureSelectionAsAsset() {
     snippet: snapshot.text,
     projectId: selectedBookId.value || null
   })
-
   if (!result.ok) {
     quickNoteStatus.value = result.message || '收为素材失败'
     return
   }
-
   quickNoteStatus.value = '已收为素材 · 跳转素材页'
   router.push({
     name: 'materials',
@@ -10505,7 +9348,6 @@ function captureSelectionAsAsset() {
     }
   })
 }
-
 function applyBackJumpToTextarea(jump) {
   if (notebookEditorActive.value && notebookEditorRef.value) {
     const offset = Math.max(0, Number(jump.offset) || 0)
@@ -10539,7 +9381,6 @@ function applyBackJumpToTextarea(jump) {
   selectedText.value = text.slice(start, end)
   syncCursorAndSelection()
 }
-
 // 一次性 query（selector/insert/session）消费后清空，但保留 bookId/chapterId
 // canonical 定位——工作台标签与刷新/深链都依赖这两个键。
 function clearTransientQuery() {
@@ -10548,7 +9389,6 @@ function clearTransientQuery() {
   if (selectedChapterId.value) nextQuery.chapterId = String(selectedChapterId.value)
   router.replace({ query: nextQuery })
 }
-
 function tryApplyPendingBackJump() {
   const jump = pendingBackJump.value
   if (!jump) return
@@ -10572,7 +9412,6 @@ function tryApplyPendingBackJump() {
     clearTransientQuery()
   })
 }
-
 watch(
   () => chapters.value.length,
   () => {
@@ -10580,7 +9419,6 @@ watch(
     if (pendingInsertBack.value) tryApplyPendingInsertBack()
   }
 )
-
 // Look up a chapter across every book in localStorage so the insert-back
 // query can target a chapter that lives outside the currently selected book
 // (the user may have left Writing on book B, opened Notes, then jumped back
@@ -10595,7 +9433,6 @@ function findChapterAcrossBooks(chapterId) {
   }
   return null
 }
-
 // Switch the active book to the one containing the given chapter. Used by
 // insert-back when the target chapter is not in the currently selected book.
 // Mirrors openBook's behavior (saves the current chapter first) but jumps to
@@ -10611,7 +9448,6 @@ function openBookAtChapter(bookId, chapterId) {
   }
   return true
 }
-
 // Workspace navigation owns URL ↔ selection sync and volatile return state.
 // The page retains the actual book/chapter/editor actions passed into it.
 workspaceNavigationController = useAuthoringWorkspaceNavigation({
@@ -10636,7 +9472,6 @@ workspaceNavigationController = useAuthoringWorkspaceNavigation({
   captureScrollState: captureWritingScrollState,
   restoreScrollState: restoreWritingScrollState
 })
-
 // W1 (2026-06-27) editor source round-trip: handle ?chapterId=...&insertAssetId=...
 // fired by Notes.vue's `insertAssetBackToSource`. Loads the asset, finds the
 // chapter (potentially across books), inserts the asset's content at the
@@ -10657,7 +9492,6 @@ function performInsertAtChapter(chapter, asset) {
     && !/\n\n$/.test(currentText)
   const insertion = (needsSeparator ? '\n\n' : '') + content + (needsSeparator ? '\n' : '')
   const result = spliceTextAt(currentText, insertion, offset)
-
   markdownContent.value = result.text
   recordChapterAssetSources([asset], chapter)
   syncMarkdownToEditor()
@@ -10666,7 +9500,6 @@ function performInsertAtChapter(chapter, asset) {
     quickNoteStatus.value = '素材已插入稿面但保存失败，请先重试保存'
     return false
   }
-
   if (editorRef.value) {
     nextTick(() => {
       const ta = editorRef.value
@@ -10686,16 +9519,13 @@ function performInsertAtChapter(chapter, asset) {
       syncCursorAndSelection()
     })
   }
-
-  const where = offset === currentText.length ? '章节末尾' : `偏移 ${offset}`
+  const where = offset === currentText.length ? tr('章节末尾') : tr('偏移 {value0}', { value0: offset })
   quickNoteStatus.value = `已插入素材 · ${asset.title || '未命名'} (${where})`
   return true
 }
-
 function tryApplyPendingInsertBack() {
   const ins = pendingInsertBack.value
   if (!ins) return
-
   const found = findChapterAcrossBooks(ins.chapterId)
   if (!found) {
     // Silently ignore — spec: missing chapter is a no-op, not an error.
@@ -10704,7 +9534,6 @@ function tryApplyPendingInsertBack() {
     return
   }
   const { book, chapter } = found
-
   // Load the asset by id regardless of status; listNarrativeAssets with
   // status=null returns all assets (no status filter applied).
   const asset = listNarrativeAssets({ status: null })
@@ -10715,7 +9544,6 @@ function tryApplyPendingInsertBack() {
     quickNoteStatus.value = '素材已被删除,已取消插入'
     return
   }
-
   const run = () => {
     nextTick(() => nextTick(() => {
       const ok = performInsertAtChapter(chapter, asset)
@@ -10724,22 +9552,18 @@ function tryApplyPendingInsertBack() {
       return ok
     }))
   }
-
   if (selectedBookId.value !== book.id) {
     openBookAtChapter(book.id, chapter.id)
     run()
     return
   }
-
   if (selectedChapterId.value !== chapter.id) {
     selectChapter(chapter.id)
     run()
     return
   }
-
   run()
 }
-
 function captureWritingScrollState() {
   const scrollElement = notebookEditorRef.value?.getScrollElement?.()
   return {
@@ -10747,7 +9571,6 @@ function captureWritingScrollState() {
     left: scrollElement?.scrollLeft || 0
   }
 }
-
 function restoreWritingScrollState(snapshot) {
   if (!snapshot) return
   nextTick(() => requestAnimationFrame(() => {
@@ -10758,11 +9581,9 @@ function restoreWritingScrollState(snapshot) {
     }
   }))
 }
-
 function onWritingCompositionEnd() {
   writingAgentHost.notifyCompositionEnd()
 }
-
 function onWritingBeforeInput(event) {
   // Teleport 的推演草稿/输入区实际挂在编辑器 widget 内，beforeinput 会沿
   // Editor 根的 capture 监听器经过。中文引号转换只能接管 ProseMirror 正文，
@@ -10781,6 +9602,7 @@ function onWritingBeforeInput(event) {
     }
     return
   }
+  if (currentBook.value?.manuscriptLanguage === 'en' || (!currentBook.value?.manuscriptLanguage && inferWritingLanguage(getEditorText()) === 'en')) return
   const editor = notebookEditorRef.value
   const selection = editor?.getSelection?.()
   const insertion = buildChineseQuoteInsertion({
@@ -10800,17 +9622,14 @@ function onWritingBeforeInput(event) {
   if (insertion.text && !editor.insertPlainText(insertion.text)) return
   editor.setSelection(insertion.caret, insertion.caret)
 }
-
 function onWritingPaste() {
   writingAgentHost.notifyPaste()
 }
-
 function handleNotebookScrollOwner(event = {}) {
   // 光标越过视口边缘时浏览器会自动跟随滚动；这仍属于 cursor dwell，
   // 不能把刚排入的联想取消。只有 wheel/touch/滚动条这类显式浏览动作才暂停。
   if (event.source === 'user') writingAgentHost.notifyUserScroll()
 }
-
 function onNotebookCompositionChange(active, meta = {}) {
   if (active) {
     writingAgentHost.notifyCompositionStart()
@@ -10822,16 +9641,13 @@ function onNotebookCompositionChange(active, meta = {}) {
   }
   onWritingCompositionEnd()
 }
-
 function onNotebookCommandMenuChange(open) {
   notebookCommandMenuOpen.value = Boolean(open)
   writingAgentHost.notifyCommandMenu(open)
 }
-
 function handleBlockedStructureEdit() {
-  authoringTask.notify('文本块边界受当前场与批注保护；请用右键菜单显式拆分、合并或移动文本块')
+  authoringTask.notify(tr('文本块边界受当前场与批注保护；请用右键菜单显式拆分、合并或移动文本块'))
 }
-
 // 行内助手的主来源窄接口:落笔处身份(ghost target)、书与光标只在此读一次,
 // 调度 payload 与请求快照(getSnapshot)共用,不再各自读 markdownContent/target。
 function readWritingAgentSource(cursorPos = copilotCursorPos.value) {
@@ -10839,7 +9655,6 @@ function readWritingAgentSource(cursorPos = copilotCursorPos.value) {
   const book = books.value.find((item) => String(item.id) === String(target.projectId))
   return { cursorPos, target, book }
 }
-
 function buildPassiveAgentInput(cursorPos) {
   const { target, book } = readWritingAgentSource(cursorPos)
   const currentNodeText = notebookEditorActive.value
@@ -10864,7 +9679,6 @@ function buildPassiveAgentInput(cursorPos) {
     currentNodeEmpty: !currentNodeText.trim()
   }
 }
-
 function readLiveWritingCursorSnapshot() {
   if (notebookEditorActive.value) {
     const snapshot = readLiveWritingSelectionSnapshot()
@@ -10883,14 +9697,12 @@ function readLiveWritingCursorSnapshot() {
     text: selectionEnd > selectionStart ? text.slice(selectionStart, selectionEnd) : ''
   }
 }
-
 // 光标同步与工具栏选区状态的页面耦合点;调度/取消决策不再进页面。
 function syncCursorAndSelection(options = {}) {
   const snapshot = writingAgentHost.syncCursor(options)
   selectedText.value = snapshot.text
   return snapshot
 }
-
 function acceptWritingSuggestion(mode = 'all') {
   if (notebookEditorActive.value && notebookEditorRef.value) {
     const inserted = writingAgentPeek(mode)
@@ -10913,7 +9725,7 @@ function acceptWritingSuggestion(mode = 'all') {
       }
     })
     if (outcome === 'uncertain') {
-      authoringTask.notify('采纳结果未确认，请检查正文；可用撤销核对')
+      authoringTask.notify(tr('采纳结果未确认，请检查正文；可用撤销核对'))
     }
     return
   }
@@ -10947,7 +9759,6 @@ function acceptWritingSuggestion(mode = 'all') {
     }
   })
 }
-
 function retryCopilotSuggestion() {
   syncCursorAndSelection()
   if (copilotManualTrigger() === false) return
@@ -10956,11 +9767,9 @@ function retryCopilotSuggestion() {
     else editorRef.value?.focus()
   })
 }
-
 function clipboardReadAvailable() {
   return typeof navigator !== 'undefined' && typeof navigator.clipboard?.readText === 'function'
 }
-
 function refreshNotebookCommandAvailability() {
   const resolved = notebookEditorRef.value?.getCommandAvailability?.() || {}
   notebookCommandAvailability.value = {
@@ -10970,12 +9779,10 @@ function refreshNotebookCommandAvailability() {
   }
   return notebookCommandAvailability.value
 }
-
 function onNotebookReady() {
   scheduleAnnotationLayout()
   nextTick(refreshNotebookCommandAvailability)
 }
-
 function clampContextMenuPosition() {
   const element = contextMenuRef.value
   if (!element || !contextMenu.value.show) return
@@ -11011,15 +9818,12 @@ function clampContextMenuPosition() {
   contextMenu.value.x = Math.round(clampedVisualX / scale)
   contextMenu.value.y = Math.round(clampedVisualY / scale)
 }
-
 function handleContextMenuViewportChange() {
   if (contextMenu.value.show) nextTick(clampContextMenuPosition)
 }
-
 function contextMenuKeyboardItems() {
   return Array.from(contextMenuRef.value?.querySelectorAll?.('.ctx-item:not(:disabled)') || [])
 }
-
 function focusContextMenuItem(index = 0) {
   const items = contextMenuKeyboardItems()
   if (!items.length) {
@@ -11030,7 +9834,6 @@ function focusContextMenuItem(index = 0) {
   items[safeIndex]?.focus?.({ preventScroll: true })
   return true
 }
-
 function closeContextMenuFromKeyboard() {
   if (!contextMenu.value.show) return
   const snapshot = { ...contextMenu.value }
@@ -11041,19 +9844,16 @@ function closeContextMenuFromKeyboard() {
   if (!restoreContextMenuTarget(snapshot)) return
   notebookEditorRef.value?.focus?.({ scrollIntoView: false })
 }
-
 function handleContextMenuKeydown(event) {
   if (!contextMenu.value.show || isWritingCompositionKey(event)) return
   const items = contextMenuKeyboardItems()
   const currentIndex = items.indexOf(document.activeElement)
-
   if (event.key === 'Escape') {
     event.preventDefault()
     event.stopPropagation()
     closeContextMenuFromKeyboard()
     return
   }
-
   if (['ArrowDown', 'ArrowUp', 'Home', 'End', 'Tab'].includes(event.key)) {
     event.preventDefault()
     event.stopPropagation()
@@ -11064,7 +9864,6 @@ function handleContextMenuKeydown(event) {
     focusContextMenuItem((currentIndex < 0 ? (direction > 0 ? -1 : 0) : currentIndex) + direction)
     return
   }
-
   // 菜单显示时键盘 owner 必须是菜单。即使浏览器/测试环境没有及时把
   // focus 移到按钮，也不能让 Backspace、正文字符或 Ctrl/Cmd+Z 穿透到
   // 仍保存着旧 selection 的 ProseMirror。
@@ -11074,14 +9873,12 @@ function handleContextMenuKeydown(event) {
     focusContextMenuItem(0)
     return
   }
-
   const commandKey = (event.ctrlKey || event.metaKey) && ['z', 'y', 'x', 'v'].includes(event.key.toLowerCase())
   if (commandKey || ['Backspace', 'Delete'].includes(event.key)) {
     event.preventDefault()
     event.stopPropagation()
   }
 }
-
 async function writeClipboardText(value) {
   const text = String(value || '')
   if (typeof navigator !== 'undefined' && typeof navigator.clipboard?.writeText === 'function') {
@@ -11104,18 +9901,16 @@ async function writeClipboardText(value) {
   if (!copied) throw new Error('clipboard-write-unavailable')
   return true
 }
-
 async function readClipboardText() {
   if (!clipboardReadAvailable()) throw new Error('clipboard-read-unavailable')
   return navigator.clipboard.readText()
 }
-
 function restoreContextMenuTarget(snapshot, { requireCurrentDocument = true, scrollIntoView = false } = {}) {
   const revisionStale = requireCurrentDocument
     && String(snapshot?.documentRevision || '') !== String(currentDocumentRevision())
   if (revisionStale) {
     notebookEditorRef.value?.focus?.({ scrollIntoView: false })
-    authoringTask.notify('正文已变化，请在目标位置重新打开菜单')
+    authoringTask.notify(tr('正文已变化，请在目标位置重新打开菜单'))
     return false
   }
   if (!snapshot?.selectionBookmark) {
@@ -11127,18 +9922,16 @@ function restoreContextMenuTarget(snapshot, { requireCurrentDocument = true, scr
   if (!restored) {
     // 书签 resolve 失败（文档结构变了）也归还焦点。
     notebookEditorRef.value?.focus?.({ scrollIntoView: false })
-    authoringTask.notify('原选区已失效，请重新选择后操作')
+    authoringTask.notify(tr('原选区已失效，请重新选择后操作'))
     return false
   }
   return true
 }
-
 function restoreEditorAfterContextMenu(snapshot) {
   const restored = restoreContextMenuTarget(snapshot, { scrollIntoView: false })
   nextTick(() => notebookEditorRef.value?.focus?.({ scrollIntoView: false }))
   return restored
 }
-
 function showContextMenu(e, meta = {}) {
   if (editorMode.value !== 'wysiwyg' || !notebookEditorRef.value) return
   writingAgentHost.notifyContextMenuOpen()
@@ -11174,17 +9967,15 @@ function showContextMenu(e, meta = {}) {
     focusContextMenuItem(0)
   })
 }
-
 async function ctxAction(action) {
   if (editorMode.value !== 'wysiwyg' || !notebookEditorRef.value) return false
   const snapshot = { ...contextMenu.value }
   contextMenu.value.show = false
-  const mutatesDocument = ['undo', 'redo', 'delete', 'cut', 'paste', 'splitUnit', 'mergePreviousUnit', 'moveUnitUp', 'moveUnitDown'].includes(action)
+  const mutatesDocument = ['undo', 'redo', 'delete', 'cut', 'paste', 'splitUnit', 'mergePreviousUnit', 'mergeNextUnit', 'moveUnitUp', 'moveUnitDown'].includes(action)
   if (mutatesDocument && rejectLockedNotebookMutation()) {
     restoreEditorAfterContextMenu(snapshot)
     return false
   }
-
   const availabilityKey = action === 'delete' ? 'deleteSelection' : action
   if (
     ['cut', 'copy', 'paste', 'delete'].includes(action)
@@ -11193,7 +9984,6 @@ async function ctxAction(action) {
     restoreEditorAfterContextMenu(snapshot)
     return false
   }
-
   try {
     if (action === 'copy') {
       await writeClipboardText(snapshot.selectedText)
@@ -11207,7 +9997,7 @@ async function ctxAction(action) {
     if (action === 'paste') {
       const clipboardText = await readClipboardText()
       if (!clipboardText) {
-        authoringTask.notify('剪贴板里没有可粘贴的文本')
+        authoringTask.notify(tr('剪贴板里没有可粘贴的文本'))
         restoreEditorAfterContextMenu(snapshot)
         return false
       }
@@ -11216,34 +10006,33 @@ async function ctxAction(action) {
     }
   } catch {
     authoringTask.notify(action === 'paste'
-      ? '浏览器未允许读取剪贴板，请使用系统粘贴快捷键'
-      : '复制到剪贴板失败，请使用系统快捷键')
+      ? tr('浏览器未允许读取剪贴板，请使用系统粘贴快捷键')
+      : tr('复制到剪贴板失败，请使用系统快捷键'))
     restoreEditorAfterContextMenu(snapshot)
     return false
   }
-
   if (action === 'undo') return undoNotebookEdit()
   if (action === 'redo') return redoNotebookEdit()
   if (action === 'selectAll') return Boolean(notebookEditorRef.value.selectAll?.())
   if (!restoreContextMenuTarget(snapshot)) return false
+  if (action === 'reviewBlock') { freezeReviewSource(); openReviewPanel({ goalMode: true }); return openInspectorTool('ai') }
+  if (action === 'imageBlock') return openIllustrator()
   if (action === 'delete') return Boolean(notebookEditorRef.value.deleteSelection?.())
   if (action === 'splitUnit') return Boolean(notebookEditorRef.value.splitWritingUnit?.())
   if (action === 'mergePreviousUnit') return Boolean(notebookEditorRef.value.mergeWritingUnit?.('previous'))
+  if (action === 'mergeNextUnit') return Boolean(notebookEditorRef.value.mergeWritingUnit?.('next'))
   if (action === 'moveUnitUp') return Boolean(notebookEditorRef.value.moveWritingUnit?.('up'))
   if (action === 'moveUnitDown') return Boolean(notebookEditorRef.value.moveWritingUnit?.('down'))
   return false
 }
-
 function getEditorText() {
   return markdownToPlainText(markdownContent.value || '')
 }
-
 function onNotebookMarkdown(markdown) {
   markdownContent.value = String(markdown || '')
   editorContent.value = markdownToHtml(markdownContent.value)
   onContentChange()
 }
-
 function onNotebookDocumentUpdate(document, transition = null) {
   const previousDocument = writingDocument.value
   previousNotebookDocument = previousDocument
@@ -11256,7 +10045,6 @@ function onNotebookDocumentUpdate(document, transition = null) {
   scheduleAnnotationLayout()
   nextTick(refreshNotebookCommandAvailability)
 }
-
 function onNotebookUnitTransition(transition) {
   const structural = ['split', 'merge', 'move', 'delete', 'clear', 'replace-all'].includes(String(transition?.type || ''))
   const beforeDocument = previousNotebookDocument
@@ -11306,17 +10094,17 @@ function onNotebookUnitTransition(transition) {
   markRewriteCandidatesStale()
   scheduleAnnotationLayout()
 }
-
 // 文档单元顺序（投影锚点解析用）。
 function documentUnitOrder() {
   return (Array.isArray(writingDocument.value?.content) ? writingDocument.value.content : [])
     .map((unit) => unit?.attrs?.unitId)
     .filter(Boolean)
 }
-
 function onNotebookSelectionChange(selection) {
   const transactionOwned = writingAgentHost.isAdoptionInFlight() || applyingAtomicNotebookHistory
   notebookSelection.value = selection
+  if (!transactionOwned && !blockAdoptionBusy.value) clearAdoptionImpact()
+  if (!transactionOwned && !authoringTaskBusy.value && !sceneLaboratory.open && !interventionComposer.open) blockWorkflow.followSelection(selection)
   if (inspectorOpen.value && activeInspectorTool.value === 'ai' && activeWritingPane.value === 'main') {
     const currentInvocation = captureMainKnowledgeAssistantInvocation()
     if (currentInvocation) knowledgeAssistantInvocation.value = currentInvocation
@@ -11340,7 +10128,6 @@ function onNotebookSelectionChange(selection) {
     ))?.id || null
   }
 }
-
 function positionSelectionActions(selection) {
   // 画师是覆盖整个写作工作台的 modal owner。编辑器在失焦和图片加载时
   // 仍可能补发 selectionchange；这些迟到事件不能让正文浮条穿透到画师上层。
@@ -11390,7 +10177,6 @@ function positionSelectionActions(selection) {
     hideSelectionActions()
   }
 }
-
 function handleWritingWorkspaceScroll(event) {
   const scrollTarget = event?.target instanceof Element ? event.target : null
   if (scrollTarget && contextMenuRef.value?.contains?.(scrollTarget)) return
@@ -11400,11 +10186,9 @@ function handleWritingWorkspaceScroll(event) {
   positionSelectionActions(notebookEditorRef.value?.getSelection?.())
   scheduleAnnotationLayout()
 }
-
 function hideSelectionActions() {
   selectionActionsVisible.value = false
 }
-
 function dismissSelectionActions(event) {
   const target = event.target instanceof Element ? event.target : null
   // U03：搜索面板内的点击（含关闭）不视为"放弃选区"——面板关闭后如果
@@ -11412,35 +10196,29 @@ function dismissSelectionActions(event) {
   if (target?.closest('.writing-selection-actions, .writing-notebook-editor__surface, [data-test="authoring-search-panel"]')) return
   hideSelectionActions()
 }
-
 function openAnnotationFromSelectionMenu() {
   hideSelectionActions()
   openAnnotationInspector()
 }
-
 function captureSelectionFromMenu() {
   hideSelectionActions()
   captureSelectionAsAsset()
 }
-
 const quickAiRewriteInstructions = {
   'ai-rewrite-previous': '改写上一段，保持事实、视角和人物语气不变，改善句式、节奏与上下文衔接。',
   'ai-expand-previous': '扩写上一段，补足必要动作、感官和因果信息，不添加无依据的新设定，不重复已有描写。',
   'ai-shorten-previous': '精简上一段，删除重复解释、弱信息和拖沓动作，保留关键事实、人物语气与必要意象。'
 }
-
 async function handleNotebookWritingCommand(command = {}) {
   if (command.id === 'ai-continue') {
     openBlockComposer({ ...notebookSelection.value, ...command })
     return
   }
-
   if (command.id === 'ai-review-chapter') {
     freezeReviewSource()
     openReviewPanel()
     return
   }
-
   const instruction = quickAiRewriteInstructions[command.id]
   const previousNode = command.previousNode
   const previousNodeId = previousNode?.nodeId
@@ -11448,13 +10226,11 @@ async function handleNotebookWritingCommand(command = {}) {
     quickNoteStatus.value = '上一段没有可交给 AI 修改的正文。'
     return
   }
-
   const target = getNodeRewriteTarget(previousNodeId)
   if (!target?.text?.trim()) {
     quickNoteStatus.value = '无法定位上一段，请把光标放回正文后重试。'
     return
   }
-
   resetRewriteState()
   const context = buildFullNodeAnnotationContext(target)
   const annotation = addAnnotation({
@@ -11471,7 +10247,6 @@ async function handleNotebookWritingCommand(command = {}) {
   scheduleAnnotationLayout()
   await generateRewriteCandidates(rewriteTarget.value)
 }
-
 function openAnnotationInspector() {
   const context = getAnnotationSelectionContext()
   const scrollState = captureWritingScrollState()
@@ -11490,12 +10265,10 @@ function openAnnotationInspector() {
     restoreWritingScrollState(scrollState)
   }))
 }
-
 function handleInlineAnnotationClick(annotationId) {
   const annotation = activeEditorAnnotations.value.find((item) => item.id === annotationId)
   if (annotation) locateAnnotation(annotation)
 }
-
 function openWorldbookMentionDetail(payload) {
   const entryId = typeof payload === 'object' ? payload?.entryId : payload
   const entryIds = typeof payload === 'object' && Array.isArray(payload?.entryIds)
@@ -11511,29 +10284,24 @@ function openWorldbookMentionDetail(payload) {
   if (!openInspectorTool('worldbook')) return
   if (entryIds.length === 1) nextTick(() => { inspectorWorldbookEntryId.value = entryIds[0] })
 }
-
 function getWritingNodeText(node) {
   return (node?.content || []).map((item) => item?.text || '').join('')
 }
-
 function getWritingNodeById(nodeId) {
   if (!nodeId) return null
   return (writingDocument.value?.content || [])
     .flatMap((unit) => unit?.content || [])
     .find((node) => node?.attrs?.nodeId === nodeId) || null
 }
-
 function getWritingUnitByNodeId(nodeId) {
   return (writingDocument.value?.content || [])
     .find((unit) => (unit.content || []).some((node) => node?.attrs?.nodeId === nodeId)) || null
 }
-
 function buildRewriteSelectionNodes(startNodeId, endNodeId, selection) {
   const descriptors = getCurrentWritingNodeDescriptors()
   const startIndex = descriptors.findIndex((node) => node.nodeId === startNodeId)
   const endIndex = descriptors.findIndex((node) => node.nodeId === endNodeId)
   if (startIndex < 0 || endIndex < startIndex) return []
-
   const notebook = notebookEditorActive.value && notebookSelection.value === selection
   const startEditorNode = notebookEditorRef.value?.findNodeRange?.(startNodeId)
   const endEditorNode = notebookEditorRef.value?.findNodeRange?.(endNodeId)
@@ -11545,7 +10313,6 @@ function buildRewriteSelectionNodes(startNodeId, endNodeId, selection) {
   const endOffset = notebook
     ? Math.max(0, Number(selection.to || endEditorNode?.from || 0) - Number(endEditorNode?.from || 0))
     : Math.max(0, Number(selection.end || 0) - last.start)
-
   return descriptors.slice(startIndex, endIndex + 1).map((node, index, selectedNodes) => {
     const isFirst = index === 0
     const isLast = index === selectedNodes.length - 1
@@ -11579,13 +10346,11 @@ function buildRewriteSelectionNodes(startNodeId, endNodeId, selection) {
     }
   })
 }
-
 function getCurrentRewriteTarget() {
   if (!selectedChapterId.value) return null
   const selection = readLiveWritingSelectionSnapshot()
   const block = getWritingBlockAtPosition(selection.start, markdownContent.value)
   if (!block?.nodeId) return null
-
   if (selection.hasSelection && selection.text.trim()) {
     const notebookRange = notebookEditorActive.value ? notebookSelection.value : null
     const startNodeId = notebookRange?.startNodeId || selection.nodeId || block.nodeId
@@ -11634,7 +10399,6 @@ function getCurrentRewriteTarget() {
       documentRevision: Number(writingDocument.value?.revision || 0)
     }
   }
-
   return {
     kind: 'block',
     chapterId: selectedChapterId.value,
@@ -11648,7 +10412,6 @@ function getCurrentRewriteTarget() {
     documentRevision: currentDocumentRevision()
   }
 }
-
 function getNodeRewriteTarget(nodeId) {
   if (!selectedChapterId.value || !nodeId) return null
   const node = getCurrentWritingNodeDescriptors().find((item) => item.nodeId === nodeId)
@@ -11666,29 +10429,24 @@ function getNodeRewriteTarget(nodeId) {
     documentRevision: Number(writingDocument.value?.revision || 0)
   }
 }
-
 function getRewriteTargetFromAnnotation(annotation) {
   if (!annotation || !selectedChapterId.value) return null
   const resolved = resolveWritingAnnotation(annotation, writingDocument.value)
   if (!resolved || resolved.status === 'orphaned') return null
-
   const startNodeId = resolved.range?.start?.nodeId || resolved.target?.nodeId
   const endNodeId = resolved.range?.end?.nodeId || startNodeId
   if (!startNodeId || startNodeId !== endNodeId) return null
-
   const node = getWritingNodeById(startNodeId)
   const unit = getWritingUnitByNodeId(startNodeId)
   const nodeText = getWritingNodeText(node)
   const rawStart = resolved.range?.start?.offset ?? resolved.selector?.start
   const rawEnd = resolved.range?.end?.offset ?? resolved.selector?.end
   if (!Number.isFinite(Number(rawStart)) || !Number.isFinite(Number(rawEnd))) return null
-
   const startOffset = Math.max(0, Math.min(nodeText.length, Number(rawStart)))
   const endOffset = Math.max(startOffset, Math.min(nodeText.length, Number(rawEnd)))
   if (startOffset === 0 && endOffset === nodeText.length) {
     return getNodeRewriteTarget(startNodeId)
   }
-
   const start = getWritingMarkdownPosition(writingDocument.value, startNodeId, startOffset)
   const end = getWritingMarkdownPosition(writingDocument.value, startNodeId, endOffset)
   const editorNode = notebookEditorRef.value?.findNodeRange?.(startNodeId)
@@ -11711,76 +10469,42 @@ function getRewriteTargetFromAnnotation(annotation) {
     documentRevision: Number(writingDocument.value?.revision || 0)
   }
 }
-
 function getCurrentRewriteComparison(targetOverride = null) {
   const target = targetOverride || rewriteTarget.value
-  if (!target) return null
-  if (target.kind === 'multi-selection') {
-    const nodes = (target.nodes || []).map((targetNode) => {
-      const nodeId = targetNode.nodeId
-      const node = getWritingNodeById(nodeId)
-      const unit = getWritingUnitByNodeId(nodeId)
-      const fullText = getWritingNodeText(node)
-      const text = fullText.slice(
-        Math.max(0, Number(targetNode.startOffset || 0)),
-        Math.max(Number(targetNode.startOffset || 0), Number(targetNode.endOffset ?? fullText.length))
-      )
-      return {
-        unitId: unit?.attrs?.unitId || targetNode.unitId || null,
-        unitRevision: Number(unit?.attrs?.unitRevision ?? targetNode.unitRevision ?? 0),
-        nodeId,
-        nodeRevision: Number(node?.attrs?.nodeRevision ?? 0),
-        text
-      }
-    })
-    return {
-      chapterId: selectedChapterId.value,
-      documentRevision: Number(writingDocument.value?.revision || 0),
-      nodes
-    }
-  }
-  const nodeId = target.nodeId
-  const node = getWritingNodeById(nodeId)
-  const unit = getWritingUnitByNodeId(nodeId)
-  const nodeText = getWritingNodeText(node)
-  const hasLocalOffsets = target.startOffset != null
-    && target.endOffset != null
-    && Number.isFinite(Number(target.startOffset))
-    && Number.isFinite(Number(target.endOffset))
-  const text = target.kind !== 'selection'
-    ? nodeText
-    : hasLocalOffsets
-      ? nodeText.slice(
-          Math.max(0, Number(target.startOffset)),
-          Math.max(Number(target.startOffset), Number(target.endOffset))
-        )
-      : target.range
-        ? markdownContent.value.slice(target.range.start, target.range.end)
-        : ''
-  return {
-    chapterId: selectedChapterId.value,
-    documentRevision: Number(writingDocument.value?.revision || 0),
-    nodes: [{
-      unitId: unit?.attrs?.unitId || target.unitId || null,
-      unitRevision: Number(unit?.attrs?.unitRevision ?? target.unitRevision ?? 0),
-      nodeId,
-      nodeRevision: Number(node?.attrs?.nodeRevision ?? 0),
-      text
-    }],
-    unitId: unit?.attrs?.unitId || target.unitId || null,
-    unitRevision: Number(unit?.attrs?.unitRevision ?? target.unitRevision ?? 0),
-    nodeId,
-    nodeRevision: Number(node?.attrs?.nodeRevision ?? 0),
-    text
-  }
+  return compareWritingRewriteTarget({ document: writingDocument.value, target, chapterId: selectedChapterId.value, markdown: markdownContent.value })
 }
-
+function buildDualReviewRewriteTarget(invocation, finding) {
+  const source = dualPaneRef.value?.captureReviewSource?.()
+  if (!source || String(source.documentId) !== String(invocation?.documentId)) return null
+  return buildAuthoringReviewRewriteTarget(source, finding)
+}
+function getDualRewriteComparison(target) {
+  const source = dualPaneRef.value?.captureReviewSource?.()
+  return compareAuthoringReviewRewriteTarget(source, target)
+}
+function commitDualRewriteCandidate(candidate, target) {
+  if (dualPaneRef.value?.prepareClose?.() === false) return { ok: false, message: tr('副栏原文保存失败，尚未采用候选。') }
+  const source = dualPaneRef.value?.captureReviewSource?.()
+  if (!source || String(source.documentId) !== String(target.documentId)) return { ok: false, stale: true, message: tr('副栏原文已经变化，请重新审稿。') }
+  if (!recordDestructiveWritingProtection({ ...source, operation: 'review-rewrite', transactionId: candidate.id })) {
+    return { ok: false, message: tr('无法保存改写前版本，正文没有变化。') }
+  }
+  const patches = candidate.patches || [{
+    nodeId: target.nodeId,
+    range: { startOffset: target.startOffset, endOffset: target.endOffset },
+    baseText: target.text,
+    replacement: candidate.text
+  }]
+  if (dualPaneRef.value?.replaceReviewRanges?.(patches) !== true) return { ok: false, stale: true, message: tr('副栏没有接受这次修改，请重新审稿。') }
+  reviewRewriteSavePending.value = dualPaneRef.value?.prepareClose?.() === false
+  if (reviewRewriteSavePending.value) authoringTask.notify(tr('改写已进入副栏，但保存失败；请在审稿结果中重试保存'))
+  return { ok: true }
+}
 function commitRewriteCandidate(candidate, target) {
   if (rejectLockedNotebookMutation()) return { ok: false, silent: true }
   if (!protectCurrentRewrite(candidate)) {
-    return { ok: false, message: '无法保存改写前版本，正文没有变化。' }
+    return { ok: false, message: tr('无法保存改写前版本，正文没有变化。') }
   }
-
   const before = markdownContent.value
   let applied = false
   if (notebookEditorActive.value && candidate.kind === 'multi-selection') {
@@ -11809,7 +10533,7 @@ function commitRewriteCandidate(candidate, target) {
         baseText: candidate.baseText
       }]
     if (actions.some((action) => !action.range)) {
-      return { ok: false, message: '候选缺少可应用的正文范围，请重新生成。' }
+      return { ok: false, message: tr('候选缺少可应用的正文范围，请重新生成。') }
     }
     const transactionDocumentId = wt3ActiveDoc.value?.id || selectedChapterId.value
     const transaction = applyWritingAgentTransaction(before, actions, {
@@ -11822,7 +10546,7 @@ function commitRewriteCandidate(candidate, target) {
         ok: false,
         stale: true,
         reason: transaction.reason,
-        message: '正文已变化，候选没有应用。'
+        message: tr('正文已变化，候选没有应用。')
       }
     }
     markdownContent.value = transaction.content
@@ -11830,16 +10554,17 @@ function commitRewriteCandidate(candidate, target) {
     onContentChange()
     applied = true
   }
-
   return applied
     ? { ok: true }
-    : { ok: false, message: '编辑器没有接受这次改写，请重新生成。' }
+    : { ok: false, message: tr('编辑器没有接受这次改写，请重新生成。') }
 }
-
 function freezeReviewSource() {
   freezeReviewWorkflow(captureActiveReviewSource(), captureCurrentWritingSurface())
 }
-
+function beforeInspectorToolSelect(tool) {
+  if (tool === 'ai') freezeReviewSource()
+  freezeWritingSurfaceBeforeToolSelect(tool)
+}
 function captureAuthoringSearchLiveSources() {
   const sources = [captureMainDocumentSource(), dualPaneRef.value?.captureSearchSource?.()]
     .filter((source) => source?.document && String(source.projectId || '') === String(selectedBookId.value || ''))
@@ -11853,7 +10578,6 @@ function captureAuthoringSearchLiveSources() {
     }))
   return sources
 }
-
 async function selectMainSearchTarget(finding) {
   const target = finding?.target || {}
   if (target.sourceKind === 'manuscript') {
@@ -11880,7 +10604,6 @@ async function selectMainSearchTarget(finding) {
   if (selected) notebookEditorRef.value?.focus?.()
   return Boolean(selected)
 }
-
 function persistSearchEditorsBeforeReplace(setError) {
   if (historyInteractionLocked.value || writingCompositionActive.value || dualCompositionActive.value) {
     setError('正文正在输入或提交，请完成当前操作后再替换。')
@@ -11896,13 +10619,12 @@ function persistSearchEditorsBeforeReplace(setError) {
   }
   return true
 }
-
 function createSearchProtectionSnapshots(plan, book, index) {
   for (const chapterPlan of plan.chapters || []) {
     const chapter = (book.chapters || []).find((item) => String(item?.id || '') === String(chapterPlan.chapterId || ''))
     const source = index?.manuscripts?.find((item) => String(item?.chapterId || '') === String(chapterPlan.chapterId || ''))
     if (!chapter || !source?.document) return false
-    const protection = recordWritingProtectionSnapshot({
+    const protection = authoringHistory.recordProtection({
       chapterId: chapter.id,
       chapterTitle: chapter.title,
       reason: 'before-rewrite',
@@ -11916,7 +10638,6 @@ function createSearchProtectionSnapshots(plan, book, index) {
   }
   return true
 }
-
 function reloadMainChapterAfterSearchReplace(chapter) {
   if (!chapter || wt3ActiveDoc.value) return
   currentChapterTitle.value = chapter.title || ''
@@ -11930,7 +10651,6 @@ function reloadMainChapterAfterSearchReplace(chapter) {
   loadChapterSnapshots(chapter.id)
   fenceNotebookHistory()
 }
-
 function afterSearchReplace({ applied, latestBook, nextBooks }) {
   for (const chapterReceipt of applied.receipt.chapters || []) {
     const beforeChapter = (latestBook.chapters || []).find((item) => String(item.id) === String(chapterReceipt.chapterId))
@@ -11943,7 +10663,7 @@ function afterSearchReplace({ applied, latestBook, nextBooks }) {
       nextDocument: afterChapter.editorDocument,
       source: 'search-replace'
     })
-    if (entries.length) appendWritingBlockHistory(entries)
+    if (entries.length) authoringHistory.appendBlockEntries(entries)
     rememberPendingObserverNodes(chapterReceipt.chapterId, (chapterReceipt.changedNodes || []).map((node) => ({
       nodeId: node.nodeId,
       text: node.afterText,
@@ -11951,7 +10671,6 @@ function afterSearchReplace({ applied, latestBook, nextBooks }) {
       unitRevision: Number(afterChapter.editorDocument.content.find((unit) => unit?.attrs?.unitId === node.unitId)?.attrs?.unitRevision || 0)
     })))
   }
-
   books.value = nextBooks
   const nextBook = books.value.find((book) => String(book.id) === String(selectedBookId.value))
   chapters.value = nextBook?.chapters || []
@@ -11971,15 +10690,14 @@ function afterSearchReplace({ applied, latestBook, nextBooks }) {
       })
     }
   }
-  writingBlockHistory.value = selectedChapterId.value ? listWritingBlockHistory(selectedChapterId.value) : []
-  writingSnapshots.value = selectedChapterId.value ? listWritingSnapshots(selectedChapterId.value) : []
+  writingBlockHistory.value = selectedChapterId.value ? authoringHistory.refreshBlockHistory(selectedChapterId.value) : []
+  writingSnapshots.value = selectedChapterId.value ? authoringHistory.refreshSnapshots(selectedChapterId.value) : []
   void gameStore.handleAuthoringProseUndo({
     sourceRefs: applied.receipt.affectedUnitRefs || [],
     revision: currentDocumentRevision(),
     reason: 'search-replace'
   }).catch(() => {})
 }
-
 async function restoreSearchSurface(surface) {
   if (surface?.pane === 'dual') return Boolean(await dualPaneRef.value?.restoreSurfaceState?.(surface))
   let previousEditor = null
@@ -11992,7 +10710,6 @@ async function restoreSearchSurface(surface) {
   }
   return restoreMainWritingSurfaceWhenReady(surface, { previousEditor })
 }
-
 function createAuthoringSearchWorkflow() {
   return useAuthoringSearchWorkflow({
     getSelectedBookId: () => selectedBookId.value,
@@ -12030,7 +10747,6 @@ function createAuthoringSearchWorkflow() {
     afterReplace: (result) => afterSearchReplace(result)
   })
 }
-
 function startRewriteFromAnnotation(annotation) {
   if (!annotation || annotation.status === 'orphaned') return
   const anchoredTarget = getRewriteTargetFromAnnotation(annotation)
@@ -12039,7 +10755,7 @@ function startRewriteFromAnnotation(annotation) {
   nextTick(() => nextTick(() => {
     const target = anchoredTarget || getCurrentRewriteTarget()
     if (!target?.text?.trim()) {
-      rewriteError.value = '这条批注已无法定位到可改写正文。'
+      rewriteError.value = tr('这条批注已无法定位到可改写正文。')
       rewriteTarget.value = { annotationId: annotation.id, text: '' }
       return
     }
@@ -12048,19 +10764,16 @@ function startRewriteFromAnnotation(annotation) {
     scheduleAnnotationLayout()
   }))
 }
-
 function closeAnnotationRewrite() {
   resetRewriteState()
   scheduleAnnotationLayout()
 }
-
 function locateAnnotation(annotation, { tab = 'comments' } = {}) {
   if (!annotation) return
   closeAnnotationComposer({ restoreFocus: false })
   activeAnnotationId.value = annotation.id
   if (!openInspectorTool('annotations', { baseView: tab })) return
   if (annotation.status === 'orphaned') return
-
   const exact = annotation.selector?.exact
   const range = annotation.range
   if (!exact && !range?.exact) return
@@ -12090,14 +10803,12 @@ function locateAnnotation(annotation, { tab = 'comments' } = {}) {
     notebookEditorRef.value?.focus?.()
   })
 }
-
 function handleAnnotationKeydown(event, annotation, index) {
   if (event.key === 'Enter' || event.key === ' ') {
     event.preventDefault()
     locateAnnotation(annotation)
     return
   }
-
   const annotations = marginAnnotations.value
   if (!annotations.length) return
   let nextIndex = index
@@ -12106,13 +10817,11 @@ function handleAnnotationKeydown(event, annotation, index) {
   if (event.key === 'Home') nextIndex = 0
   if (event.key === 'End') nextIndex = annotations.length - 1
   if (nextIndex === index) return
-
   event.preventDefault()
   const cards = Array.from(event.currentTarget?.parentElement?.querySelectorAll('.writing-annotation') || [])
   cards[nextIndex]?.focus()
   activeAnnotationId.value = annotations[nextIndex].id
 }
-
 function onNotebookInput(payload = {}) {
   // Ghost 采纳窗口内：编辑器插入及其 focus 事务都会以普通 'input' 冒出，
   // 这里只同步光标；任何清候选/失效回执/新联想都会把刚要 consume 的建议清空，
@@ -12131,7 +10840,6 @@ function onNotebookInput(payload = {}) {
   }
   writingAgentHost.notifyEditorInput(payload)
 }
-
 function syncMarkdownToEditor({ fenceHistory = true } = {}) {
   editorContent.value = markdownToHtml(markdownContent.value || '')
   if (notebookEditorActive.value) {
@@ -12145,7 +10853,6 @@ function syncMarkdownToEditor({ fenceHistory = true } = {}) {
     }
   }
 }
-
 function syncFromCurrentEditor() {
   if (notebookEditorActive.value) {
     editorContent.value = markdownToHtml(markdownContent.value || '')
@@ -12155,17 +10862,14 @@ function syncFromCurrentEditor() {
     editorContent.value = markdownToHtml(markdownContent.value || '')
   }
 }
-
 function markdownToHtml(md) {
   if (!md) return ''
   return sanitizeHtml(marked.parse(md))
 }
-
 function htmlToMarkdown(html) {
   if (!html) return ''
   return turndownService.turndown(html).replace(/\n{3,}/g, '\n\n')
 }
-
 function markdownToPlainText(md) {
   if (!md) return ''
   if (typeof document === 'undefined') return md
@@ -12173,7 +10877,6 @@ function markdownToPlainText(md) {
   div.innerHTML = markdownToHtml(md)
   return div.innerText || ''
 }
-
 // 点击其他区域关闭右键菜单
 function onGlobalClick() {
   contextMenu.value.show = false
@@ -12184,8 +10887,6 @@ function onGlobalClick() {
   closeShelfContextMenu()
   hasSelection.value = false
 }
-
-
 </script>
 
 <style scoped src="./Writing.scoped.css">

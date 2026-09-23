@@ -1,11 +1,13 @@
 <script setup>
+import { tr, uiLocale } from '../i18n/index.js'
 import { computed, ref, watch, onMounted, onBeforeUnmount, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { marked } from 'marked'
 import { sanitizeHtml } from '../utils/sanitize'
+import WorkbenchIcon from '../components/workbench/WorkbenchIcon.vue'
 
 // 独立全页文档界面（对标 platform.minimaxi.com/docs 的阅读体验）：
-// 顶部返回栏 + 左侧分组章节导航 + 主内容区。不套 AppShell，自成一个页面。
+// 工作区文档标签：保留章节深链接，复用 AppShell 的导航与标签。
 // 章节清单来自 /docs/user-manual/manifest.json（带 group 分组字段），
 // 正文按章节拉取同名 .md，经 marked → sanitizeHtml 渲染。
 
@@ -15,6 +17,8 @@ const router = useRouter()
 const DEFAULT_CHAPTER = 'README'
 
 const manifest = ref(null)
+let manifestToken = 0
+const chapterLanguage = ref(uiLocale.value)
 const manifestError = ref(null)
 const chapterBody = ref('')
 const chapterError = ref(null)
@@ -31,7 +35,8 @@ const currentChapterId = computed(() => {
 // 统一解析到真实章节；同时兜底 URL 里残留的 .md 形式（旧整页跳转留下的地址/书签/历史）。
 function resolveChapter(rawId) {
   if (!manifest.value || !rawId) return null
-  const plain = String(rawId).split(/[?#]/)[0]
+  const requested = String(rawId).split(/[?#]/)[0]
+  const plain = /^10-beta-guide(?:\.md)?$/.test(requested) ? '01-quickstart' : requested
   return (
     manifest.value.chapters.find((c) => c.id === plain) ||
     manifest.value.chapters.find((c) => c.file === plain) ||
@@ -69,14 +74,20 @@ const sanitizedHtml = computed(() => {
 })
 
 async function loadManifest() {
-  if (manifest.value) return
+  const token = ++manifestToken
+  const locale = uiLocale.value
   try {
-    const res = await fetch('/docs/user-manual/manifest.json')
+    const res = await fetch(`/docs/user-manual/${locale === 'en' ? 'en/' : ''}manifest.json`)
     if (!res.ok) throw new Error(`manifest ${res.status}`)
-    manifest.value = await res.json()
+    const data = await res.json()
+    if (token !== manifestToken || locale !== uiLocale.value) return false
+    manifest.value = data
     manifestError.value = null
+    return true
   } catch (e) {
+    if (token !== manifestToken) return false
     manifestError.value = e?.message || String(e)
+    return false
   }
 }
 
@@ -84,13 +95,17 @@ async function loadChapter(chapterId) {
   const meta = resolveChapter(chapterId)
   if (!meta) return
   const token = ++fetchToken.value
+  const locale = uiLocale.value
+  const contentLanguage = locale === 'en' && !meta.chineseOnly ? 'en' : 'zh-CN'
+  chapterBody.value = ''
   chapterLoading.value = true
   chapterError.value = null
   try {
-    const res = await fetch(`/docs/user-manual/${meta.file}`)
+    const res = await fetch(`/docs/user-manual/${contentLanguage === 'en' ? 'en/' : ''}${meta.file}`)
     if (!res.ok) throw new Error(`${meta.file} ${res.status}`)
     const text = await res.text()
     if (token !== fetchToken.value) return
+    chapterLanguage.value = contentLanguage
     chapterBody.value = text
   } catch (e) {
     if (token !== fetchToken.value) return
@@ -101,6 +116,7 @@ async function loadChapter(chapterId) {
 }
 
 function selectChapter(chapterId) {
+  sidebarOpen.value = false
   if (chapterId === currentChapterId.value) return
   router.push({ name: 'docs', params: { chapterId } })
 }
@@ -139,7 +155,7 @@ function retryChapter() {
 function retryManifest() {
   manifest.value = null
   manifestError.value = null
-  loadManifest()
+  void loadManifest().then(ok => { if (ok) return loadChapter(currentChapterId.value) })
 }
 
 function goBack() {
@@ -176,14 +192,12 @@ watch(
 )
 
 // 关闭移动端侧栏
-function closeSidebarOnNavigate() {
-  sidebarOpen.value = false
-}
+
 
 // 章节切换时同步 document.title（App.vue 只管 AppShell 内路由）
 function syncTitle() {
   const title = currentChapter.value?.title || '使用指南'
-  document.title = `${title} - Pinax 文档`
+  document.title = `${tr(title)} - Pinax ${tr('文档')}`
 }
 
 watch([currentChapterId, currentChapter], () => {
@@ -191,18 +205,28 @@ watch([currentChapterId, currentChapter], () => {
 })
 
 onMounted(async () => {
-  await loadManifest()
-  await loadChapter(currentChapterId.value)
+  if (await loadManifest()) await loadChapter(currentChapterId.value)
+  syncTitle()
+})
+
+watch(uiLocale, async () => {
+  fetchToken.value++
+  manifest.value = null
+  chapterBody.value = ''
+  chapterError.value = null
+  if (await loadManifest()) await loadChapter(currentChapterId.value)
   syncTitle()
 })
 
 onBeforeUnmount(() => {
+  manifestToken++
   fetchToken.value++
 })
 </script>
 
 <template>
   <div class="docs-page" data-test="docs-page">
+    <p v-if="currentChapter?.chineseOnly" role="status">{{ tr('本章目前仅有中文版本。') }}</p>
     <header class="docs-page__head">
       <div class="docs-page__head-inner">
         <button
@@ -211,24 +235,22 @@ onBeforeUnmount(() => {
           data-test="docs-back"
           @click="goBack"
         >
-          ← <span>返回应用</span>
+          <WorkbenchIcon name="arrow-left" :size="16" /><span>{{ tr('返回工作区') }}</span>
         </button>
 
         <button
           type="button"
           class="docs-page__menu-toggle"
-          aria-label="切换章节目录"
-          aria-expanded="sidebarOpen ? 'true' : 'false'"
+          :aria-label="tr(&quot;切换章节目录&quot;)"
+          :aria-expanded="sidebarOpen ? 'true' : 'false'"
           data-test="docs-menu-toggle"
           @click="sidebarOpen = !sidebarOpen"
         >
-          ☰
+          <WorkbenchIcon name="panel-left" :size="16" />
         </button>
 
         <div class="docs-page__brand">
-          <strong>Pinax</strong>
-          <span class="docs-page__brand-sep">/</span>
-          <span>使用指南</span>
+          <span>{{ tr('使用指南') }}</span>
         </div>
 
         <span class="docs-page__chapter-caption">
@@ -239,13 +261,11 @@ onBeforeUnmount(() => {
 
     <div class="docs-page__layout">
       <aside
-        class="docs-page__sidebar"
+        class="docs-page__sidebar workspace-sidebar"
         :class="{ open: sidebarOpen }"
-        aria-label="章节目录"
+        :aria-label="tr(&quot;章节目录&quot;)"
       >
-        <p v-if="manifestError" class="docs-page__hint" role="alert">
-          章节列表加载失败
-          <button type="button" class="docs-page__retry" @click="retryManifest">重试</button>
+        <p v-if="manifestError" class="docs-page__hint" role="alert">{{ tr('章节列表加载失败') }}<button type="button" class="docs-page__retry" @click="retryManifest">{{ tr('重试') }}</button>
         </p>
         <template v-else-if="manifest">
           <nav
@@ -253,25 +273,25 @@ onBeforeUnmount(() => {
             :key="group.name"
             class="docs-page__group"
           >
-            <h3 class="docs-page__group-title">{{ group.name }}</h3>
+            <h3 class="docs-page__group-title workspace-nav-section">{{ group.name }}</h3>
             <ul class="docs-page__list">
               <li v-for="ch in group.chapters" :key="ch.id">
                 <button
                   type="button"
-                  class="docs-page__nav-item"
+                  class="docs-page__nav-item workspace-nav-item"
                   :class="{ 'is-active': ch.id === currentChapter?.id }"
                   :aria-current="ch.id === currentChapter?.id ? 'page' : 'false'"
                   :data-test="`docs-nav-${ch.id}`"
                   @click="selectChapter(ch.id)"
                 >
-                  <span class="docs-page__nav-title">{{ ch.title }}</span>
-                  <span class="docs-page__nav-summary">{{ ch.summary }}</span>
+                  <span class="docs-page__nav-title workspace-nav-label">{{ ch.title }}</span>
+                  <span class="docs-page__nav-summary workspace-nav-meta">{{ ch.summary }}</span>
                 </button>
               </li>
             </ul>
           </nav>
         </template>
-        <p v-else class="docs-page__hint">章节加载中…</p>
+        <p v-else class="docs-page__hint">{{ tr('章节加载中…') }}</p>
       </aside>
 
       <!-- 移动端遮罩 -->
@@ -279,25 +299,24 @@ onBeforeUnmount(() => {
         v-if="sidebarOpen"
         type="button"
         class="docs-page__scrim"
-        aria-label="关闭章节目录"
+        :aria-label="tr(&quot;关闭章节目录&quot;)"
         @click="sidebarOpen = false"
       />
 
       <main class="docs-page__main">
         <article class="docs-page__body" data-test="docs-body">
-          <p v-if="chapterLoading" class="docs-page__hint" role="status">章节加载中…</p>
-          <p v-else-if="chapterError" class="docs-page__hint docs-page__error" role="alert">
-            加载失败：{{ chapterError }}
-            <button type="button" class="docs-page__retry" @click="retryChapter">重试</button>
+          <p v-if="chapterLoading" class="docs-page__hint" role="status">{{ tr('章节加载中…') }}</p>
+          <p v-else-if="chapterError" class="docs-page__hint docs-page__error" role="alert">{{ tr('加载失败：{chapterError}', { chapterError: chapterError }) }}<button type="button" class="docs-page__retry" @click="retryChapter">{{ tr('重试') }}</button>
           </p>
           <div
             v-else-if="chapterBody"
             class="docs-page__content"
             data-test="docs-content"
+            :lang="chapterLanguage"
             v-html="sanitizedHtml"
             @click="onContentClick"
           />
-          <p v-else class="docs-page__hint">无内容</p>
+          <p v-else class="docs-page__hint">{{ tr('无内容') }}</p>
         </article>
       </main>
     </div>
@@ -306,7 +325,9 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .docs-page {
-  min-height: var(--app-viewport-height, 100vh);
+  min-height: 0;
+  height: 100%;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
   background: var(--bg-primary);
@@ -382,7 +403,7 @@ onBeforeUnmount(() => {
 .docs-page__chapter-caption {
   margin-left: auto;
   font-size: 12px;
-  color: var(--text-muted);
+  color: var(--text-secondary);
 }
 
 .docs-page__layout {
@@ -393,8 +414,8 @@ onBeforeUnmount(() => {
 }
 
 .docs-page__sidebar {
-  width: 248px;
-  flex: 0 0 248px;
+  width: var(--workspace-sidebar-width, 240px);
+  flex: 0 0 var(--workspace-sidebar-width, 240px);
   border-right: 1px solid var(--hairline-soft);
   padding: 18px 14px 32px;
   overflow-y: auto;
@@ -435,7 +456,7 @@ onBeforeUnmount(() => {
   color: var(--text-secondary);
   cursor: pointer;
   text-align: left;
-  border-radius: 3px;
+  border-radius: 6px;
   transition: background var(--motion-fast, 140ms), color var(--motion-fast, 140ms);
 }
 
@@ -453,11 +474,11 @@ onBeforeUnmount(() => {
 
 .docs-page__nav-title {
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .docs-page__nav-summary {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--text-muted);
   line-height: 1.45;
 }
@@ -465,6 +486,7 @@ onBeforeUnmount(() => {
 .docs-page__main {
   flex: 1;
   min-width: 0;
+  min-height: 0;
   display: flex;
 }
 
@@ -505,13 +527,11 @@ onBeforeUnmount(() => {
 }
 
 .docs-page__content {
-  font-size: 14px;
-  line-height: 1.75;
-  color: var(--text-primary);
-  /* 铺满视口下 880px 左对齐会留出 ~440px 右空区; 放宽阅读列并居中,
-     空区对称分布, 视觉上不再「右半边是空的」。超宽屏仍有舒适行长上限。 */
-  max-width: 1180px;
+  max-width: 760px;
   margin-inline: auto;
+  font-size: 16px;
+  line-height: 1.9;
+  color: var(--text-primary);
 }
 
 .docs-page__content :deep(h1),
@@ -522,11 +542,11 @@ onBeforeUnmount(() => {
 }
 
 .docs-page__content :deep(h1) {
-  font-size: 26px;
+  font-size: 30px;
   font-weight: 700;
   margin: 0 0 1em;
   padding-bottom: 0.5em;
-  border-bottom: 1px solid var(--hairline-soft);
+  border-bottom: 0;
 }
 
 .docs-page__content :deep(h2) {

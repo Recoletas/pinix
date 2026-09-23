@@ -1,5 +1,8 @@
 name: CI
 
+permissions:
+  contents: read
+
 on:
   push:
   pull_request:
@@ -11,6 +14,7 @@ concurrency:
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
 
     steps:
       - name: Checkout
@@ -53,10 +57,11 @@ jobs:
         run: npm run lint:delta
 
       - name: Run tests
-        run: npm run test:run
+        run: npm run verify:contract
 
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
 
     steps:
       - name: Checkout
@@ -72,6 +77,12 @@ jobs:
         run: npm ci
       - name: Run build
         run: npm run build
+      - name: Authoring build-size gate
+        run: npm run architecture:build-size
+      - name: Architecture structure gate
+        run: npm run architecture:check
+      - name: Build documentation
+        run: npm run docs:build
 
       - name: Check mobile repository invariants
         run: npm run mobile:check
@@ -85,6 +96,10 @@ jobs:
   authoring-smoke:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        journey: [authoring, workspace-backup]
 
     steps:
       - name: Checkout
@@ -111,14 +126,29 @@ jobs:
       # 无密钥作者主路径：欢迎页→诊断导出→导入合成稿→刷新→隐私合同；
       # 网络守卫拦截一切非本机请求，出现任何 provider 外发即失败。
       - name: Run authoring smoke (no model key)
+        if: matrix.journey == 'authoring'
         run: node scripts/ci/authoring-smoke.mjs
         env:
           SMOKE_OUT_DIR: smoke-artifacts
 
+      - name: Run workspace backup smoke (no model key)
+        if: matrix.journey == 'workspace-backup'
+        run: npm run ci:workspace-backup-smoke
+        env:
+          BACKUP_CHECK_OUT_DIR: backup-smoke-artifacts
+
       - name: Upload failure artifacts
-        if: failure()
+        if: failure() && matrix.journey == 'authoring'
         uses: actions/upload-artifact@v4
         with:
           name: authoring-smoke-artifacts
           path: smoke-artifacts/
+          retention-days: 7
+
+      - name: Upload backup failure artifacts
+        if: failure() && matrix.journey == 'workspace-backup'
+        uses: actions/upload-artifact@v4
+        with:
+          name: workspace-backup-smoke-artifacts
+          path: backup-smoke-artifacts/
           retention-days: 7

@@ -1,10 +1,11 @@
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { tr, uiLocale } from './i18n/index.js'
+import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useViewportHeight } from './composables/useViewportHeight'
-import MemoryIndicator from './components/MemoryIndicator.vue'
 import TipBanner from './components/tip/TipBanner.vue'
-import { useGameStore } from './stores/gameStore'
+import { listMemoryCandidates } from './services/memory/memoryCandidates'
+import { commitMemorySnapshot } from './services/memory/memoryHistoryStore'
 import { useThemeStore } from './stores/themeStore.js'
 import { useTipState } from './composables/useTipState'
 import { ensureDefaultImageConfig } from './services/media/imageProviderConfigStore'
@@ -14,23 +15,19 @@ const themeStore = useThemeStore()
 themeStore.initTheme()
 const route = useRoute()
 const router = useRouter()
-const gameStore = useGameStore()
 const tip = useTipState()
 const generationMetaNotice = ref('')
-const hasUserActionMessages = computed(() => {
-  return (gameStore.messages || []).some((message) => (message.role || message.type) === 'user')
-})
-const isExperienceEntryTransition = computed(() => route.name === 'experience' && !hasUserActionMessages.value)
-const showGlobalMemoryIndicator = computed(() => !route.meta?.hideGlobalMemory && !isExperienceEntryTransition.value)
 let noticeTimer = null
 
 useViewportHeight()
 
 function syncDocumentTitle() {
-  const fallbackTitle = route.name === 'welcome' ? '工作台' : String(route.name || 'Pinax')
+  const fallbackTitle = route.name === 'welcome' ? tr('工作台') : String(route.name || 'Pinax')
   const title = String(route.meta?.title || fallbackTitle || 'Pinax').trim()
-  document.title = title ? `${title} - Pinax` : ''
+  document.title = title ? `${tr(title)} - Pinax` : ''
 }
+
+watch(uiLocale, syncDocumentTitle)
 
 function hideNotice() {
   if (noticeTimer) {
@@ -99,12 +96,12 @@ onMounted(() => {
   syncDocumentTitle()
   // Tip 系统绑定 router (category=nav 的 tip 在路由切换时自动 dismiss)
   tip.bindRouter(router)
+  // Keep existing candidates; archive a baseline without confirming anything.
+  commitMemorySnapshot(listMemoryCandidates())
   // Phase D: 首次启动时幂等插入 MiniMax 默认图片配置
   try {
     ensureDefaultImageConfig()
-  } catch (e) {
-    console.warn('[App] ensureDefaultImageConfig failed:', e)
-  }
+  } catch { /* Best-effort fallback intentionally ignores diagnostics. */ }
 })
 
 onBeforeUnmount(() => {
@@ -135,7 +132,6 @@ watch(
           {{ generationMetaNotice }}
         </div>
       </transition>
-      <MemoryIndicator v-if="showGlobalMemoryIndicator" />
       <TipBanner />
     </DesktopProjectGate>
   </div>

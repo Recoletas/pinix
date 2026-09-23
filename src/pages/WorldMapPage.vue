@@ -1,9 +1,18 @@
 <template>
   <div class="world-map-page">
-    <div class="world-map-page__topbar">
-      <SettingsSectionNav />
-      <SettingsReturnToManuscript :worldbook-id="context?.worldbookId || ''" />
-    </div>
+    <SettingsWorkspaceHeader>
+      <SettingsContextBar
+        :model-value="context?.worldbookId || ''"
+        :worldbooks-index="worldStore.worldbooksIndex"
+        :active-worldbook="worldbook"
+        :project-label="context?.book?.title || ''"
+        :project-locked="context?.mode === 'project'"
+        :route-mismatch-notice="context?.notice || ''"
+        @change="id => router.push({ name: 'settings-world-map', query: { worldbookId: String(id) } })"
+      >
+        <template #actions><SettingsReturnToManuscript :worldbook-id="context?.worldbookId || ''" /></template>
+      </SettingsContextBar>
+    </SettingsWorkspaceHeader>
     <div class="world-map-page__body">
       <WorldMapPanel
         v-if="mapContextReady"
@@ -27,14 +36,15 @@ import { useWorldStore } from '../stores/worldStore'
 import { useSettingsProjectContext } from '../composables/useSettingsProjectContext'
 import WorldMapPanel from '../components/geography/WorldMapPanel.vue'
 import PerfOverlay from '../components/debug/PerfOverlay.vue'
-import SettingsSectionNav from '../components/workbench/SettingsSectionNav.vue'
+import SettingsWorkspaceHeader from '../components/workbench/SettingsWorkspaceHeader.vue'
+import SettingsContextBar from '../components/workbench/SettingsContextBar.vue'
 import SettingsReturnToManuscript from '../components/workbench/SettingsReturnToManuscript.vue'
 
 const route = useRoute()
 const router = useRouter()
 const worldStore = useWorldStore()
 // 与另两个设定页共用同一项目上下文解析（bookId -> book.worldbookId，竞态令牌内聚）。
-const { context, worldbook, loading: contextLoading, loadError } = useSettingsProjectContext({ worldStore })
+const { context, worldbook, loadError } = useSettingsProjectContext({ worldStore })
 const mapContextReady = computed(() => {
   if (context.value?.mode === 'global') return Boolean(worldStore.activeWorldbook)
   return Boolean(worldbook.value)
@@ -81,22 +91,19 @@ function openWorldbookImport() {
   /* W4c.5: bounded height + overflow:hidden so the .world-map-page__body
      below becomes a real scroll container (otherwise the inner overflow:auto
      is dead and sticky descendants bind to <html> instead of the page). */
-  height: var(--app-viewport-height, 100vh);
+  height: 100%;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   overflow: hidden;
   background: var(--bg-primary);
   color: var(--text-primary);
-  padding: 12px;
+  padding: 0;
 }
 
-.world-map-page__topbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  flex-shrink: 0;
-}
+
+
+
 
 .world-map-page__body {
   /* Mirror W4b + StructuredSettings .settings-body so the map panel
@@ -105,9 +112,10 @@ function openWorldbookImport() {
   min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 0;
   overflow: auto;
 }
+
 
 .world-map-page__loading {
   margin: 18px 4px;

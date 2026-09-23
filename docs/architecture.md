@@ -41,9 +41,10 @@ nativeStorageMirror durable ack        frozen run / orchestrator / stream
 2. Android 使用 Filesystem 应用私有 Data 目录写两份交替快照；每份有 schema、单调 revision 和内容校验值。模型/研究密钥配置与大体量二进制媒体明确排除，不被复制进恢复快照。
 3. 启动 mount 前读取两槽中最新有效快照，只补回 WebView 工作集中缺失的键，不用旧快照覆盖仍存在的新值；一槽写坏仍可回退。
 4. `setItem/setTextItem/removeItem` 安排后台镜像；正文“已保存”和 Ghost“已采用”额外等待显式 `flushNativeStorageMirror()`。
-5. 落盘失败保留正文恢复稿或 pending adoption，重试不重新生成、不重复插入。
+5. 轻量 JSON 与完整工作区 ZIP 恢复结束后也显式等待 `flushNativeStorageMirror()`；Android 快照失败时 UI 不宣称持久化完成、不自动刷新，并提示用户保持应用打开。
+6. 落盘失败保留正文恢复稿或 pending adoption，重试不重新生成、不重复插入。
 
-这是一条已接核心写作链的可靠迁移桥，不是“全部数据已具备数据库事务”的声明。下一阶段要让世界书、媒体索引和导入恢复逐 owner 返回异步提交回执；跨正文与资料的多 owner 更新仍需恢复日志或明确补偿策略。
+这是一条已接核心写作链与备份恢复确认点的可靠迁移桥，不是“全部数据已具备数据库事务”的声明。普通世界书编辑和所有历史调用者仍需逐 owner 提升为显式异步提交回执；跨正文与资料的多 owner 更新仍需恢复日志或明确补偿策略。
 
 ## 网络决策 ADR-M002
 
@@ -77,5 +78,7 @@ nativeStorageMirror durable ack        frozen run / orchestrator / stream
 `totalChars` 是字符预算，不是精确 token。正文已发生事实、已确认计划、未采纳灵感和备选走法保持原 representation/authority 边界；“截至本章”不自动等价于人物知识。
 
 ## 能力开关与品牌
+
+Android 是当前打包目标；Electron/Forge 打包工具链与旧固定路径 PM2/Nginx 部署配置已移除。Web 保留开发预览和回归能力。`electron/` 中的数据迁移与兼容源码仍由既有回归脚本使用；本仓库不再安装 Electron 或提供桌面打包命令。服务端继续持有 provider 代理与协作 SQLite，不随桌面打包依赖一并删除。
 
 品牌开发值在 `src/config/product.js`，原生 manifest 在 `capacitor.config.json`；`mobile:check` 防止二者关键值漂移（正式换品牌仍应集中提交）。大型地图、漫画/画布、体验和多人协作源码保留，移动发布入口是否开放由后续真实适配证据决定，不能以删代码换轻量。

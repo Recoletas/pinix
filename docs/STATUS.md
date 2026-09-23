@@ -6,12 +6,12 @@
 
 - 仓库：`/home/recoletas/Pinax`
 - 基线主线：`main`（Pinix 单根提交主线，不跟踪 Pinax 上游分支）
-- 当前工作分支：`chore/android-trim-tooling`（未提交工作区；提交/推送须另行 review）
+- 当前工作分支：`chore/android-trim-tooling`（与 `origin` 同步；PR 尚未创建/合并）
 - 上游：`pinax-upstream` → `https://github.com/Recoletas/Pinax.git`
 - 推送远端：`origin` → `git@github.com:Recoletas/pinix.git`
 - 继承提交：`c70c3b4ae21ab4aa537227b73e2b20c2aa02824e`
 - 当前写锁：集成维护者；本轮文档整理只改当前状态、计划、架构/复用/验证和团队入口，不改业务代码与平台合同
-- 当前任务：`/root`，`chore/android-trim-tooling`，当前工作树；已完成上游同步后的文档收敛：修正状态/来源/验证口径，补齐 Android 下一步与轻量上游同步约定。保留所有已有代码与文档改动；未提交、未推送。
+- 当前任务：集成维护者；上游优化同步、Android seam、桌面工具精简和文档收敛已提交为 `7d432b7` 并推送 `origin/chore/android-trim-tooling`；等待 PR review/合并。后续新工作从最新 `main` 单独开分支。
 - 禁止：向 `pinax-upstream` push；改写 `origin`、部署、付费调用、换许可证或商店发布均需维护者明确处理
 - 历史策略：按维护者决定，Pinix `main` 从单一根提交开始；上游来源通过固定 SHA、许可、通知和复用台账追踪
 

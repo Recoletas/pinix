@@ -1,4 +1,5 @@
 <script setup>
+import { getComicPanelDisplayImage } from '../../services/media/comicPanelDisplay'
 import { computed, ref, watch } from 'vue'
 import {
   Check,
@@ -105,8 +106,7 @@ const previousPanel = computed(() => {
   const index = ordered.findIndex((panel) => panel.id === props.panel.id)
   return index > 0 ? ordered[index - 1] : null
 })
-const previousImageData = computed(() => previousPanel.value?.imageTakes
-  ?.find((take) => take.id === previousPanel.value.selectedTakeId)?.data || '')
+const previousImageData = computed(() => previousPanel.value ? getComicPanelDisplayImage(previousPanel.value, props.page)?.data || '' : '')
 
 watch(stageOptions, (stages) => {
   if (!stages.includes(activeStage.value)) activeStage.value = stages[0]

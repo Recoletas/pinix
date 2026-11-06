@@ -1,4 +1,5 @@
 <script setup>
+import { getComicPanelDisplayImage } from '../../services/media/comicPanelDisplay'
 import { reactive } from 'vue'
 import { getComicCanvasSize, getComicImageStyle, getComicPanelRect } from '../../services/media/comicLayout'
 
@@ -18,7 +19,7 @@ const letteringResizeHandles = Object.freeze(['nw', 'n', 'ne', 'e', 'se', 's', '
 let letteringDrag = null
 
 function selectedTake(panel) {
-  return panel.imageTakes?.find((take) => take.id === panel.selectedTakeId) || null
+  return getComicPanelDisplayImage(panel, props.page)
 }
 
 function pageStyle(page) {

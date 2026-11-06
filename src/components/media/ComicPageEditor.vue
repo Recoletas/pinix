@@ -1,4 +1,5 @@
 <script setup>
+import { getComicPanelDisplayImage, getComicPanelDisplayExportBlock, resolveComicPanelDisplay } from '../../services/media/comicPanelDisplay'
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import autosize from 'autosize'
 import ComicPagePreview from './ComicPagePreview.vue'
@@ -30,6 +31,7 @@ import {
   hydrateComicPageTakes,
   listComicPages,
   saveComicPage,
+  saveComicPageDraft,
   setComicPanelPendingGeneration,
   updateComicPageColorMode,
   updateComicPageComposition,
@@ -103,12 +105,12 @@ const draftLayoutOptions = computed(() => panelCount.value >= 6
       { value: 'strip-4', label: '四格均分' },
       { value: 'feature-4', label: '首格强调' }
     ])
-const unfinishedPanels = computed(() => comicPage.value?.panels.filter((panel) => !panel.selectedTakeId) || [])
+const unfinishedPanels = computed(() => comicPage.value?.panels.filter((panel) => !resolveComicPanelDisplay(panel, comicPage.value)) || [])
 const batchGenerationAllowed = computed(() => canBatchGenerateComicPage(comicPage.value || {}))
 const unconfiguredPanels = computed(() => props.standalone
   ? unfinishedPanels.value.filter((panel) => !panelSourceId(panel) || !panel.visual.trim())
   : [])
-const completedPanelCount = computed(() => comicPage.value?.panels.filter((panel) => panel.selectedTakeId).length || 0)
+const completedPanelCount = computed(() => comicPage.value?.panels.filter((panel) => resolveComicPanelDisplay(panel, comicPage.value)).length || 0)
 const publicationReport = computed(() => buildComicPublicationReport(comicPage.value || {}))
 const selectedImageConfig = computed(() => props.modelConfigs
   .find((config) => config.id === props.selectedModelId) || null)
@@ -239,10 +241,11 @@ function persistPage() {
   if (!comicPage.value) return
   if (props.standalone) comicPage.value.sourceRefs = collectPanelSourceRefs(comicPage.value.panels)
   const runtimeTakes = new Map(comicPage.value.panels.map((panel) => [panel.id, panel.imageTakes || []]))
-  const saved = saveComicPage(comicPage.value)
+  const runtimeImages = new Map(comicPage.value.panels.map((panel) => [panel.id, panel.displayImage]))
+  const saved = saveComicPageDraft(comicPage.value)
   comicPage.value = {
     ...saved,
-    panels: saved.panels.map((panel) => ({ ...panel, imageTakes: runtimeTakes.get(panel.id) || [] }))
+    panels: saved.panels.map((panel) => ({ ...panel, imageTakes: runtimeTakes.get(panel.id) || [], displayImage: runtimeImages.get(panel.id) || null }))
   }
   emit('page-saved', saved)
 }
@@ -250,11 +253,12 @@ function persistPage() {
 function persistComposition(nextPage) {
   if (!nextPage?.id) return
   const runtimeTakes = new Map(nextPage.panels.map((panel) => [panel.id, panel.imageTakes || []]))
+  const runtimeImages = new Map(nextPage.panels.map((panel) => [panel.id, panel.displayImage]))
   const saved = updateComicPageComposition(nextPage.id, nextPage)
   if (!saved) return
   comicPage.value = {
     ...saved,
-    panels: saved.panels.map((panel) => ({ ...panel, imageTakes: runtimeTakes.get(panel.id) || [] }))
+    panels: saved.panels.map((panel) => ({ ...panel, imageTakes: runtimeTakes.get(panel.id) || [], displayImage: runtimeImages.get(panel.id) || null }))
   }
   activePanelId.value = comicPage.value.panels.some((panel) => panel.id === activePanelId.value)
     ? activePanelId.value
@@ -395,7 +399,7 @@ async function generateUnfinishedPanels() {
   try {
     for (const panelId of panelIds) {
       const panel = comicPage.value?.panels.find((item) => item.id === panelId)
-      if (panel && !panel.selectedTakeId) await generatePanel(panel)
+      if (panel && !resolveComicPanelDisplay(panel, comicPage.value)) await generatePanel(panel)
     }
   } finally {
     batchGenerating.value = false
@@ -1231,7 +1235,7 @@ function savePanelToMaterial(panel) {
 }
 
 function selectedTake(panel) {
-  return panel.imageTakes?.find((take) => take.id === panel.selectedTakeId) || null
+  return getComicPanelDisplayImage(panel, comicPage.value)
 }
 
 function patchRuntimePanel(panelId, patch) {
@@ -1242,7 +1246,9 @@ function patchRuntimePanel(panelId, patch) {
 function panelStateLabel(panel) {
   if (panel.generationStatus === 'generating') return '生成中'
   if (panel.generationStatus === 'error') return '失败'
-  if (panel.selectedTakeId) return `${panel.imageTakeIds.length} 个候选`
+  const display = resolveComicPanelDisplay(panel, comicPage.value)
+  if (display?.type === 'stage') return display.status === 'stale' ? '需重新审阅' : !getComicPanelDisplayExportBlock(panel, comicPage.value) ? '已确认' : '阶段候选'
+  if (display) return `${panel.imageTakeIds.length} 个候选`
   return '待生成'
 }
 

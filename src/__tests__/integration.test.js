@@ -2677,7 +2677,7 @@ const refreshed = ensureNarrativeMessage({
 describe('Director Types', () => {
   it('provides shot types and infers them from emotion', () => {
     const types = getShotTypes()
-    expect(types.length).toBe(5)
+    expect(types.length).toBe(12)
     expect(inferShotTypeFromEmotion('fear')).toBe('extreme_close_up')
   })
 })
@@ -2945,6 +2945,12 @@ describe('Media services', () => {
     expect(JSON.parse(localStorage.getItem(cancelledArchiveKey) || '[]')).toEqual([])
     expect(listMediaAssets({ projectId: 'book-1' })).toEqual([])
     expect(blobs.size).toBe(0)
+
+    const { saveSelectedImageProviderConfigId, getSelectedImageProviderConfigId } = await import('../services/media/imageProviderConfigStore')
+    saveSelectedImageProviderConfigId(savedConfig.id)
+    expect(getSelectedImageProviderConfigId()).toBe(savedConfig.id)
+    expect(localStorage.getItem(STORAGE_KEYS.IMAGE_MODEL_SELECTED)).toBe(savedConfig.id)
+    expect(localStorage.getItem('undefined')).toBeNull()
 
     const media = await saveMediaAsset({
       id: 'media-1',
@@ -4049,7 +4055,7 @@ describe('Media services', () => {
     expect(imageRequest.prompt).toContain('单幅')
     expect(imageRequest.prompt).toContain('雨夜来客')
     expect(imageRequest.prompt).toContain('连续性优先')
-    expect(imageRequest.prompt).toContain('上一镜锚点')
+    expect(imageRequest.prompt).toContain('不照搬上一格的构图')
     expect(imageRequest.prompt).toContain('目标画幅：3:4')
     expect(imageRequest.prompt).not.toContain('还有房间吗')
     expect(imageRequest.prompt).not.toContain('拼贴')

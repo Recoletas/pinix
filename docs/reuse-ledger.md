@@ -14,6 +14,8 @@
 
 ## 资产分类
 
+2026-11-06 Core0.14媒体接续：来源为Web `edc2571e`的既有媒体行为，经独立Core `3aa5421`固定包消费。23个模块归类为“适配”：原路径转发/注入Host存储、事件、模型和供应商；不再维护移动业务副本。`ComicPagePreview`/`ComicPageEditor`/`ComicStageWorkbench`只适配共享显示选择与草稿保存，样式不变。图片选择键补齐备份/分类；Web模型广播不引入移动端，保留原字符串写入；`imageProviderService`/`videoJobService`及runtimeOrigin继续平台适配。verify:full 20/200、Core/npm消费、真实浏览器阶段图片/分镜刷新与导出通过，1100/390明暗截图已查看并清理；mobile构建/sync通过，真机未验。
+
 2026-11-06 Core迁移补充：基于Web本地bc86af23后续增量适配章节调用点；书籍/大纲/速记/条目编辑及上下文/正文规则改由独立Core 0.10开发包提供。资料检索lazy facade原样复用Web，正文页与composable两个入口均接通。完整200例及verify:mobile通过，未验证Android真机落盘。
 
 | 上游资产 | 目标位置 | 分类 | 本轮差异 / 验证 |

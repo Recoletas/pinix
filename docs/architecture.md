@@ -89,3 +89,6 @@ Android 是当前打包目标；Electron/Forge 打包工具链与旧固定路径
 
 
 2026-11-06 Core0.13.0：媒体元数据/图片历史/引用保护及素材来源/合并规则共用Core工厂；Blob、图片解码、FileReader与IndexedDB在`browserMediaBinaryStore`。数据库名/版本及原生JSON快照合同不变，未把IDB资产假称为Capacitor文件。旧缺作品字段的图片历史仍按原调用作用域迁移。verify:full 20/200、实际浏览器二进制/刷新/备份回填与移动构建/Android同步通过；APK/真机未验。
+
+
+2026-11-06 Core0.14.0：漫画页、分镜版本、生成/归档/恢复与导出等23个模块共享。ComicPageEditor草稿保存使用共享字段合并，预览/编辑/阶段工作台经统一display selection读取stage图片与计数，保留原CSS和布局。渠道配置通过Host字符串写入端口，未引入Web模型广播；新增图片选择键已接备份和键分类。网络/下载/原生地址继续Host。资料归档、体验与SQLite应用接线未完成，不再声明全部前置完成。

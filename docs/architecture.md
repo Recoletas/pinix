@@ -1,5 +1,7 @@
 # Pinax Mobile 架构
 
+共享 Core 的日常开发与跨端更新见 [Core 开发与更新](./engineering/core-development.md)。
+
 ## 原则与边界
 
 移动产品复用 Pinax 业务内核，不维护第二份移动数据模型。布局可以重构，业务写入必须回到原 owner。平台层只翻译存储、文件、网络、生命周期和宿主能力。

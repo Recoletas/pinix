@@ -14,6 +14,8 @@
 
 ## 资产分类
 
+2026-11-06 Core开发工具：从Web基线`bb8dc68a`上的本轮工具增量同步`core-workflow.mjs`、`core-workflow-smoke.mjs`、`pack-core.mjs`及说明，归类为“原样复用”。仅连接独立Core源码或更新固定包，沿用唯一Core业务所有者；不增加移动数据模型，不改网络/原生接口。验证结果见本轮STATUS/LOG。
+
 2026-11-06 Core0.15资料接续：基于Web `07209349`的既有来源规则，独立Core `c6fe1d9`固定包。章节/编码/报告/工作区/选段原路径转发，归档/解析由工厂绑定Host；数据库与解析库loader归类为“适配”，worker维持原入口，网络/原生不变。Pinix补齐pastedText/sourceInputMode保留；FNV碰撞与别名引用通过共享实现修复。完整20/200、四格式真实浏览器与worker/取消/原子失败/ZIP/刷新通过，移动构建/sync通过，真机未验。
 
 2026-11-06 Core0.14媒体接续：来源为Web `edc2571e`的既有媒体行为，经独立Core `3aa5421`固定包消费。23个模块归类为“适配”：原路径转发/注入Host存储、事件、模型和供应商；不再维护移动业务副本。`ComicPagePreview`/`ComicPageEditor`/`ComicStageWorkbench`只适配共享显示选择与草稿保存，样式不变。图片选择键补齐备份/分类；Web模型广播不引入移动端，保留原字符串写入；`imageProviderService`/`videoJobService`及runtimeOrigin继续平台适配。verify:full 20/200、Core/npm消费、真实浏览器阶段图片/分镜刷新与导出通过，1100/390明暗截图已查看并清理；mobile构建/sync通过，真机未验。

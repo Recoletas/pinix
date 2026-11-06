@@ -63,7 +63,13 @@
     "smoke:collaboration-rehearsal-contract": "node scripts/collaboration-rehearsal-contract-matrix.mjs",
     "benchmark:materials-retrieval": "vite-node scripts/benchmark-material-retrieval.mjs",
     "bench:source-ingestion": "vite-node server/benchmarks/sourceIngestionBenchmark.js",
-    "smoke:desktop-migration": "node scripts/desktop-legacy-migration-smoke.mjs"
+    "smoke:desktop-migration": "node scripts/desktop-legacy-migration-smoke.mjs",
+    "core:dev": "node scripts/core-workflow.mjs dev",
+    "core:restore": "node scripts/core-workflow.mjs restore",
+    "core:update": "node scripts/core-workflow.mjs update",
+    "core:status": "node scripts/core-workflow.mjs status",
+    "core:workflow:smoke": "node scripts/core-workflow-smoke.mjs",
+    "core:pack": "node scripts/pack-core.mjs"
   },
   "dependencies": {
     "@capacitor/android": "^8.5.2",

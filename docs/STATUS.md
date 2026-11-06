@@ -6,6 +6,8 @@
 
 ## 当前基线
 
+- 本轮任务已实施：与 Web 相同的 `core:dev/restore/status/update` 命令已接，说明见[Core开发与更新](./engineering/core-development.md)。两端隔离工作流及Vite源码读取通过；实际Core0.16固定包更新/源码导入/恢复通过；本端verify:full exit0（20文件200例）、mobile:check 22/22、定向lint exit0。不改原生/业务存储，固定依赖仍0.16，未推送或重启服务。
+
 - 仓库：`/home/recoletas/Pinax`
 - 基线主线：`main`（Pinix 单根提交主线，不跟踪 Pinax 上游分支）
 - 当前工作分支：`chore/android-trim-tooling`（与 `origin` 同步；PR 尚未创建/合并）

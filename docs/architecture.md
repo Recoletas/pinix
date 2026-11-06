@@ -35,6 +35,8 @@ nativeStorageMirror durable ack        frozen run / orchestrator / stream
 
 2026-11-06：Core0.11.0提供双槽快照状态机、版本/恢复仓储及冻结任务逻辑；本机平台文件只装配Filesystem、目录和排除键。设备确认按发起时编辑/章节更新状态，晚到成功不清新恢复稿，失败或异常保留输入。Android同步已验，APK与真机未验。
 
+2026-11-06 Core0.12.0接续：worldStore只绑定共享state/getters/actions与平台端口；记忆候选、历史outbox与事实/知情账本共享Core。Dexie仍由平台创建，历史读取统一用已存在的v4账本装载器。移动localmirror能力为关闭，JSON原生快照和恢复路径继续使用；未迁移作者数据到另一套数据库。
+
 ## 持久化决策 ADR-M001
 
 现有 repository 依赖同步 `localStorage` 成功布尔值，直接替换为异步插件会让 Promise 被误判为成功并波及大量 owner。本轮采用渐进桥接：

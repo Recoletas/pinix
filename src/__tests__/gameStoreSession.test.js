@@ -1815,7 +1815,7 @@ const worldStore = useWorldStore()
     expect(sentMessages[1].content).toContain('本轮作者注释')
     // 规划与正文隔离后，第三条 system 是场景约束，之后才是真实历史。
     expect(sentMessages[2].role).toBe('system')
-    expect(sentMessages[2].content).toContain('本轮场景约束')
+    expect(sentMessages[2].content).toContain('本轮场景计划')
     expect(sentMessages[3].role).toBe('assistant')
     expect(sentMessages.at(-1).role).toBe('tool')
     expect(sentMessages[0].content).toContain('所有线索必须有代价')

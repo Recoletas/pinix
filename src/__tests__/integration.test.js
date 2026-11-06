@@ -2667,7 +2667,7 @@ const refreshed = ensureNarrativeMessage({
       blocks: [{ kind: 'continuity', content: { causality: { relationships: [] } } }]
     }, { intent: 'respond' })).not.toContain('本场有效关系')
     expect(buildNarrativeFormatInstructions()).toContain('自然段之间用换行分隔')
-    expect(buildNarrativeFormatInstructions()).toContain('一个自然段 1-2 个句子')
+    expect(buildNarrativeFormatInstructions()).toContain('段落长短与行文节奏服从作者要求和内容需要')
     expect(buildNarrativeFormatInstructions()).toContain('台词统一使用中文双引号“”')
     expect(buildNarrativeFormatInstructions()).not.toContain('「」或“”')
     expect(buildNarrativeFormatInstructions()).toContain('不要输出"【正文】"')

@@ -1,13 +1,11 @@
 import { computed, onBeforeUnmount, ref, unref, watch } from 'vue'
 import { requestAdvisorTask } from '../services/advisorTaskService.js'
 import {
+  AUTHORING_KNOWLEDGE_TASK_ID,
   createAuthoringKnowledgeAnswer,
   reconcileAuthoringKnowledgeAnswer
 } from '../services/agents/authoring/authoringKnowledgeAnswerContract.js'
-import {
-  AUTHORING_KNOWLEDGE_TASK_ID,
-  createAuthoringKnowledgeQuerySession
-} from '../services/agents/authoring/authoringKnowledgeQuerySession.js'
+import { createAuthoringKnowledgeQuerySession } from '../services/agents/authoring/lazyAuthoringKnowledgeQuerySession.js'
 import { createBrowserStorageRepository } from '../services/storage/browserStorageRepository.js'
 
 function valueOf(value) {

@@ -14,6 +14,8 @@
 
 ## 资产分类
 
+2026-11-06 Core迁移补充：基于Web本地bc86af23后续增量适配章节调用点；书籍/大纲/速记/条目编辑及上下文/正文规则改由独立Core 0.10开发包提供。资料检索lazy facade原样复用Web，正文页与composable两个入口均接通。完整200例及verify:mobile通过，未验证Android真机落盘。
+
 | 上游资产 | 目标位置 | 分类 | 本轮差异 / 验证 |
 |---|---|---|---|
 | `src/pages/Authoring.vue`, `src/components/authoring/` | 原路径 | 适配 | 同步写作审阅/续写及工作台更新；保留 durable persistence；本轮 Web build 与核心测试通过 |

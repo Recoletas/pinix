@@ -1529,6 +1529,8 @@
 </template>
 
 <script setup>
+import { useChapterCore } from '../composables/useChapterCore.js'
+
 import { chineseChapterNumber } from '../services/writing/writingChapterLabels.js'
 import { tr, uiLocale } from '../i18n/index.js'
 import ManuscriptLanguageSelect from '../components/authoring/ManuscriptLanguageSelect.vue'
@@ -1579,7 +1581,7 @@ import { buildWritingContextCandidates } from '../services/agents/context/writin
 import { collectWritingContextDependencyRevisions, discoverCrossChapterContext } from '../services/agents/context/crossChapterContext.js'
 import { buildManuscriptPositionIndex } from '../services/writing/manuscriptPositionIndex.js'
 import { buildAuthoringPositionIndex as buildWritingAuthoringPositionIndex } from '../services/writing/authoringPositionIndex.js'
-import { createAuthoringKnowledgeQuerySession } from '../services/agents/authoring/authoringKnowledgeQuerySession.js'
+import { createAuthoringKnowledgeQuerySession } from '../services/agents/authoring/lazyAuthoringKnowledgeQuerySession.js'
 import { createAuthoringKnowledgeReaderHost } from '../services/agents/authoring/authoringKnowledgeReaderHost.js'
 import { buildAuthoringReviewRewriteTarget, compareAuthoringReviewRewriteTarget, compareWritingRewriteTarget } from '../services/agents/authoring/authoringReviewRewriteTarget.js'
 import { sourceRefForAuthoringEvidenceLocator } from '../services/agents/authoring/authoringKnowledgeAnswerContract.js'
@@ -8202,7 +8204,9 @@ const {
   markSaved: () => { saveStatus.value = 'saved' },
   notify: (message) => authoringTask.notify(message)
 })
+const chapterCore = useChapterCore({ books, chapters, saveBooks })
 function selectChapter(chapterId) {
+  if (!chapterCore.readChapter(selectedBookId.value, chapterId).ok) return false
   if (pendingGhostAdoption.value) {
     authoringTask.notify(tr('推演正文尚未保存，请先重试保存或留在当前章节'))
     return false
@@ -8438,40 +8442,32 @@ async function confirmBindingSelect() {
   }
   bindingSelectOpen.value = false
 }
-function createNewChapter() {
+async function createNewChapter() {
   if (!selectedBookId.value || pendingGhostAdoption.value || wt3ActiveDoc.value) return false
-  const newChapter = {
-    id: Date.now().toString(),
-    title: '',
-    content: '',
-    contentFormat: 'md',
-    outlineItems: [],
-    wordCount: 0,
-    createdAt: new Date().toISOString()
-  }
-  chapters.value.push(newChapter)
-  if (!saveChapters()) {
-    chapters.value.pop()
+  const created = await chapterCore.createChapter(selectedBookId.value)
+  if (!created.ok) {
     authoringTask.notify(tr('新章节保存失败，请检查存储空间'))
     return false
   }
-  return selectChapter(newChapter.id)
+  return selectChapter(created.value.id)
 }
 function deleteChapter(chapterId) {
   if (pendingGhostAdoption.value || wt3ActiveDoc.value) return false
-  const previous = chapters.value
-  const next = previous.filter((chapter) => chapter.id !== chapterId)
-  if (next.length === previous.length) return false
-  chapters.value = next
-  if (!saveChapters()) {
-    chapters.value = previous
+  const chapter = chapters.value.find((item) => String(item.id) === String(chapterId))
+  if (!chapter) return false
+  const removed = chapterCore.removeChapter({
+    bookId: selectedBookId.value,
+    chapterId,
+    expectedRevision: chapterCore.revisionOf(chapter)
+  })
+  if (!removed) {
     authoringTask.notify(tr('删除章节失败，正文未变更'))
     return false
   }
   authoringHistory.removeChapter(chapterId)
   if (selectedChapterId.value === chapterId) {
     selectedChapterId.value = null
-    if (next[0]) selectChapter(next[0].id)
+    if (chapters.value[0]) selectChapter(chapters.value[0].id)
     else {
       currentChapterTitle.value = ''
       editorContent.value = ''
@@ -8495,7 +8491,9 @@ function saveChapters() {
 function saveDualChapter({ chapterId = '', title = '', markdown = '', document = null, wordCount: nextWordCount = 0, automaticHistory = true } = {}) {
   const chapter = chapters.value.find((item) => String(item?.id) === String(chapterId))
   if (!chapter || !document) return false
+  const expectedRevision = chapterCore.revisionOf(chapter)
   const previous = {
+    revision: chapter.revision,
     title: chapter.title,
     content: chapter.content,
     contentFormat: chapter.contentFormat,
@@ -8504,6 +8502,7 @@ function saveDualChapter({ chapterId = '', title = '', markdown = '', document =
     wordCount: chapter.wordCount,
     updatedAt: chapter.updatedAt
   }
+  chapter.revision = expectedRevision
   const clonedDocument = JSON.parse(JSON.stringify(document))
   chapter.title = String(title || chapter.title || '')
   chapter.content = String(markdown || '')
@@ -8512,7 +8511,7 @@ function saveDualChapter({ chapterId = '', title = '', markdown = '', document =
   chapter.editorDocumentSchemaVersion = Number(clonedDocument.schemaVersion || 3)
   chapter.wordCount = Number(nextWordCount || 0)
   chapter.updatedAt = new Date().toISOString()
-  if (!saveChapters()) {
+  if (!chapterCore.saveChapter({ bookId: selectedBookId.value, chapter, expectedRevision })) {
     Object.assign(chapter, previous)
     return false
   }
@@ -8787,7 +8786,9 @@ function saveCurrentChapter({ preservePageOutline = false, automaticHistory = tr
   if (!selectedChapterId.value) return false
   const chapter = chapters.value.find(c => c.id === selectedChapterId.value)
   if (!chapter) return false
+  const expectedRevision = chapterCore.revisionOf(chapter)
   const chapterBeforeSave = {
+    revision: chapter.revision,
     title: chapter.title,
     editorDocument: chapter.editorDocument,
     editorDocumentSchemaVersion: chapter.editorDocumentSchemaVersion,
@@ -8802,6 +8803,7 @@ function saveCurrentChapter({ preservePageOutline = false, automaticHistory = tr
   const book = books.value.find((item) => item.id === selectedBookId.value)
   const previousBookUpdatedAt = book?.updatedAt
   const previousDocument = chapter.editorDocument || null
+  chapter.revision = expectedRevision
   chapter.title = currentChapterTitle.value
   syncFromCurrentEditor()
   const nextDocument = persistChapterDocument(chapter, markdownContent.value)
@@ -8816,12 +8818,7 @@ function saveCurrentChapter({ preservePageOutline = false, automaticHistory = tr
   chapter.sceneAnchors = normalizeSceneAnchors(sceneAnchors.value)
   chapter.wordCount = wordCount.value
   chapter.updatedAt = new Date().toISOString()
-  const saved = preservePageOutline ? (() => {
-    if (!book) return false
-    book.chapters = chapters.value
-    book.updatedAt = new Date().toISOString()
-    return saveBooks({ preserveOutlineBookId: selectedBookId.value })
-  })() : saveChapters()
+  const saved = chapterCore.saveChapter({ bookId: selectedBookId.value, chapter, expectedRevision, preservePageOutline })
   if (!saved) {
     Object.assign(chapter, chapterBeforeSave)
     if (book) book.updatedAt = previousBookUpdatedAt

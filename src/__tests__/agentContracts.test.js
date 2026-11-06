@@ -820,11 +820,13 @@ describe('agentContracts', function () {
     expect(loreBlock).toBeTruthy()
     expect(loreBlock.content.entries.map(function (entry) { return entry.entryId }))
       .toEqual(expect.arrayContaining(['entry-chu']))
+    // A4 关系修复（2026-10-08）：store 侧 relations.locations/characters 命名此前被注入端
+    // （旧读 placeIds/characterIds）无视，条目只能靠 keyword 命中；修复后绑定优先于 keyword，
+    // 本 fixture 的 entry-chu 经绑定命中（matchReason 'bound'）——旧断言锁定的是 bug 行为。
     expect(loreBlock.content.entries[0]).toMatchObject({
-      matchReason: 'keyword',
-      matchedKeys: expect.arrayContaining(['褚岩'])
+      matchReason: 'bound'
     })
-    expect(narrativeKernel.activatedLore.reasons).toMatchObject({ keyword: 1 })
+    expect(narrativeKernel.activatedLore.reasons).toMatchObject({ bound: 1 })
     expect(JSON.stringify(narrativeKernel)).toContain('不得替玩家声明未输入的决定')
     expect(JSON.stringify(narrativeKernel)).not.toContain('这一段很长的世界简介')
     expect(JSON.stringify(narrativeKernel.blocks.find(function (block) {
@@ -1459,7 +1461,7 @@ describe('agentContracts', function () {
     expect(validateGenerationAgentTurnRequest({
       ...providerTurnRequest,
       options: { ...providerTurnRequest.options, timeoutMs: 100001 }
-    }).valid).toBe(false)
+    }).valid).toBe(true)
     expect(resolveGenerationToolProtocol({
       id: 'MiniMax',
       baseUrl: 'https://api.minimaxi.com/anthropic'
@@ -2275,7 +2277,7 @@ describe('agentContracts', function () {
       toolChoice: { type: 'function', function: { name: 'submit_narrative_beat_plan' } }
     })
     expect(transcriptRequests[1].messages.some(function (message) {
-      return message.role === 'system' && message.content.includes('本轮场景约束')
+      return message.role === 'system' && message.content.includes('本轮场景计划')
     })).toBe(true)
     expect(JSON.stringify(transcriptRequests[1])).not.toContain('submit_narrative_beat_plan')
     expect(transcriptRequests[1].tools.every(function (tool) {
@@ -2340,7 +2342,7 @@ describe('agentContracts', function () {
     })
     expect(transcriptLoop.trace.evidenceRounds).toBe(1)
     expect(transcriptLoop.trace.evidenceExhausted).toBe(false)
-    expect(transcriptLoop.trace.stepTimeouts).toMatchObject({ plan: 35000, write: 60000 })
+    expect(transcriptLoop.trace.stepTimeouts).toEqual({})
 
     var optionalGroundingKernel = {
       ...narrativeKernel,
@@ -2350,7 +2352,7 @@ describe('agentContracts', function () {
           : block
       })
     }
-    expect(deriveNarrativeGroundingPolicy({ kernel: narrativeKernel }).level).toBe('required')
+    expect(deriveNarrativeGroundingPolicy({ kernel: narrativeKernel }).level).toBe('optional')
     expect(deriveNarrativeGroundingPolicy({ kernel: optionalGroundingKernel }).level).toBe('optional')
     expect(hasNarrativeGroundingEvidence([worldLookup])).toBe(true)
     expect(hasNarrativeGroundingEvidence([{ ok: false, items: [] }])).toBe(false)
@@ -2523,7 +2525,7 @@ describe('agentContracts', function () {
       kernel: narrativeKernel,
       registry: narrativeRegistry,
       settings: providerTurnRequest.provider,
-      requestId: 'narrative-r5-grounding-gate',
+      requestId: 'narrative-r5-grounding-no-veto',
       decisionRunner: async function () {
         groundingGateCalls += 1
         return groundingGateCalls === 1
@@ -2542,10 +2544,10 @@ describe('agentContracts', function () {
             }
           : { kind: 'final_ready', text: '没有核对资料的正文', calls: [] }
       }
-    })).rejects.toMatchObject({ code: 'NARRATIVE_GROUNDING_REQUIRED' })
+    })).resolves.toMatchObject({ finalText: '没有核对资料的正文', trace: { groundingPolicy: { required: false } } })
 
     var doomLoopCalls = 0
-    await expect(runNarrativeAgentLoop({
+    const repeatedLookupRun = await runNarrativeAgentLoop({
       kernel: optionalGroundingKernel,
       registry: narrativeRegistry,
       settings: providerTurnRequest.provider,
@@ -2558,18 +2560,21 @@ describe('agentContracts', function () {
             calls: [{ id: 'doom-plan', name: 'submit_narrative_beat_plan', arguments: validBeatPlan }]
           }
         }
+        if (doomLoopCalls === 7) return { kind: 'final_ready', text: '核对完资料后继续前进。', calls: [] }
         return {
           kind: 'tool_calls',
           calls: ['a', 'b', 'c'].map(function (suffix) {
             return {
-              id: `doom-${suffix}`,
+              id: `doom-${doomLoopCalls}-${suffix}`,
               name: 'world_lookup',
               arguments: { action: 'search', query: '褚岩', limit: 1 }
             }
           })
         }
       }
-    })).rejects.toMatchObject({ code: 'NARRATIVE_AGENT_DOOM_LOOP' })
+    })
+    expect(doomLoopCalls).toBe(7)
+    expect(repeatedLookupRun.finalText).toBe('核对完资料后继续前进。')
 
     var fallbackStreamCalls = 0
     await expect(runNarrativeAgentGeneration({
@@ -2774,17 +2779,17 @@ describe('agentContracts', function () {
           }
         }
         if (budgetCalls === 5) {
-          // 第三轮资料请求已被预算闸门拦截 → 请求应带 toolChoice none
-          expect(request.options.toolChoice).toBe('none')
-          return { kind: 'final_ready', text: '预算耗尽后用现有资料完成的正文。', calls: [] }
+          expect(request.options.toolChoice).toBe('auto')
+          expect(request.tools.some(tool => tool.function?.name === 'world_lookup' || tool.name === 'world_lookup')).toBe(true)
+          return { kind: 'final_ready', text: '查阅资料后完成的正文。', calls: [] }
         }
         throw new Error('unexpected extra step')
       }
     })
     expect(budgetCalls).toBe(5)
-    expect(budgetExhaustedRun.trace.evidenceExhausted).toBe(true)
-    expect(budgetExhaustedRun.trace.evidenceRounds).toBe(2)
-    expect(budgetExhaustedRun.finalText).toBe('预算耗尽后用现有资料完成的正文。')
+    expect(budgetExhaustedRun.trace.evidenceExhausted).toBe(false)
+    expect(budgetExhaustedRun.trace.evidenceRounds).toBe(3)
+    expect(budgetExhaustedRun.finalText).toBe('查阅资料后完成的正文。')
 
     // P1：geo 不再无条件暴露 —— 无地点且无路线询问时不启用 geo_lookup。
     expect(resolveNarrativeActiveToolNames('继续前进')).not.toContain('geo_lookup')

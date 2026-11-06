@@ -86,3 +86,6 @@ nativeStorageMirror durable ack        frozen run / orchestrator / stream
 Android 是当前打包目标；Electron/Forge 打包工具链与旧固定路径 PM2/Nginx 部署配置已移除。Web 保留开发预览和回归能力。`electron/` 中的数据迁移与兼容源码仍由既有回归脚本使用；本仓库不再安装 Electron 或提供桌面打包命令。服务端继续持有 provider 代理与协作 SQLite，不随桌面打包依赖一并删除。
 
 品牌开发值在 `src/config/product.js`，原生 manifest 在 `capacitor.config.json`；`mobile:check` 防止二者关键值漂移（正式换品牌仍应集中提交）。大型地图、漫画/画布、体验和多人协作源码保留，移动发布入口是否开放由后续真实适配证据决定，不能以删代码换轻量。
+
+
+2026-11-06 Core0.13.0：媒体元数据/图片历史/引用保护及素材来源/合并规则共用Core工厂；Blob、图片解码、FileReader与IndexedDB在`browserMediaBinaryStore`。数据库名/版本及原生JSON快照合同不变，未把IDB资产假称为Capacitor文件。旧缺作品字段的图片历史仍按原调用作用域迁移。verify:full 20/200、实际浏览器二进制/刷新/备份回填与移动构建/Android同步通过；APK/真机未验。

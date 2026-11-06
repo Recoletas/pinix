@@ -4217,6 +4217,8 @@ describe('Media services', () => {
     expect(migrated[0]).toMatchObject({ id: 'legacy-1', data: 'data:image/png;base64,YWJj' })
     expect(localStorage.getItem('legacy_image_library')).not.toContain('YWJj')
 
+    await expect(deleteMediaAsset(media.id, { binaryStore })).rejects.toThrow(/仍被/)
+    localStorage.removeItem(STORAGE_KEYS.COMIC_PAGES)
     await deleteMediaAsset(media.id, { binaryStore })
     await deleteMediaAsset(migrated[0].mediaAssetId, { binaryStore })
 
@@ -4254,15 +4256,20 @@ describe('Media services', () => {
     expect(canvasSave).toMatchObject({ ok: false, reason: 'storage-write-failed', rollbackOk: true })
     expect(JSON.parse(canvasStorageData.get('prose_edges_v1'))).toEqual([{ id: 'old-edge' }])
     expect(canvasStorageData.has(STORAGE_KEYS.PROSE_CARDS_V1)).toBe(false)
+    await expect(deleteMediaAsset(canvasImage.mediaAssetId, { binaryStore })).rejects.toThrow('仍被素材、正文或漫画使用')
+    localStorage.removeItem(STORAGE_KEYS.PROSE_CARDS_V1)
     await deleteMediaAsset(canvasImage.mediaAssetId, { binaryStore })
-    await deleteMediaAsset(generatedRoughId, { binaryStore })
-    await deleteMediaAsset(generatedLineId, { binaryStore })
-    await deleteMediaAsset(generatedFlatsId, { binaryStore })
-    await deleteMediaAsset(generatedRenderId, { binaryStore })
+    await expect(deleteMediaAsset(generatedRoughId, { binaryStore })).rejects.toThrow('仍是其他图片的上游来源')
+    // Remove descendants first, just as an actual library must preserve a
+    // source image until its downstream generations no longer depend on it.
     await deleteMediaAsset(generatedEffectsId, { binaryStore })
-    await deleteMediaAsset('media-mono-line', { binaryStore })
-    await deleteMediaAsset(uploadedTonesId, { binaryStore })
+    await deleteMediaAsset(generatedRenderId, { binaryStore })
+    await deleteMediaAsset(generatedFlatsId, { binaryStore })
+    await deleteMediaAsset(generatedLineId, { binaryStore })
+    await deleteMediaAsset(generatedRoughId, { binaryStore })
     await deleteMediaAsset(monoEffectsId, { binaryStore })
+    await deleteMediaAsset(uploadedTonesId, { binaryStore })
+    await deleteMediaAsset('media-mono-line', { binaryStore })
 
     expect(listMediaAssets()).toHaveLength(0)
     expect(blobs.has(media.id)).toBe(false)

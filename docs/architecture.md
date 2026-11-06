@@ -95,3 +95,9 @@ Android 是当前打包目标；Electron/Forge 打包工具链与旧固定路径
 
 
 2026-11-06 Core0.15：资料归档/分块/工作区和解析/编码/章节/报告/选段/EPUB顺序共用Core。BrowserSourceArchiveStore留Host，原v1数据库与三个id-keyPath仓不变；跨表提交完成后确认、错误不回落内存、连接及时关闭。worker和PDF/JSZip/Mammoth库加载留Host，DOCX同时适配浏览器arrayBuffer与Node buffer。未改原生网络地址或正式设定绑定，未承诺归档原始PDF二进制。真实浏览器四格式/worker/取消/ZIP/刷新及完整20/200通过，移动构建/sync通过，真机未验。
+
+### Core 0.16 体验与跑团
+
+独立包共享完整体验状态工厂和动作、回合事务及跑团/主持/恢复规则。`gameStore`绑定原Pinia状态，原服务文件注入存储、生成、归档与事件能力；不建立移动第二份业务模型。安全RNG、Web Locks、去抖/卸载与存储仍在Host。所有旧存档ID/schema/键保持，分支恢复排除失败回合。
+
+模型仍走Pinix原通道；共享主Pinax现行场景上下文和不写死输出长度的规则，不新增Web专用Pi桥/提示快照仓储。两端行为合同和浏览器故障恢复已验证，移动构建及Android同步通过；未做真实模型、APK或设备验收。

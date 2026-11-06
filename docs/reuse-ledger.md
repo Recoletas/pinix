@@ -65,3 +65,9 @@ Pinix 与 Pinax 保持独立发布；不抽第二份“核心包”，也不要�
 ## 依赖与许可增量
 
 移动基础依赖为 Capacitor 8：core/cli/android、App、Filesystem、Keyboard、Share、StatusBar。2026-09-23 上游功能闭包新增 `autosize`、`dexie`、`jszip`、`uuid`、`vue-i18n`，锁定记录见 `package-lock.json`；JSZip 用于完整工作区 ZIP，Dexie 用于媒体/资料持久化闭包。正式发布前仍需复核完整依赖树的许可与 Android 传递依赖；第三方通知见 `THIRD_PARTY_NOTICES.md`。
+
+## 2026-11-06 Core 0.16：体验/跑团与状态运行时
+
+源Web基线`c33dfbca`，从同一工作批提取到独立Core `e56a0bc133efdb675be17af95f0967cdf2e11e16`，包sha256见vendor provenance。**适配**：gameStore、experience原路径、contextCompression与场景摘要/回合合同转为实际共享消费；物理存储/锁/随机/事件留Host。**保留差异**：Pinix自身模型通道、不安装Web专用Pi/提示快照模块；请求trace复用已有owner。**同步修复**：排除失败分支快照、移除旧生成长度上限、补主Pinax跑团场景上下文。**未验证**：APK/真机/真实供应商质量；**不在本批**：Next及SQLite启用。
+
+本轮Web/Pinix verify:full均exit0（30文件290例 / 20文件200例），两端跑团315项与会话故障矩阵20项通过；Core85例、245模块Node独立导入、静态检查和隔离npm消费通过。两端真实浏览器验证离线生成/重试、冻结骰点、刷新恢复、失败分支隔离与取消落盘；Pinix mobile:check/build/sync通过。未做APK/真机或真实模型质量验收。

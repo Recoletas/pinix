@@ -92,3 +92,6 @@ Android 是当前打包目标；Electron/Forge 打包工具链与旧固定路径
 
 
 2026-11-06 Core0.14.0：漫画页、分镜版本、生成/归档/恢复与导出等23个模块共享。ComicPageEditor草稿保存使用共享字段合并，预览/编辑/阶段工作台经统一display selection读取stage图片与计数，保留原CSS和布局。渠道配置通过Host字符串写入端口，未引入Web模型广播；新增图片选择键已接备份和键分类。网络/下载/原生地址继续Host。资料归档、体验与SQLite应用接线未完成，不再声明全部前置完成。
+
+
+2026-11-06 Core0.15：资料归档/分块/工作区和解析/编码/章节/报告/选段/EPUB顺序共用Core。BrowserSourceArchiveStore留Host，原v1数据库与三个id-keyPath仓不变；跨表提交完成后确认、错误不回落内存、连接及时关闭。worker和PDF/JSZip/Mammoth库加载留Host，DOCX同时适配浏览器arrayBuffer与Node buffer。未改原生网络地址或正式设定绑定，未承诺归档原始PDF二进制。真实浏览器四格式/worker/取消/ZIP/刷新及完整20/200通过，移动构建/sync通过，真机未验。

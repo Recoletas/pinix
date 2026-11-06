@@ -41,6 +41,10 @@ export function useAuthoringPersistence({
   let titleSaveTimer = null
   let recoveryTimer = null
   let feedbackTimer = null
+  let editVersion = 0
+  let disposed = false
+  const currentSave = () => ({ scope: activeDocumentSaveScopeKey(), version: editVersion })
+  const ownsSave = ticket => !disposed && ticket.scope === activeDocumentSaveScopeKey() && ticket.version === editVersion
 
   const saveFeedbackVisible = ref(false)
   const stampStateText = computed(() => {
@@ -102,8 +106,10 @@ export function useAuthoringPersistence({
 
   async function confirmPersistence() {
     if (!confirmDurablePersistence) return true
-    const result = await confirmDurablePersistence()
-    return result === true || result?.ok === true
+    try {
+      const result = await confirmDurablePersistence()
+      return result === true || result?.ok === true
+    } catch { return false }
   }
 
   async function persistCurrent(options = undefined) {
@@ -117,6 +123,7 @@ export function useAuthoringPersistence({
 
   function onTitleChange() {
     if (canEditTitle && !canEditTitle()) return
+    editVersion += 1
     saveStatus.value = 'unsaved'
     scheduleWritingRecoveryDraft()
     cancelTitleSave()
@@ -124,13 +131,16 @@ export function useAuthoringPersistence({
     titleSaveTimer = setTimeout(async () => {
       titleSaveTimer = null
       if (activeDocumentSaveScopeKey() !== scheduledScopeKey) return
+      const ticket = currentSave()
       saveStatus.value = 'saving'
       const saved = persistChapter?.() === true && await confirmPersistence()
+      if (!ownsSave(ticket)) return
       saveStatus.value = saved ? 'saved' : 'error'
     }, 500)
   }
 
   function onContentChange() {
+    editVersion += 1
     syncFromEditor?.()
     saveStatus.value = 'unsaved'
     if (valueOf(activeDocument)) markExplorationDirty?.()
@@ -141,8 +151,10 @@ export function useAuthoringPersistence({
     contentSaveTimer = setTimeout(async () => {
       contentSaveTimer = null
       if (activeDocumentSaveScopeKey() !== scheduledScopeKey) return
+      const ticket = currentSave()
       saveStatus.value = 'saving'
       const saved = await persistCurrent()
+      if (!ownsSave(ticket)) return
       if (saved) clearSuccessfulRecoveryDraft()
       saveStatus.value = saved ? 'saved' : 'error'
     }, 1000)
@@ -162,7 +174,12 @@ export function useAuthoringPersistence({
     const persisted = valueOf(activeDocument)
       ? persistActiveDocument?.()?.ok === true
       : (!valueOf(selectedChapterId) || persistChapter?.({ automaticHistory: false }) === true)
-    if (persisted) confirmDurablePersistence?.()
+    if (persisted && confirmDurablePersistence) {
+      const ticket = currentSave()
+      void confirmPersistence().then(confirmed => {
+        if (ownsSave(ticket) && !confirmed) saveStatus.value = 'error'
+      })
+    }
     if (!persisted && event?.type === 'beforeunload') {
       event.preventDefault?.()
       event.returnValue = ''
@@ -176,8 +193,10 @@ export function useAuthoringPersistence({
 
   async function retrySaveFromRescue() {
     if (saveStatus.value === 'saving') return
+    const ticket = currentSave()
     saveStatus.value = 'saving'
     const saved = await persistCurrent()
+    if (!ownsSave(ticket)) return
     if (saved) clearSuccessfulRecoveryDraft()
     saveStatus.value = saved ? 'saved' : 'error'
   }
@@ -224,6 +243,7 @@ export function useAuthoringPersistence({
   })
 
   onBeforeUnmount(() => {
+    disposed = true
     window.removeEventListener('beforeunload', handleAuthoringPageExit)
     window.removeEventListener('pagehide', handleAuthoringPageExit)
     document.removeEventListener('visibilitychange', handleVisibilityChange)

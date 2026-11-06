@@ -534,6 +534,55 @@ const values = new Map([['stable-key', 'old']])
       native: true
     }).flush()
     expect(failed).toMatchObject({ ok: false, code: 'NATIVE_STORAGE_WRITE_FAILED' })
+    // Native flush acknowledgements belong to the edit and scope that requested them.
+    const { mount } = await import('@vue/test-utils')
+    const { ref, nextTick } = await import('vue')
+    const { useAuthoringPersistence } = await import('../composables/useAuthoringPersistence.js')
+    const selectedChapter = ref('one')
+    const saveState = ref('saved')
+    const recovery = ref({ createdAt: 1 })
+    const cleared = vi.fn()
+    let resolveFirst
+    const firstFlush = new Promise(resolve => { resolveFirst = resolve })
+    const confirm = vi.fn().mockReturnValueOnce(firstFlush).mockRejectedValueOnce(new Error('native-write-failed')).mockResolvedValue({ ok: true })
+    let persistence
+    vi.useFakeTimers()
+    const mounted = mount({
+      setup() {
+        persistence = useAuthoringPersistence({
+          selectedBookId: ref('book'), selectedChapterId: selectedChapter, activeDocument: ref(null), saveStatus: saveState,
+          writingRecoveryDraft: recovery, pendingGhostAdoption: ref(null), blockPreview: ref(null),
+          persistChapter: () => true, confirmDurablePersistence: confirm,
+          clearRecoveryDraft: cleared, getActiveRecoveryKey: () => selectedChapter.value, writeRecoveryDraft: vi.fn()
+        })
+        return () => null
+      }
+    })
+    try {
+      persistence.onContentChange()
+      vi.advanceTimersByTime(1000)
+      expect(saveState.value).toBe('saving')
+      selectedChapter.value = 'two'
+      persistence.onContentChange()
+      resolveFirst({ ok: true })
+      for (let index = 0; index < 6; index++) await Promise.resolve()
+      await nextTick()
+      expect(saveState.value).toBe('unsaved')
+      expect(cleared).not.toHaveBeenCalled()
+      expect(recovery.value).not.toBeNull()
+      vi.advanceTimersByTime(1000)
+      for (let index = 0; index < 6; index++) await Promise.resolve()
+      await nextTick()
+      expect(saveState.value).toBe('error')
+      expect(cleared).not.toHaveBeenCalled()
+      await persistence.retrySaveFromRescue()
+      expect(saveState.value).toBe('saved')
+      expect(cleared).toHaveBeenCalledWith('two')
+    } finally {
+      mounted.unmount()
+      vi.useRealTimers()
+    }
+
     expect(resolveApiUrl('/api/chat', { VITE_PINAX_API_ORIGIN: 'https://api.example.test/' }))
       .toBe('https://api.example.test/api/chat')
 }

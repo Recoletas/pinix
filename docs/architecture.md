@@ -33,6 +33,8 @@ nativeStorageMirror durable ack        frozen run / orchestrator / stream
 | Android 宿主 | `android/`, `capacitor.config.json` | 只加载 `dist` 本地资源；不配置远程 `server.url` |
 | provider 服务 | `server/` | 共享 Key 和 provider 代理留服务端；移动 bundle 不引用 Node/Electron 实现 |
 
+2026-11-06：Core0.11.0提供双槽快照状态机、版本/恢复仓储及冻结任务逻辑；本机平台文件只装配Filesystem、目录和排除键。设备确认按发起时编辑/章节更新状态，晚到成功不清新恢复稿，失败或异常保留输入。Android同步已验，APK与真机未验。
+
 ## 持久化决策 ADR-M001
 
 现有 repository 依赖同步 `localStorage` 成功布尔值，直接替换为异步插件会让 Promise 被误判为成功并波及大量 owner。本轮采用渐进桥接：

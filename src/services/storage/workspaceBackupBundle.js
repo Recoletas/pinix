@@ -1,5 +1,6 @@
 import JSZip from 'jszip'
 import { STORAGE_KEYS } from '../../composables/useStorage'
+import { downloadBinaryFile } from '../../utils/download'
 import {
   BACKUP_VERSION,
   buildBackup,
@@ -346,22 +347,16 @@ export async function buildWorkspaceBackupBundle({
   }
 }
 
-function triggerZipDownload(bytes, filename) {
-  const blob = new Blob([bytes], { type: 'application/zip' })
-  const url = URL.createObjectURL(blob)
-  const anchor = document.createElement('a')
-  anchor.href = url
-  anchor.download = filename
-  document.body.appendChild(anchor)
-  anchor.click()
-  anchor.remove()
-  setTimeout(() => URL.revokeObjectURL(url), 4000)
+async function triggerZipDownload(bytes, filename) {
+  const result = await downloadBinaryFile(bytes, filename, 'application/zip')
+  if (result?.handled && result.ok === false) throw new Error('WORKSPACE_BACKUP_EXPORT_FAILED')
+  return result
 }
 
 export async function exportWorkspaceBackupBundle(options = {}) {
   const bundle = await buildWorkspaceBackupBundle(options)
   const filename = `pinax-workspace-backup-${options.timestampSuffix || Date.now()}.zip`
-  triggerZipDownload(bundle.bytes, filename)
+  await triggerZipDownload(bundle.bytes, filename)
   return { filename, manifest: bundle.manifest, stats: bundle.stats }
 }
 
@@ -815,7 +810,8 @@ export async function restoreWorkspaceBackupBundle(input, {
     }
     domains.localStorage = domainResult(true, {
       written: lsResult.written.length,
-      skipped: lsResult.skipped.length
+      skipped: lsResult.skipped.length,
+      worldbookIndex: lsResult.worldbookIndex
     })
   } catch (error) {
     try { await rollbackImportedMemoryHistory(importedHistoryIds); domains.memoryHistory.rolledBack = true }

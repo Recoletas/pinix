@@ -1,0 +1,77 @@
+# A 方向交接：保存、恢复与文件能力
+
+更新：2026-11-28。范围：正文/设定/资料/备份在 Android 与 Web 的保存确认、失败处理与恢复。
+本文是 A 方向当前事实与接口说明；`docs/STATUS.md` 仍由集成维护者写锁管理，未改动。
+
+## 状态摘要
+
+- 三个首批验收场景（输入路径）已在 Android 16（API 36）模拟器通过。
+- 已修复三个缺陷：ZIP 备份不落盘、世界书保存无 durable 回执、备份遗漏 `worldbooks_index`。
+- 未覆盖：候选采用失败路径（需模型配置）、媒体引用恢复（需 C 接口）、物理真机、`verify:full` 环境复跑。
+
+## 已实现
+
+1. 设定/角色/世界书保存接入 durable 回执
+   - `src/pages/Authoring.vue` 的创建、更新、删除路径统一调用 `confirmSettingDurability`。
+   - 实现在 `src/composables/useSettingDurability.js`：等待 `flushNativeStorageMirror()`；失败时提示一次（节流），成功后续失败可再次提示。
+2. Android 工作区 ZIP 导出走原生文件通道
+   - `src/platform/files/mobileDocumentFiles.js` 新增 `exportBinaryDocument`（base64 → Filesystem Cache → Share）。
+   - `src/utils/download.js` 新增 `downloadBinaryFile`：原生走 Filesystem，Web 保持 Blob 下载。
+   - `src/services/storage/workspaceBackupBundle.js` 的 `triggerZipDownload` 改为异步并在失败时抛错。
+3. 备份完整性与旧包兼容
+   - `src/utils/backupExport.js` 将 `worldbooks_index` 纳入备份键。
+   - 恢复后调用 `repairWorldbookIndex`：索引缺失、过期或与本地世界书不一致时，从 `worldbook_wb_*` 重建，并修复失效的 `active_worldbook_id`。
+
+## 数据覆盖矩阵
+
+| 数据 | 主要键/介质 | 双槽快照 | JSON 备份 | ZIP 备份 | 本轮验收 |
+|---|---|---|---|---|---|
+| 正文与章节 | `writing_books` (localStorage) | 是 | 是 | 是 | 设备通过 |
+| 世界书条目 | `worldbook_wb_*` | 是 | 是 | 是 | 设备通过 |
+| 世界书索引 | `worldbooks_index` | 是 | 是（已修复） | 是（已修复） | 设备通过 |
+| 恢复稿 | `writing_recovery_drafts_v1` | 是 | 是 | 是 | 设备通过（存在性） |
+| 参考资料引用 | 世界书 `sourceDocuments` + IndexedDB | 是（localStorage 部分） | 是 | ZIP 含 source archive | 导入与重开通过；跨设备恢复仅预览级验证 |
+| 媒体资产 | `media_assets_v1`、`comic_pages_v1` | 否（排除） | 是（元数据） | ZIP 含 media 域，依赖本地原件 | 未验收 |
+| 模型密钥 | `apiSettings` 等 | 否（排除） | 否 | 否 | 按设计排除 |
+
+## 接口说明
+
+### 给 B（移动写作与助手体验）
+
+- 正文保存状态：`已保存 / Save failed`。失败时正文保留在编辑器，提供 `Retry saving` 与 `Export current text`；恢复稿键为 `writing_recovery_drafts_v1`。
+- 设定/角色/世界书：保存失败时提示"已写入当前工作区，但设备持久化失败"；内容保留，后续写入或切后台会再次触发 flush。
+- 不要自建第二套存储或状态；消费现有回执与恢复稿。
+
+### 给 C（漫画与媒体）
+
+- `media_assets_v1`、`comic_pages_v1` 不在双槽快照恢复范围，不能承诺原生事务级恢复。
+- ZIP 备份包含 media 域，但清单会列出 `missingBinaryIds`；导出依赖本地原件。
+- 引用恢复需要 C 提供 `binaryId ↔ 页面/镜头/分镜` 的映射；A 侧目前只验证了 JSON/ZIP 导出与分享通道。
+- 原生导出统一为 Filesystem Cache + Share，不再使用 Blob 下载。
+
+## 已知缺口
+
+1. 候选采用/撤销失败路径未测（需要测试模型配置或 mock endpoint）。
+2. 物理 Android 真机未测；真机 IME、系统强杀与设备差异仍需验收。
+3. `verify:full` 在当前 WSL/NTFS 环境有 4 个 5s 超时（3 个基线同样失败，1 个单独跑通过），需在 CI 或更空闲环境复跑。
+4. 修复前导出的备份缺 `worldbooks_index`；本次恢复会兜底重建，但其它新增键仍以最新备份为准。
+5. 是否切换默认存储不在本轮范围。
+
+## 验证记录
+
+- `npm run mobile:check`：22/22
+- `backupExport`：3/3；`authoringWorldbookBinding`：单独 24/24
+- `npm run lint:delta`：0 error（2 条基线 warning）
+- `vite build`、`architecture:build-size`、`architecture:check`、`git diff --check`、`docs:build`：全部 exit 0
+- 设备（Android 16 模拟器）：两章 + 设定经切后台/强杀一致；只读快照注入 EACCES 后出现失败提示、重试不重复；新 ZIP 含索引；清空后恢复新/旧 ZIP 均可重新打开，旧包索引自动重建
+- `verify:full`：测试预算 20/20 文件、200/200 用例；因环境超时未整体通过，不能据此宣称完成
+
+## 变更文件
+
+- `src/composables/useSettingDurability.js`（新增）
+- `src/pages/Authoring.vue`
+- `src/i18n/en.json`
+- `src/platform/files/mobileDocumentFiles.js`
+- `src/utils/download.js`
+- `src/utils/backupExport.js`
+- `src/services/storage/workspaceBackupBundle.js`

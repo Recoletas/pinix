@@ -1,4 +1,4 @@
-import { exportTextDocument } from '../platform/files/mobileDocumentFiles.js'
+import { exportBinaryDocument, exportTextDocument } from '../platform/files/mobileDocumentFiles.js'
 import { isNativePlatform } from '../platform/runtime.js'
 
 /**
@@ -9,6 +9,18 @@ import { isNativePlatform } from '../platform/runtime.js'
 export function downloadTextFile(content, filename, mimeType = 'text/plain;charset=utf-8') {
   if (isNativePlatform()) return exportTextDocument(content, filename, mimeType)
   const blob = new Blob([content], { type: mimeType })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = filename
+  a.click()
+  URL.revokeObjectURL(url)
+  return Promise.resolve({ ok: true, handled: true })
+}
+
+export function downloadBinaryFile(bytes, filename, mimeType = 'application/octet-stream') {
+  if (isNativePlatform()) return exportBinaryDocument(bytes, filename, mimeType)
+  const blob = new Blob([bytes], { type: mimeType })
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
   a.href = url

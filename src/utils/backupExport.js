@@ -77,6 +77,7 @@ export const PINAX_BACKUP_KEYS = [
   STORAGE_KEYS.GEOGRAPHY_DATA,
   STORAGE_KEYS.WORLD_NODES,
   // Legacy / undeclared keys still written by some paths
+  'worldbooks_index',
   'app_theme',
   'app_ui_zoom',
   'colorScheme',
@@ -339,6 +340,62 @@ export function createRestorePlan(input, storage = localStorage) {
  * or storage failure restores the values changed during this attempt so a
  * partial import cannot silently leave the app in a mixed version.
  */
+const WORLDBOOK_INDEX_KEY = 'worldbooks_index'
+const WORLDBOOK_KEY_PREFIX = 'worldbook_wb_'
+const ACTIVE_WORLDBOOK_KEY = 'active_worldbook_id'
+
+function readWorldbookIndex(storage) {
+  try {
+    const parsed = JSON.parse(storage.getItem(WORLDBOOK_INDEX_KEY) || 'null')
+    return Array.isArray(parsed) && parsed.length ? parsed : null
+  } catch {
+    return null
+  }
+}
+
+// Older backups omitted worldbooks_index. Rebuild a missing, stale or partial
+// index from the worldbook records that actually exist after restore.
+export function repairWorldbookIndex(storage = localStorage) {
+  const worldbooks = []
+  for (let index = 0; index < storage.length; index += 1) {
+    const key = storage.key(index)
+    if (!key || !key.startsWith(WORLDBOOK_KEY_PREFIX)) continue
+    try {
+      const worldbook = JSON.parse(storage.getItem(key))
+      if (!worldbook?.id) continue
+      worldbooks.push({
+        id: worldbook.id,
+        name: worldbook.name || '',
+        description: worldbook.description || '',
+        author: worldbook.author || '',
+        entryCount: Array.isArray(worldbook.entries) ? worldbook.entries.length : 0,
+        createdAt: worldbook.createdAt ?? null,
+        updatedAt: worldbook.updatedAt ?? null,
+        sourcePresetId: worldbook.sourcePresetId ?? null,
+        presetSignature: worldbook.presetSignature ?? null
+      })
+    } catch {
+      // Ignore malformed worldbook records; keep the rest of the index usable.
+    }
+  }
+  if (!worldbooks.length) return { repaired: false, count: 0 }
+
+  const current = readWorldbookIndex(storage)
+  const presentIds = new Set(worldbooks.map((worldbook) => String(worldbook.id)))
+  const currentIds = new Set((current || []).map((entry) => String(entry?.id || '')))
+  const consistent = current
+    && currentIds.size === presentIds.size
+    && [...presentIds].every((id) => currentIds.has(id))
+  if (!consistent) storage.setItem(WORLDBOOK_INDEX_KEY, JSON.stringify(worldbooks))
+
+  const active = storage.getItem(ACTIVE_WORLDBOOK_KEY)
+  if (!active || !presentIds.has(String(active))) {
+    const latest = [...worldbooks].sort((left, right) => Number(right.updatedAt || 0) - Number(left.updatedAt || 0))[0]
+    storage.setItem(ACTIVE_WORLDBOOK_KEY, latest.id)
+  }
+  return { repaired: !consistent, count: worldbooks.length }
+}
+
 export function restoreBackup(input, {
   storage = localStorage,
   overwrite = true,
@@ -415,12 +472,20 @@ export function restoreBackup(input, {
     }
   }
 
+  let worldbookIndex = { repaired: false, count: 0 }
+  try {
+    worldbookIndex = repairWorldbookIndex(storage)
+  } catch {
+    worldbookIndex = { repaired: false, count: 0, error: true }
+  }
+
   return {
     success: true,
     plan,
     written,
     skipped,
-    rolledBack: false
+    rolledBack: false,
+    worldbookIndex
   }
 }
 

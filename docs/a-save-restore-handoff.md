@@ -6,9 +6,9 @@
 ## 状态摘要
 
 - 三个首批验收场景（输入路径）已在 Android 16（API 36）模拟器通过。
-- 候选采用失败路径已用本地 mock 渠道在 Web 端自动化验证；真实渠道仍待一次人工确认。
-- 已修复三个缺陷：ZIP 备份不落盘、世界书保存无 durable 回执、备份遗漏 `worldbooks_index`。
-- 未覆盖：真实渠道候选验证、媒体引用恢复（需 C 接口）、物理真机、`verify:full` 环境复跑。
+- 候选采用失败路径已用本地 mock 和真实 DeepSeek（`deepseek-flash`，文本渠道）自动验证。
+- 已修复三个缺陷：ZIP 备份不落盘、世界书保存无 durable 回执、备份遗漏 `worldbooks_index`；顺带修正 DeepSeek 默认模型名（`deepseek-v4-flash` 不存在）。
+- 未覆盖：依赖工具调用/结构化设定的候选流程（DeepSeek 不支持）、媒体引用恢复（需 C 接口）、物理真机、`verify:full` 环境复跑。
 
 ## 已实现
 
@@ -52,7 +52,7 @@
 
 ## 已知缺口
 
-1. 候选采用/撤销失败路径已用 mock provider 自动验证；真实渠道（DeepSeek 等）仍需一次人工确认。
+1. 候选采用/撤销失败路径已用 mock 与真实 DeepSeek 验证"改写候选"路径；依赖工具调用/结构化设定的候选（Ghost/设定补全）需要支持这些能力的渠道（DeepSeek 探测结果为文本可用、工具/结构化不可用）。
 2. 物理 Android 真机未测；真机 IME、系统强杀与设备差异仍需验收。
 3. `verify:full` 在当前 WSL/NTFS 环境有 4 个 5s 超时（3 个基线同样失败，1 个单独跑通过），需在 CI 或更空闲环境复跑。
 4. 修复前导出的备份缺 `worldbooks_index`；本次恢复会兜底重建，但其它新增键仍以最新备份为准。
@@ -66,6 +66,7 @@
 - `vite build`、`architecture:build-size`、`architecture:check`、`git diff --check`、`docs:build`：全部 exit 0
 - 设备（Android 16 模拟器）：两章 + 设定经切后台/强杀一致；只读快照注入 EACCES 后出现失败提示、重试不重复；新 ZIP 含索引；清空后恢复新/旧 ZIP 均可重新打开，旧包索引自动重建
 - 候选失败路径（mock 渠道，Web + Playwright，2026-11-28）：导入合成稿 → 选中正文 → 批注 → 改写候选 → 注入 `writing_books` 写失败 → 采用。结果：出现"保存失败"提示、候选保留，恢复后重试采用一次，刷新后替换文本仅出现一次（`RESULT failureVisible=true candidatePreserved=true replacementOccurrences=1`）
+- 候选失败路径（真实 DeepSeek `deepseek-flash`，同一脚本）：同样出现失败提示、候选保留；恢复后重试保存成功（"已保存"），刷新后正文仍为模型生成的同一句、无重复。探测结果：该渠道文本可用，工具调用/结构化设定不可用
 - `verify:full`：测试预算 20/20 文件、200/200 用例；因环境超时未整体通过，不能据此宣称完成
 
 ## 变更文件

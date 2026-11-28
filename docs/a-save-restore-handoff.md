@@ -8,7 +8,7 @@
 - 三个首批验收场景（输入路径）已在 Android 16（API 36）模拟器和 Redmi K70（Android 16）真机上通过。
 - 候选采用失败路径已用本地 mock 和真实 DeepSeek（`deepseek-flash`，文本渠道）自动验证。
 - 已修复三个缺陷：ZIP 备份不落盘、世界书保存无 durable 回执、备份遗漏 `worldbooks_index`；顺带修正 DeepSeek 默认模型名（`deepseek-v4-flash` 不存在）。
-- 未覆盖：媒体引用恢复（需 C 接口）；Ghost 草稿在源稿/设定变化后会被陈旧保护拦截，需要重新生成。DeepSeek 兼容已修复：四项探测全绿，结构化设定与 Ghost 生成均已在 UI 验证。
+- 未覆盖：媒体引用恢复（需 C 接口）。DeepSeek 兼容已修复：四项探测全绿，结构化设定与 Ghost 生成/采用均已在 UI 验证；Ghost 采用时出现的陈旧提示与实际插入行为不一致，属于 UX 待改进。
 - `verify:full` 在 WSL ext4 快照上 20/20 文件、200/200 用例、exit 0 通过；在 `/mnt/e` 上仍会因 9p/NTFS 超时。
 
 ## 已实现
@@ -58,7 +58,7 @@
 
 ## 已知缺口
 
-1. Ghost/结构化能力已具备：结构化设定 UI 用真实 DeepSeek 生成候选并落盘；Ghost/推演 UI 成功生成 271 字草稿。Ghost 采用在源稿变化后会触发陈旧保护（候选仍可查看/留作构思），需要重新生成后再采用。
+1. Ghost/结构化能力已具备：结构化设定 UI 用真实 DeepSeek 生成候选并落盘；Ghost/推演 UI 生成 271 字草稿，采用后正文由 51 字变为 623 字并写入 `writing_books`。采用过程中出现"候选仍可查看和保存为素材，但不能插入原章节"的陈旧提示，但实际插入成功，提示文案与实际行为不一致，属于 UX 待改进。
 2. `verify:full` 在 `/mnt/e`（9p/NTFS）有 4 个 5s 超时；同一提交的源码快照放到 WSL ext4 后 20/20 文件、200/200 用例、exit 0 通过，确认是文件系统环境问题。
 3. 修复前导出的备份缺 `worldbooks_index`；本次恢复会兜底重建，但其它新增键仍以最新备份为准。
 4. 是否切换默认存储不在本轮范围。
@@ -76,7 +76,7 @@
 - `verify:full`：在 `/mnt/e` 上因 9p/NTFS 有 4 个 5s 超时；同一提交快照（`git archive` → WSL ext4，`npm ci`）上 `20/20 files / 200/200 tests / EXIT=0`，构建、架构、diff、文档全部通过
 - DeepSeek 兼容（真实 key，patched server）：`deepseek-flash` 与 `deepseek-v4-pro` 均返回"文本可用；工具调用可用；工具结果往返可用；结构化设定可用（json-object）"；`agentContracts` 3/3
 - 结构化设定 UI（真实 DeepSeek，Web + Playwright）：AI 补全生成候选"雾港灯塔·世界起源"（197 字），采用后写入 `worldbook_wb_*`，无页面错误
-- Ghost/推演 UI（真实 DeepSeek，Web + Playwright）：修复 0ms 默认超时后，生成 271 字、9 段推演草稿，候选面板可查看；源稿变化后按设计触发陈旧保护
+- Ghost/推演 UI（真实 DeepSeek，Web + Playwright）：修复 0ms 默认超时后，生成 271 字、9 段推演草稿；点击"采用编辑稿"后正文 51→623 字、`writing_books` 落盘 612 字。陈旧提示同时出现但未阻止插入，文案需修正
 
 ## 变更文件
 

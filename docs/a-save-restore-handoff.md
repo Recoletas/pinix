@@ -8,7 +8,7 @@
 - 三个首批验收场景（输入路径）已在 Android 16（API 36）模拟器和 Redmi K70（Android 16）真机上通过。
 - 候选采用失败路径已用本地 mock 和真实 DeepSeek（`deepseek-flash`，文本渠道）自动验证。
 - 已修复三个缺陷：ZIP 备份不落盘、世界书保存无 durable 回执、备份遗漏 `worldbooks_index`；顺带修正 DeepSeek 默认模型名（`deepseek-v4-flash` 不存在）。
-- 未覆盖：媒体引用恢复（需 C 接口）、Ghost/结构化设定的 UI 流程复核。DeepSeek 思考模式兼容已修复，文本/工具/往返/结构化四项探测全绿。
+- 未覆盖：媒体引用恢复（需 C 接口）；Ghost 草稿在源稿/设定变化后会被陈旧保护拦截，需要重新生成。DeepSeek 兼容已修复：四项探测全绿，结构化设定与 Ghost 生成均已在 UI 验证。
 - `verify:full` 在 WSL ext4 快照上 20/20 文件、200/200 用例、exit 0 通过；在 `/mnt/e` 上仍会因 9p/NTFS 超时。
 
 ## 已实现
@@ -27,6 +27,7 @@
    - 探测：思考模型文本/工具预算提高到 256/512；指定函数名的 `tool_choice` 被上游拒绝时回退到 `auto`；回程请求显式要求 `PROBE_OK`。
    - 结构化：`json-object` 降级时把 schema 放进提示词，禁止额外字段；思考模型的结构化预算下限 4000。
    - 结果：`deepseek-flash` 与 `deepseek-v4-pro` 的文本/工具/往返/结构化四项探测全部通过（结构化模式 `json-object`）。
+   - 叙事工具回合在请求未声明 `timeoutMs` 时会被当成 0ms，导致 Ghost/推演立即超时；`toolCallingProviderAdapter` 现在使用 120s 默认值。
 
 ## 数据覆盖矩阵
 
@@ -57,7 +58,7 @@
 
 ## 已知缺口
 
-1. 候选采用/撤销失败路径已用 mock 与真实 DeepSeek 验证"改写候选"路径；DeepSeek 兼容修复后，Ghost/结构化设定所需的工具与结构化能力探测全绿，UI 流程仍建议再走一次复核。
+1. Ghost/结构化能力已具备：结构化设定 UI 用真实 DeepSeek 生成候选并落盘；Ghost/推演 UI 成功生成 271 字草稿。Ghost 采用在源稿变化后会触发陈旧保护（候选仍可查看/留作构思），需要重新生成后再采用。
 2. `verify:full` 在 `/mnt/e`（9p/NTFS）有 4 个 5s 超时；同一提交的源码快照放到 WSL ext4 后 20/20 文件、200/200 用例、exit 0 通过，确认是文件系统环境问题。
 3. 修复前导出的备份缺 `worldbooks_index`；本次恢复会兜底重建，但其它新增键仍以最新备份为准。
 4. 是否切换默认存储不在本轮范围。
@@ -74,6 +75,8 @@
 - 候选失败路径（真实 DeepSeek `deepseek-flash`，同一脚本）：同样出现失败提示、候选保留；恢复后重试保存成功（"已保存"），刷新后正文仍为模型生成的同一句、无重复。探测结果：该渠道文本可用，工具调用/结构化设定不可用
 - `verify:full`：在 `/mnt/e` 上因 9p/NTFS 有 4 个 5s 超时；同一提交快照（`git archive` → WSL ext4，`npm ci`）上 `20/20 files / 200/200 tests / EXIT=0`，构建、架构、diff、文档全部通过
 - DeepSeek 兼容（真实 key，patched server）：`deepseek-flash` 与 `deepseek-v4-pro` 均返回"文本可用；工具调用可用；工具结果往返可用；结构化设定可用（json-object）"；`agentContracts` 3/3
+- 结构化设定 UI（真实 DeepSeek，Web + Playwright）：AI 补全生成候选"雾港灯塔·世界起源"（197 字），采用后写入 `worldbook_wb_*`，无页面错误
+- Ghost/推演 UI（真实 DeepSeek，Web + Playwright）：修复 0ms 默认超时后，生成 271 字、9 段推演草稿，候选面板可查看；源稿变化后按设计触发陈旧保护
 
 ## 变更文件
 
@@ -87,3 +90,4 @@
 - `server/services/providers/narrativeCapabilityProbe.js`
 - `server/services/providers/structuredOutputAdapter.js`
 - `server/services/structuredGenerationRunner.js`
+- `server/services/toolCallingProviderAdapter.js`

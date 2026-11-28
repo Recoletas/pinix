@@ -19,6 +19,8 @@ import {
   parseMiniMaxToolResponse
 } from './providers/minimaxToolAdapter.js'
 
+const DEFAULT_TOOL_TURN_TIMEOUT_MS = 120000
+
 function text(value) {
   return String(value ?? '').trim()
 }
@@ -220,7 +222,11 @@ export async function runToolCallingProviderTurn(rawRequest, options = {}) {
   if (typeof fetchImpl !== 'function') {
     throw new NarrativeProviderError('NARRATIVE_PROVIDER_FETCH_MISSING', '服务端 fetch 不可用')
   }
-  const abort = createAbortContext(options.signal, request.options.timeoutMs)
+  const requestedTimeout = Number(request.options.timeoutMs)
+  const abort = createAbortContext(
+    options.signal,
+    Number.isFinite(requestedTimeout) && requestedTimeout > 0 ? requestedTimeout : DEFAULT_TOOL_TURN_TIMEOUT_MS
+  )
   try {
     const response = await fetchImpl(resolved.url, {
       method: 'POST',

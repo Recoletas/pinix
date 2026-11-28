@@ -1710,6 +1710,7 @@ import {
 } from '../services/writing/writingManuscriptExport.js'
 import { downloadTextFile } from '../utils/download.js'
 import { flushNativeStorageMirror } from '../platform/storage/nativeStorageMirror.js'
+import { createSettingDurabilityConfirmer } from '../composables/useSettingDurability.js'
 import {
   buildWritingBlockHistoryEntries,
   getWritingBlockText
@@ -2791,12 +2792,13 @@ async function createAuthoringCharacter(payload) {
     const entry = await worldStore.addEntry(worldbook.id, payload)
     await refreshBoundWorldbookAfterCharacterChange()
     inspectorCharacterEntryId.value = String(entry?.id || '')
-    authoringTask.notify(tr('已新建角色「{value0}」', { value0: payload.name }))
+    if (await confirmSettingDurability('角色')) authoringTask.notify(tr('已新建角色「{value0}」', { value0: payload.name }))
   } catch (error) {
     authoringTask.notify(error?.message || tr('角色创建失败'))
   }
 }
 let authoringCharacterSaveQueue = Promise.resolve()
+const confirmSettingDurability = createSettingDurabilityConfirmer((message) => authoringTask.notify(message), tr)
 function entryRevisionOf(entry) {
   return String(entry?.metadata?.updatedAt ?? entry?.updatedAt ?? '')
 }
@@ -2820,6 +2822,7 @@ function updateAuthoringCharacter(entryId, payload, options = {}) {
         const entries = (boundWorldbook.value.entries || []).map((entry) => String(entry.id) === String(entryId) ? updated : entry)
         boundWorldbook.value = { ...boundWorldbook.value, entries, entriesMap: { ...(boundWorldbook.value.entriesMap || {}), [entryId]: updated }, updatedAt: Date.now() }
       }
+      if (!await confirmSettingDurability(options.label || '角色')) return false
       if (!options.silent) authoringTask.notify(tr('已保存{value0}「{value1}」', { value0: options.label || '角色', value1: payload.name }))
       return true
     } catch (error) {
@@ -2835,7 +2838,7 @@ async function removeAuthoringCharacter(entryId) {
     await authoringCharacterSaveQueue.catch(() => false)
     await worldStore.deleteEntry(boundWorldbook.value.id, entryId)
     await refreshBoundWorldbookAfterCharacterChange()
-    authoringTask.notify(tr('角色已删除'))
+    if (await confirmSettingDurability('角色')) authoringTask.notify(tr('角色已删除'))
     return true
   } catch (error) {
     authoringTask.notify(error?.message || tr('角色删除失败'))
@@ -2849,7 +2852,7 @@ async function createAuthoringSetting(payload) {
     const entry = await worldStore.addEntry(worldbook.id, payload)
     await refreshBoundWorldbookAfterCharacterChange()
     inspectorWorldbookEntryId.value = String(entry?.id || '')
-    authoringTask.notify(tr('已新建设定「{value0}」', { value0: payload.name }))
+    if (await confirmSettingDurability('设定')) authoringTask.notify(tr('已新建设定「{value0}」', { value0: payload.name }))
   } catch (error) {
     authoringTask.notify(error?.message || tr('设定创建失败'))
   }
@@ -2863,7 +2866,7 @@ async function removeAuthoringSetting(entryId) {
     await authoringCharacterSaveQueue.catch(() => false)
     await worldStore.deleteEntry(boundWorldbook.value.id, entryId)
     await refreshBoundWorldbookAfterCharacterChange()
-    authoringTask.notify(tr('设定已删除'))
+    if (await confirmSettingDurability('设定')) authoringTask.notify(tr('设定已删除'))
     return true
   } catch (error) {
     authoringTask.notify(error?.message || tr('设定删除失败'))

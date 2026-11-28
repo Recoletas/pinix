@@ -18,7 +18,7 @@
 
 - 点 **「添加模型配置」** 新增；已加配置可**任意编辑 / 删除**，和图片 / 视频模型一致
 - 配置项：**名称**、**渠道**（Provider）、**API 地址**、**API Key**、**模型**，外加 **测试连通性**
-- 切渠道自动带出默认 API 地址和默认模型（MiniMax 为 `MiniMax-Text-01`，DeepSeek 为 `deepseek-v4-flash`）
+- 切渠道自动带出默认 API 地址和默认模型（MiniMax 为 `MiniMax-Text-01`，DeepSeek 为 `deepseek-flash`）
 - 渠道选 **MiniMax** 时可以不填 Key——未填会用服务器内置密钥
 - **测试连通性**：验证 Key 和网络通不通，还会探测协议 / 推理能力 / 延迟
 

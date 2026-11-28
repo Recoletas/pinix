@@ -18,7 +18,7 @@ export const BUILTIN_TEXT_CONFIG_ID = 'text-minimax-builtin'
 
 // 文本 provider 的唯一前端目录；设置 UI 与生成调用都消费这里，避免多处漂移。
 export const TEXT_PROVIDER_TYPES = Object.freeze([
-  { id: 'deepseek', name: 'DeepSeek', baseUrl: 'https://api.deepseek.com/v1', defaultModel: 'deepseek-v4-flash' },
+  { id: 'deepseek', name: 'DeepSeek', baseUrl: 'https://api.deepseek.com/v1', defaultModel: 'deepseek-flash' },
   { id: 'openai', name: 'OpenAI', baseUrl: 'https://api.openai.com/v1', defaultModel: '' },
   { id: 'siliconflow', name: 'SiliconFlow', baseUrl: 'https://api.siliconflow.cn/v1', defaultModel: '' },
   { id: 'openrouter', name: 'OpenRouter', baseUrl: 'https://openrouter.ai/api/v1', defaultModel: '' },

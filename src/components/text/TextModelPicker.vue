@@ -112,7 +112,7 @@ async function testConnection() {
       format: null
     })
     connectionState.kind = result?.ok ? 'success' : 'error'
-    connectionState.message = result?.ok ? tr('连接成功') : (result?.message || tr('渠道不可用'))
+    connectionState.message = result?.message || (result?.ok ? tr('连接成功') : tr('渠道不可用'))
   } catch (error) {
     connectionState.kind = 'error'
     connectionState.message = error?.message || '连接测试失败'

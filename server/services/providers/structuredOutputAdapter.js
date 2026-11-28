@@ -367,18 +367,15 @@ export function buildStructuredProviderRequest(request, mode = 'native-json-sche
   }
   if (mode === 'json-object') {
     if (protocol === 'anthropic') throw new StructuredProviderError(STRUCTURED_GENERATION_ERROR_CODES.SCHEMA_UNSUPPORTED, 'Anthropic-compatible 渠道不支持 JSON object 降级', { unsupported: true })
+    const schemaPrompt = `JSON schema:\n${JSON.stringify(schemaResult.schema)}\n只输出符合该 schema 的 JSON，不要添加未列出的字段。`
     if (protocol === 'openai-responses') {
-      return {
-        protocol,
-        url: endpoint(request.provider.baseUrl, protocol),
-        body: { ...buildResponsesRequest(request, schemaResult.schema), text: { format: { type: 'json_object' } } }
-      }
+      const body = { ...buildResponsesRequest(request, schemaResult.schema), text: { format: { type: 'json_object' } } }
+      body.instructions = `${body.instructions}\n${schemaPrompt}`
+      return { protocol, url: endpoint(request.provider.baseUrl, protocol), body }
     }
-    return {
-      protocol,
-      url: endpoint(request.provider.baseUrl, protocol),
-      body: { ...buildChatRequest(request, schemaResult.schema), response_format: { type: 'json_object' } }
-    }
+    const body = { ...buildChatRequest(request, schemaResult.schema), response_format: { type: 'json_object' } }
+    body.messages = [...body.messages, { role: 'system', content: schemaPrompt }]
+    return { protocol, url: endpoint(request.provider.baseUrl, protocol), body }
   }
   throw new StructuredProviderError(STRUCTURED_GENERATION_ERROR_CODES.SCHEMA_UNSUPPORTED, `不支持结构化生成模式：${mode}`, { unsupported: true })
 }

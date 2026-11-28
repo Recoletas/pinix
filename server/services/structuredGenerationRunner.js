@@ -24,6 +24,19 @@ function text(value) {
   return String(value ?? '').trim()
 }
 
+// DeepSeek thinking mode spends output budget on reasoning before the JSON
+// payload, so small probe budgets truncate. Keep a provider-aware floor.
+function isThinkingProvider(provider = {}) {
+  return /deepseek/i.test(provider.model || '') || /api\.deepseek\.com/i.test(provider.baseUrl || '')
+}
+
+function withThinkingBudget(request) {
+  if (!isThinkingProvider(request.provider)) return request
+  const current = Number(request.options?.maxTokens) || 0
+  if (current >= 4000) return request
+  return { ...request, options: { ...request.options, maxTokens: 4000 } }
+}
+
 function chooseInitialMode(provider, capabilities) {
   const protocol = resolveStructuredProtocol(provider)
   if (capabilities.nativeJsonSchema !== false) return 'native-json-schema'
@@ -64,7 +77,7 @@ export async function runStructuredGeneration(rawRequest, options = {}) {
   if (!validation.valid) {
     throw new StructuredProviderError(validation.error.code, validation.error.message)
   }
-  let request = validation.request
+  let request = withThinkingBudget(validation.request)
   const cache = options.cache || capabilityCache
   const capabilities = resolveStructuredProviderCapabilities(request.provider, { cache })
   const firstMode = chooseInitialMode(request.provider, capabilities)

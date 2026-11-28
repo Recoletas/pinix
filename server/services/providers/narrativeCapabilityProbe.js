@@ -111,11 +111,12 @@ function toolDefinition(protocol, options = {}) {
   }
 }
 
-function textRequest(provider, protocol) {
+function textRequest(provider, protocol, options = {}) {
+  const budget = options.maxTokens || 32
   if (protocol === 'anthropic') {
     return {
       model: provider.model,
-      max_tokens: 32,
+      max_tokens: budget,
       temperature: 0,
       messages: [{ role: 'user', content: 'Reply exactly PROBE_TEXT.' }]
     }
@@ -124,7 +125,7 @@ function textRequest(provider, protocol) {
     return {
       model: provider.model,
       input: inputText('Reply exactly PROBE_TEXT.'),
-      max_output_tokens: 32,
+      max_output_tokens: budget,
       temperature: 0,
       store: false
     }
@@ -132,7 +133,7 @@ function textRequest(provider, protocol) {
   return {
     model: provider.model,
     messages: [{ role: 'user', content: 'Reply exactly PROBE_TEXT.' }],
-    max_tokens: 32,
+    max_tokens: budget,
     temperature: 0
   }
 }
@@ -164,9 +165,11 @@ function toolRequest(provider, protocol, options = {}) {
     model: provider.model,
     messages: [{ role: 'user', content: 'Call echo_probe with probe equal to ok. Do not write an answer.' }],
     tools: [toolDefinition(protocol, options)],
-    tool_choice: { type: 'function', function: { name: PROBE_TOOL_NAME } },
+    tool_choice: options.toolChoice === 'auto'
+        ? 'auto'
+        : { type: 'function', function: { name: PROBE_TOOL_NAME } },
     ...(options.parallel ? { parallel_tool_calls: true } : {}),
-    max_tokens: 64,
+    max_tokens: options.maxTokens || 64,
     temperature: 0
   }
 }
@@ -198,7 +201,7 @@ function responseToolCall(data, protocol) {
   }
 }
 
-function finalRequest(provider, protocol, firstData, call) {
+function finalRequest(provider, protocol, firstData, call, options = {}) {
   const result = JSON.stringify({ probe: 'ok' })
   if (protocol === 'anthropic') {
     return {
@@ -235,14 +238,19 @@ function finalRequest(provider, protocol, firstData, call) {
     messages: [
       { role: 'user', content: 'Call echo_probe with probe equal to ok. Do not write an answer.' },
       assistant,
-      { role: 'tool', tool_call_id: call.id, name: PROBE_TOOL_NAME, content: result }
+      { role: 'tool', tool_call_id: call.id, name: PROBE_TOOL_NAME, content: result },
+      { role: 'user', content: 'Reply exactly PROBE_OK.' }
     ],
     tools: [toolDefinition(protocol)],
     tool_choice: 'none',
     parallel_tool_calls: false,
-    max_tokens: 64,
+    max_tokens: options.maxTokens || 64,
     temperature: 0
   }
+}
+
+function isThinkingProvider(provider = {}) {
+  return /deepseek/i.test(provider.model || '') || /api\.deepseek\.com/i.test(provider.baseUrl || '')
 }
 
 function probeError(code, message, status = 0, retryable = false) {
@@ -322,7 +330,7 @@ export async function probeNarrativeProviderCapabilities(provider = {}, options 
     return { capabilities: base, text: stepResult('text', null, { ok: false, error: probeError('NARRATIVE_PROBE_PROTOCOL_UNSUPPORTED', '该渠道不支持探测') }), tool: null, roundTrip: null }
   }
   const url = endpoint(provider.baseUrl, protocol)
-  const textResponse = await requestJson(url, textRequest(provider, protocol), provider, protocol, options)
+  const textResponse = await requestJson(url, textRequest(provider, protocol, { maxTokens: isThinkingProvider(provider) ? 256 : 32 }), provider, protocol, options)
   const textStep = stepResult('text', textResponse, textResponse.ok ? { responseText: extractText(textResponse.data) } : {})
   const textOk = textResponse.ok && Boolean(textStep.responseText)
   if (!textOk) {
@@ -336,9 +344,10 @@ export async function probeNarrativeProviderCapabilities(provider = {}, options 
   }
 
   let advancedProbe = protocol !== 'anthropic'
+  const toolBudget = isThinkingProvider(provider) ? 512 : 64
   let toolResponse = await requestJson(
     url,
-    toolRequest(provider, protocol, { strict: advancedProbe, parallel: advancedProbe }),
+    toolRequest(provider, protocol, { strict: advancedProbe, parallel: advancedProbe, maxTokens: toolBudget }),
     provider,
     protocol,
     options
@@ -349,7 +358,7 @@ export async function probeNarrativeProviderCapabilities(provider = {}, options 
     advancedProbe = false
     toolResponse = await requestJson(
       url,
-      toolRequest(provider, protocol, { strict: false, parallel: false }),
+      toolRequest(provider, protocol, { strict: false, parallel: false, toolChoice: 'auto', maxTokens: toolBudget }),
       provider,
       protocol,
       options
@@ -375,7 +384,7 @@ export async function probeNarrativeProviderCapabilities(provider = {}, options 
 
   const finalResponse = await requestJson(
     url,
-    finalRequest(provider, protocol, toolResponse.data, call),
+    finalRequest(provider, protocol, toolResponse.data, call, { maxTokens: toolBudget }),
     provider,
     protocol,
     options

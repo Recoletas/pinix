@@ -226,6 +226,12 @@ describe('workbench control contract (U1)', () => {
       )
       expect(regularPhoneChrome).not.toContain('flex: 1 0 100%')
       expect(authoringBlockCss).toContain('@media (max-width: 240px)')
+      // 手机底部弹出层必须按工具栏实际高度（含安全区）顶起，不能被底部工具栏盖住。
+      expect(authoringBlockCss).toContain('--writing-mobile-tool-rail-height')
+      expect(authoringBlockCss).toContain('.writing-tool-rail::-webkit-scrollbar')
+      expect(authoringDualPane).toContain('var(--writing-mobile-tool-rail-height')
+      expect(authoringInterventionGhost).toContain('var(--writing-mobile-tool-rail-height')
+      expect(authoringQuickWords).toContain('var(--writing-mobile-tool-rail-height')
     }
 {
     // A1：临时工具返回副稿时恢复阅读状态，过期来源不能恢复旧状态。
@@ -846,7 +852,7 @@ expect(notebookEditor).toContain('markdown: getWritingDocumentMarkdown(currentDo
     expect(authoringDualPane).toContain('<select :value="activeSwitch" :aria-label="tr(&quot;副窗内容类型&quot;)"')
     expect(authoringDualPane).not.toContain('class="authoring-dual-pane__switch"')
     expect(authoringBlockCss).toContain('.theme-legacy .writing-page .writing-inspector.is-open {\n    transform: translateX(0);')
-    expect(authoringBlockCss).toContain('inset-block-end: 44px;\n    width: auto;\n    height: min(62vh, 480px);')
+    expect(authoringBlockCss).toContain('inset-block-end: var(--writing-mobile-tool-rail-height, calc(49px + env(safe-area-inset-bottom, 0px)));\n    width: auto;\n    height: min(62vh, 480px);')
     expect(authoringBlockCss).toContain('.theme-legacy .writing-page .writing-inspector.is-open {\n    transform: translateY(0);')
     expect(notebookEditor).not.toMatch(/运行单元|执行序号|输出区|command mode/i)
     expect(writing).toMatch(/从此处分开|与上一单元合并/)

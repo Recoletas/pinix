@@ -1,5 +1,12 @@
 # Pinax Mobile 日志
 
+## 2026-12-14 — 修复手机底部弹出层与工具栏重叠（20 章长稿走查）
+
+- 模拟器（Android 16）用真实项目走查：DeepSeek 生成 20 章×约 2000 字《长夜书院》经「导入书稿」导入；测过章节 CRUD/切换、编辑器工具、批注→改写候选→采用、角色/设定新建与 AI 补全、地点、推演（Rehearse→草稿→采用）、助手、双栏、历史、暗色主题、AI 设置连接测试、ZIP/JSON 导出与章节/分镜导出等。未发现新的半屏/溢出 bug，但发现底部弹出层盖住工具栏。
+- 根因：手机底部工具栏（48px 按钮 + 1px 边框 + 6px 横向滚动条）约 55px，而 inspector、双栏、推演、干预 composer/ghost、快捷词都硬编码 `bottom: 44px`，导致弹出层压住工具栏顶部约 9px（双栏时图标被裁切、顶部点击命中被遮挡）。
+- 修复：手机端 `.writing-tool-rail` 隐藏横向滚动条；`.writing-page` 定义 `--writing-mobile-tool-rail-height: calc(49px + env(safe-area-inset-bottom, 0px))`，上述弹出层统一按其顶起；`uiControlContract` 并入回归断言。
+- 验证：模拟器新 APK 上 Split view 与 Characters 面板底 797 vs 工具栏顶 798（overlap=0），工具栏顶部命中 Comments；`npm run verify:full` exit 0（20/20 文件、200/200 用例），`mobile:check` 22/22。
+
 ## 2026-12-14 — 修复大纲/角色/设定检查器窄屏正文半屏
 
 - `src/pages/Authoring.block-native.css`：把 `.wall__main.has-inspector:has(> .writing-inspector.is-catalog-workbench)` 的四列网格规则限定在 `@media (min-width: 1181px)`。该规则特异性高于 ≤1180 媒体查询的覆盖层/单列重置，导致窄屏仍使用 `240px minmax(360px,1fr) clamp(520px,38vw,600px) 52px`，正文只占一半并留下空白。

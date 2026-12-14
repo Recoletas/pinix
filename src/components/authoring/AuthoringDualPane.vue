@@ -1136,7 +1136,7 @@ defineExpose({
   .authoring-dual-pane { position: absolute; z-index: var(--z-workbench-sheet); grid-column: 1 / -1; grid-row: 1; inset-block: 0; inset-inline-end: 52px; width: min(440px, calc(100% - 264px)); margin-inline-start: auto; box-shadow: -12px 0 32px color-mix(in srgb, #000 14%, transparent); }
 }
 @media (max-width: 720px) {
-  .authoring-dual-pane { position: absolute; grid-column: 1 / -1; grid-row: 1; inset-block-start: auto; inset-inline: 0; inset-block-end: 44px; width: auto; height: min(78vh, 680px); grid-template-columns: minmax(0, 1fr); border-top: 1px solid var(--border-subtle); box-shadow: 0 -12px 32px color-mix(in srgb, #000 16%, transparent); }
+  .authoring-dual-pane { position: absolute; grid-column: 1 / -1; grid-row: 1; inset-block-start: auto; inset-inline: 0; inset-block-end: var(--writing-mobile-tool-rail-height, calc(49px + env(safe-area-inset-bottom, 0px))); width: auto; height: min(78vh, 680px); grid-template-columns: minmax(0, 1fr); border-top: 1px solid var(--border-subtle); box-shadow: 0 -12px 32px color-mix(in srgb, #000 16%, transparent); }
   .authoring-dual-pane__directory { position: absolute; z-index: 2; inset: var(--dual-header-height, 88px) 0 0; border-inline-start: 0; background: var(--authoring-chrome-surface, var(--surface-primary)); }
   .authoring-dual-pane__head { min-height: 54px; padding-inline: 12px 8px; }
   .authoring-dual-pane__actions button { min-width: 44px; min-height: 44px; }

@@ -126,7 +126,7 @@ function handleKeydown(event) {
     position: fixed;
     z-index: var(--z-workbench-sheet);
     inset-inline: 0;
-    inset-block-end: 44px;
+    inset-block-end: var(--writing-mobile-tool-rail-height, calc(49px + env(safe-area-inset-bottom, 0px)));
     max-height: min(62vh, 480px);
     padding: 14px 16px 12px;
     overflow-y: auto;

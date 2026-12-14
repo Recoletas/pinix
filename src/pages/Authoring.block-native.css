@@ -1274,6 +1274,20 @@
 }
 
 @media (max-width: 720px) {
+  /* 手机底部工具栏 = 48px 按钮 + 1px 边框 + 安全区；隐藏横向滚动条避免
+     6px 滚动条把工具栏撑高。所有底部弹出层都按这个高度顶起，不能被工具栏盖住。 */
+  .theme-legacy .writing-page {
+    --writing-mobile-tool-rail-height: calc(49px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .theme-legacy .writing-page .writing-tool-rail {
+    scrollbar-width: none;
+  }
+
+  .theme-legacy .writing-page .writing-tool-rail::-webkit-scrollbar {
+    display: none;
+  }
+
   /* 覆盖面离开网格后，打开态也必须保持单列，不能继承桌面侧栏轨道。 */
   .theme-legacy .writing-page .wall__main,
   .theme-legacy .writing-page .wall__main.has-inspector,
@@ -1317,13 +1331,13 @@
     grid-row: auto;
     inset-block-start: auto;
     inset-inline: 0;
-    inset-block-end: 44px;
+    inset-block-end: var(--writing-mobile-tool-rail-height, calc(49px + env(safe-area-inset-bottom, 0px)));
     width: auto;
     height: min(62vh, 480px);
     max-height: min(62vh, 480px);
     border-inline-start: 0;
     border-top: 1px solid var(--authoring-hairline);
-    transform: translateY(calc(100% + 44px));
+    transform: translateY(calc(100% + var(--writing-mobile-tool-rail-height, calc(49px + env(safe-area-inset-bottom, 0px)))));
     box-shadow: 0 -12px 32px color-mix(in srgb, #000 16%, transparent);
   }
 
@@ -1341,13 +1355,13 @@
 
   .theme-legacy .writing-page .writing-inspector.is-assistant {
     inset-block-start: 0;
-    inset-block-end: 44px;
+    inset-block-end: var(--writing-mobile-tool-rail-height, calc(49px + env(safe-area-inset-bottom, 0px)));
     height: auto;
     max-height: none;
   }
 
   .theme-legacy .writing-page .writing-inspector.is-rehearsal {
-    inset-block-end: 48px;
+    inset-block-end: var(--writing-mobile-tool-rail-height, calc(49px + env(safe-area-inset-bottom, 0px)));
     height: min(74dvh, 640px);
     max-height: calc(100dvh - 104px);
   }

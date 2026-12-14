@@ -1,6 +1,6 @@
 # A 方向交接：保存、恢复与文件能力
 
-更新：2026-11-28。范围：正文/设定/资料/备份在 Android 与 Web 的保存确认、失败处理与恢复。
+更新：2026-12-14。范围：正文/设定/资料/备份在 Android 与 Web 的保存确认、失败处理与恢复。
 本文是 A 方向当前事实与接口说明；`docs/STATUS.md` 仍由集成维护者写锁管理，未改动。
 
 ## 状态摘要
@@ -8,7 +8,9 @@
 - 三个首批验收场景（输入路径）已在 Android 16（API 36）模拟器和 Redmi K70（Android 16）真机上通过。
 - 候选采用失败路径已用本地 mock 和真实 DeepSeek（`deepseek-flash`，文本渠道）自动验证。
 - 已修复三个缺陷：ZIP 备份不落盘、世界书保存无 durable 回执、备份遗漏 `worldbooks_index`；顺带修正 DeepSeek 默认模型名（`deepseek-v4-flash` 不存在）。
-- 未覆盖：媒体引用恢复（需 C 接口）。DeepSeek 兼容已修复：四项探测全绿，结构化设定与 Ghost 生成/采用均已在 UI 验证；Ghost 采用时出现的陈旧提示与实际插入行为不一致，属于 UX 待改进。
+- 2026-12-14 补齐：高级世界书编辑器（条目/基础设定/分组/导入/维护候选）、地点目录、资料追加与移除、创建流程 JSON/基调确认均等待原生持久化回执并在失败时提示；Ghost 采用的陈旧提示已修复（关闭状态生图抽屉不再在隐藏 DOM 渲染告警）。真实 DeepSeek Ghost 复验 `alerts=[] adopted=true`。
+- 未覆盖：媒体引用恢复（需 C 接口）。DeepSeek 兼容已修复：四项探测全绿，结构化设定与 Ghost 生成/采用均已在 UI 验证。
+- 上游偶发不稳定（2026-12-14 复验）：`deepseek-flash` 探测首次文本/工具/往返三项失败、重试全绿；Ghost 偶发返回长度上限导致需要重试；结构化模式探测结果为 `native-json-schema`（旧记录为 `json-object`）。
 - `verify:full` 在 WSL ext4 快照上 20/20 文件、200/200 用例、exit 0 通过；在 `/mnt/e` 上仍会因 9p/NTFS 超时。
 
 ## 已实现
@@ -28,6 +30,14 @@
    - 结构化：`json-object` 降级时把 schema 放进提示词，禁止额外字段；思考模型的结构化预算下限 4000。
    - 结果：`deepseek-flash` 与 `deepseek-v4-pro` 的文本/工具/往返/结构化四项探测全部通过（结构化模式 `json-object`）。
    - 叙事工具回合在请求未声明 `timeoutMs` 时会被当成 0ms，导致 Ghost/推演立即超时；`toolCallingProviderAdapter` 现在使用 120s 默认值。
+5. 高级世界书编辑器、地点目录与资料来源的持久化确认（2026-12-14）
+   - `src/composables/useSettingDurability.js` 抽出 `confirmSettingPersistence` 与 `settingDurabilityFailureMessage`，复用现有失败文案与 `flushNativeStorageMirror`。
+   - `src/pages/WorldBookEditor.vue`：条目增删改、批量修改/删除、世界书基础设定创建/保存/删除、分组变更、维护候选采纳、SillyTavern 导入均在写入后等待原生回执；失败在页面顶部 `data-test="durability-notice"` 提示。
+   - `src/components/worldbook/PlaceCatalog.vue`：地点保存/删除/采纳草稿等待回执，失败通过 `place-feedback` 提示。
+   - `src/pages/WorldbookCreationWorkspace.vue`：资料追加、JSON 导入、基调创建确认在完成写入后等待回执；失败抛错并保留当前创建页，可重试。
+   - `src/components/worldbook/WorldbookSourcesPanel.vue`：移除资料等待回执并提示失败。
+6. Ghost 采用陈旧提示修复（2026-12-14）
+   - `src/components/authoring/AuthoringIllustratorDrawer.vue` 的"来源已更新/正文或设定已更新…不能插入原章节"告警仅在生图抽屉打开（`open`）时渲染，关闭抽屉不再在隐藏 DOM 发出 `role="alert"`；真实 DeepSeek `ghost-adopt` 复验 `alerts=[] adopted=true`。
 
 ## 数据覆盖矩阵
 
@@ -58,7 +68,7 @@
 
 ## 已知缺口
 
-1. Ghost/结构化能力已具备：结构化设定 UI 用真实 DeepSeek 生成候选并落盘；Ghost/推演 UI 生成 271 字草稿，采用后正文由 51 字变为 623 字并写入 `writing_books`。采用过程中出现"候选仍可查看和保存为素材，但不能插入原章节"的陈旧提示，但实际插入成功，提示文案与实际行为不一致，属于 UX 待改进。
+1. Ghost/结构化能力已具备：结构化设定 UI 用真实 DeepSeek 生成候选并落盘；Ghost/推演 UI 生成草稿，采用后正文增长并写入 `writing_books`。2026-12-14 修复：陈旧告警来自关闭状态下的生图抽屉隐藏 DOM（`AuthoringIllustratorDrawer.vue`），现仅在 `open` 时渲染；真实渠道 smoke 复验 `alerts=[] adopted=true`。
 2. `verify:full` 在 `/mnt/e`（9p/NTFS）有 4 个 5s 超时；同一提交的源码快照放到 WSL ext4 后 20/20 文件、200/200 用例、exit 0 通过，确认是文件系统环境问题。
 3. 修复前导出的备份缺 `worldbooks_index`；本次恢复会兜底重建，但其它新增键仍以最新备份为准。
 4. 是否切换默认存储不在本轮范围。
@@ -77,12 +87,23 @@
 - DeepSeek 兼容（真实 key，patched server）：`deepseek-flash` 与 `deepseek-v4-pro` 均返回"文本可用；工具调用可用；工具结果往返可用；结构化设定可用（json-object）"；`agentContracts` 3/3
 - 结构化设定 UI（真实 DeepSeek，Web + Playwright）：AI 补全生成候选"雾港灯塔·世界起源"（197 字），采用后写入 `worldbook_wb_*`，无页面错误
 - Ghost/推演 UI（真实 DeepSeek，Web + Playwright）：修复 0ms 默认超时后，生成 271 字、9 段推演草稿；点击"采用编辑稿"后正文 51→623 字、`writing_books` 落盘 612 字。陈旧提示同时出现但未阻止插入，文案需修正
+- 2026-12-14 复验（ext4）：`npm run verify:full` exit 0（20/20 文件、200/200 用例），`npm run mobile:check` 22/22；`npm run build:mobile`、`cap-sync`、`assembleDebug`（Gradle 8.14.3 本地缓存）均 exit 0
+- 2026-12-14 设备（Android 16 模拟器，新 APK）：只读双槽下高级世界书编辑器保存条目出现 `data-test="durability-notice"`（"设定 is in the current workspace, but saving it to this device failed..."）；地点保存反馈同样提示；恢复权限后保存成功（"Place saved."）、提示清除，槽位 rev 28/29 写入
+- 2026-12-14 真渠道 Ghost smoke（deepseek-flash + patched 后端）：`alerts=[] adopted=true`，草稿插入并落盘（51→279 字，stored 268）；第一次尝试因上游返回长度上限失败，重试通过
+- 2026-12-14 真渠道能力探测：`deepseek-v4-pro` 四项全通过；`deepseek-flash` 第一次探测文本/工具/往返未通过、重试四项全通过；两者结构化模式均为 `native-json-schema`
 
 ## 变更文件
 
 - `src/composables/useSettingDurability.js`（新增）
 - `src/pages/Authoring.vue`
 - `src/i18n/en.json`
+- `src/components/worldbook/PlaceCatalog.vue`
+- `src/components/worldbook/WorldbookSourcesPanel.vue`
+- `src/pages/WorldBookEditor.vue`
+- `src/pages/WorldbookCreationWorkspace.vue`
+- `src/components/authoring/AuthoringIllustratorDrawer.vue`
+- `src/__tests__/backupExport.test.js`
+- `src/__tests__/uiControlContract.test.js`
 - `src/platform/files/mobileDocumentFiles.js`
 - `src/utils/download.js`
 - `src/utils/backupExport.js`

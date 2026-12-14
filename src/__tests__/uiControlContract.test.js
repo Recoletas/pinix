@@ -349,6 +349,8 @@ const source = await readFile(resolve(__dirname, '../pages/Authoring.vue'), 'utf
     expect(authoringIllustratorDrawer).toContain(':action-guard="guardResultAction"')
     expect(authoringIllustratorDrawer).toContain('presentation="authoring"')
     expect(authoringIllustratorDrawer).toContain("emit('update:minimized', true)")
+    expect(authoringIllustratorDrawer).toContain('v-if="open && freshness?.stale"')
+    expect(readFileSync(resolve(__dirname, '../pages/WorldBookEditor.vue'), 'utf8')).toContain('confirmPageDurability')
     expect(imageWorkbench).toContain('authoringStylePresets')
     expect(imageWorkbench).toContain('参考提示词')
     expect(imageWorkbench).toContain('removeGeneratedImageFromLibrary')

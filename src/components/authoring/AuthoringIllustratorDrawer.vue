@@ -30,7 +30,7 @@
           </div>
         </div>
         <div class="authoring-illustrator__head-actions">
-          <span v-if="freshness?.stale" class="authoring-illustrator__stale" role="status">{{ tr("来源已更新") }}</span>
+          <span v-if="open && freshness?.stale" class="authoring-illustrator__stale" role="status">{{ tr("来源已更新") }}</span>
           <button v-if="!compact" type="button" :aria-label="tr('最小化生图工作台')" :title="tr('最小化')" @click="requestMinimize">
             <span aria-hidden="true">−</span>
           </button>
@@ -103,7 +103,7 @@
             </details>
 
             <p v-if="notice" class="authoring-illustrator__notice" role="status">{{ notice }}</p>
-            <p v-if="freshness?.stale" class="authoring-illustrator__notice is-warning" role="alert">
+            <p v-if="open && freshness?.stale" class="authoring-illustrator__notice is-warning" role="alert">
               {{ tr("正文或设定已更新。候选仍可查看和保存为素材，但不能插入原章节。") }}
             </p>
           </template>

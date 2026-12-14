@@ -1,14 +1,14 @@
 # A 方向交接与上手手册
 
-更新：2026-11-28。面向接手 A 方向（保存、恢复与文件能力）的成员。
+更新：2026-12-14。面向接手 A 方向（保存、恢复与文件能力）的成员。
 目标：照本文操作，能启动项目、打开模拟器、连接真机、复跑验收，并继续开发。
 
 ## 0. 当前状态（先看这段）
 
-- A 方向核心验收已完成：正文/设定保存恢复、切后台/强杀重开、失败重试不重复、JSON/ZIP 备份与恢复、旧备份索引兜底、候选改写失败路径、结构化设定、Ghost 生成/采用。
+- A 方向核心验收已完成：正文/设定保存恢复、切后台/强杀重开、失败重试不重复、JSON/ZIP 备份与恢复、旧备份索引兜底、候选改写失败路径、结构化设定、Ghost 生成/采用。2026-12-14 补齐：高级世界书编辑器/地点目录/资料来源保存接入 durable 回执；Ghost 采用的陈旧提示已修复（生图抽屉关闭时不再在隐藏 DOM 输出告警）。
 - 已验证环境：WSL 里的 Android 16 模拟器（AVD `pinax_api36`）+ Redmi K70（Android 16）真机。
 - `verify:full` 在 WSL ext4 副本上通过（20/20 文件、200/200 用例、exit 0）；在 `/mnt/e` 上会因 9p/NTFS 超时，见第 9 节。
-- 代码在 `fix/a-workspace-zip-export` 分支，共 10 个提交，**尚未 push / 开 PR**。
+- 代码在 `fix/a-workspace-zip-export` 分支。截至 2026-11-28 快照有 10 个提交，2026-12-14 又追加了高级编辑器/地点/资料持久化与 Ghost 提示修复（以 `git log` 为准），**尚未 push / 开 PR**。
 - 后端改动需要重启 `npm run server` 才生效。
 
 ## 1. 机器与环境
@@ -38,7 +38,7 @@ git branch --show-current   # fix/a-workspace-zip-export
 git log --oneline -10
 ```
 
-分支包含 10 个提交：
+分支 A 方向提交（截至 2026-11-28 快照；2026-12-14 追加的提交见 `git log`）：
 
 ```
 04c1013 docs(a-save-restore): record Ghost adoption behavior
@@ -264,6 +264,13 @@ PLAYWRIGHT_DOWNLOAD_HOST=https://registry.npmmirror.com/-/binary/playwright npx 
 | `server/services/providers/structuredOutputAdapter.js` | `json-object` 降级时把 schema 放进提示词 | 0fbcfa6 |
 | `server/services/structuredGenerationRunner.js` | 思考模型结构化预算下限 4000 | 0fbcfa6 |
 | `server/services/toolCallingProviderAdapter.js` | 叙事工具回合未声明超时时默认 120s（原为 0ms 立即超时） | 3465ffa |
+| `src/pages/WorldBookEditor.vue` | 高级世界书编辑器写入后等待 durable 回执，失败页面顶部提示 | 2026-12-14 |
+| `src/pages/WorldbookCreationWorkspace.vue` | 资料追加/JSON 导入/基调确认写入后等待回执，失败保留当前页可重试 | 2026-12-14 |
+| `src/components/worldbook/PlaceCatalog.vue` | 地点保存/删除/采纳草稿等待回执，失败经 `place-feedback` 提示 | 2026-12-14 |
+| `src/components/worldbook/WorldbookSourcesPanel.vue` | 移除资料等待回执并提示失败 | 2026-12-14 |
+| `src/components/authoring/AuthoringIllustratorDrawer.vue` | 陈旧告警仅在生图抽屉 `open` 时渲染，修复 Ghost 采用时的误报 | 2026-12-14 |
+| `src/__tests__/backupExport.test.js` | 并入 `confirmSettingPersistence` 失败文案与 `createSettingDurabilityConfirmer` 节流断言 | 2026-12-14 |
+| `src/__tests__/uiControlContract.test.js` | 并入生图 stale 告警可见性门禁与高级编辑器 durability 断言 | 2026-12-14 |
 | `docs/a-save-restore-handoff.md` | A 方向事实、接口与验证记录 | 多次 |
 
 数据键（理解恢复行为用）：
@@ -277,7 +284,7 @@ PLAYWRIGHT_DOWNLOAD_HOST=https://registry.npmmirror.com/-/binary/playwright npx 
 ## 9. 已知问题与限制
 
 1. **`verify:full` 在 `/mnt/e` 超时**：9p/NTFS 上 4 个组件测试 5s 超时；在 ext4 副本上 20/20、200/200、exit 0。跑完整验证请用 `~/pinix-ext4`。
-2. **Ghost 采用提示不一致**：实测草稿插入成功并落盘，但会同时出现“候选不能插入原章节”的陈旧提示；属于 UX 待改进，不是数据丢失。
+2. **Ghost 采用提示不一致（已修复 2026-12-14）**：陈旧告警来自关闭状态生图抽屉的隐藏 DOM，现仅在抽屉打开时渲染；真实渠道 smoke 复验 `alerts=[] adopted=true`。Ghost 生成仍可能遇到上游返回长度上限，重试即可。
 3. **DeepSeek 思考模式**：只支持 `tool_choice:"auto"`，强制指定函数名会 400；相关兼容已修，但改服务端后必须重启后端。
 4. **MIUI 安装限制**：`adb install` 可能被拒，使用 `/data/local/tmp` + `pm install`。
 5. **媒体引用恢复未覆盖**：需要 C 提供 `binaryId ↔ 页面/镜头/分镜` 映射。

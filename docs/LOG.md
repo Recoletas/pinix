@@ -1,5 +1,11 @@
 # Pinax Mobile 日志
 
+## 2026-12-14 — 修复大纲/角色/设定检查器窄屏正文半屏
+
+- `src/pages/Authoring.block-native.css`：把 `.wall__main.has-inspector:has(> .writing-inspector.is-catalog-workbench)` 的四列网格规则限定在 `@media (min-width: 1181px)`。该规则特异性高于 ≤1180 媒体查询的覆盖层/单列重置，导致窄屏仍使用 `240px minmax(360px,1fr) clamp(520px,38vw,600px) 52px`，正文只占一半并留下空白。
+- 复现/验证（Web 390px 视口 + Android 16 模拟器新 APK）：修复前大纲/角色/设定 `grid-template-columns: 240px 360px 520px 51.99px`、`wall__dossier` 204px；修复后与批注一致单列、`wall__dossier` 390/412px 满宽；800/1024px 与批注一致，1440px 仍保留宽屏 catalog 列。`uiControlContract` 并入回归断言。
+- 验证：`npm run verify:full` exit 0（20/20、200/200）；`npm run mobile:check` 22/22；`build:mobile`、`cap-sync`、`assembleDebug` exit 0。
+
 ## 2026-11-06 Core 开发与各端更新
 
 按作者最新目标收缩范围：共享业务在独立 Core 仓库修改，Web/Pinix通过版本更新消费，不把UI默认文件存储、原生设备或Next迁移作为这条流程的前提。本轮新增开发连接、恢复、状态和固定包更新命令；开发连接只改变node_modules，正式安装继续使用不可覆盖的tarball/provenance。Core代码本轮没有改动。

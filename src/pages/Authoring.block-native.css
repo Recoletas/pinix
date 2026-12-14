@@ -572,9 +572,13 @@
   grid-template-columns: var(--workspace-sidebar-width, 240px) minmax(360px, 1fr) clamp(420px, 31vw, 440px) var(--writing-tool-rail-width, 52px);
 }
 
-/* 设定是“详情 + 索引”的双列工具，索引不应被压成按钮窄条。 */
-.theme-legacy .writing-page .wall__main.has-inspector:has(> .writing-inspector.is-catalog-workbench) {
-  grid-template-columns: var(--workspace-sidebar-width, 240px) minmax(360px, 1fr) clamp(520px, 38vw, 600px) var(--writing-tool-rail-width, 52px);
+/* 设定/大纲/角色是“详情 + 索引”的双列工具，索引不应被压成按钮窄条。
+   仅在宽屏（>1180px）给检查器独立列；≤1180px 检查器改为覆盖层，必须交回
+   下方媒体查询的窄屏网格，否则这条高特异性规则会压过窄屏重置，把正文挤成半屏。 */
+@media (min-width: 1181px) {
+  .theme-legacy .writing-page .wall__main.has-inspector:has(> .writing-inspector.is-catalog-workbench) {
+    grid-template-columns: var(--workspace-sidebar-width, 240px) minmax(360px, 1fr) clamp(520px, 38vw, 600px) var(--writing-tool-rail-width, 52px);
+  }
 }
 
 .theme-legacy .writing-page .writing-tool-rail {

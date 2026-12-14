@@ -210,6 +210,10 @@ describe('workbench control contract (U1)', () => {
       expect(authoringBlockCss).toContain('.writing-annotation__edit')
       expect(authoringBlockCss).toMatch(/\.writing-annotation__edit \{[\s\S]*border: 1px solid var\(--authoring-hairline\);[\s\S]*box-shadow: none;/)
       expect(authoringBlockCss).toContain(':has(> .writing-inspector.is-catalog-workbench)')
+      // 宽屏 catalog 四列规则必须限定在 >1180px，否则会压过 ≤1180 的覆盖层/单列重置，正文被挤成半屏。
+      const catalogRuleMatches = authoringBlockCss.match(/\.wall__main\.has-inspector:has\(> \.writing-inspector\.is-catalog-workbench\)/g) || []
+      expect(catalogRuleMatches).toHaveLength(1)
+      expect(authoringBlockCss).toMatch(/@media \(min-width: 1181px\) \{[\s\S]*?\.wall__main\.has-inspector:has\(> \.writing-inspector\.is-catalog-workbench\)/)
       expect(authoringWorldbookPanel).toContain('class="setting-create" :aria-label="tr(\'新建设定\')"')
       expect(authoringWorldbookPanel).toContain("<span>{{ tr('新建') }}</span>")
       expect(imageWorkbench).toContain('data-test="image-style-preview"')

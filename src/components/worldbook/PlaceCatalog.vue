@@ -252,6 +252,7 @@ import { adoptPlaceDraft, getPlaceDeleteImpact, getPlaceOverview, listPlaceEntri
 import { createSettingPlaceServices } from '../../services/worldbook/settingPlaceGeneration'
 import { createSettingsPageDispatcher } from '../../services/agents/settings/settingsTaskDispatcher'
 import { createSettingsPlaceWorkflow } from '../../services/agents/settings/settingsPlaceWorkflow'
+import { confirmSettingPersistence } from '../../composables/useSettingDurability.js'
 
 const props = defineProps({
   worldbook: { type: Object, required: true }
@@ -275,6 +276,18 @@ const fleshOutState = ref('idle')
 const createState = ref('idle')
 const drafts = ref([])
 const deleteImpact = ref(null)
+
+async function confirmPlaceDurability(label = '设定') {
+  const result = await confirmSettingPersistence(label, tr)
+  if (result.ok) {
+    feedback.value = ''
+    feedbackKind.value = ''
+    return true
+  }
+  feedback.value = result.message
+  feedbackKind.value = 'error'
+  return false
+}
 
 // 地点 Agent 调度入口：提取与补全统一走 canonical 任务分发，候选仍逐项审阅。
 const settingsDispatcher = createSettingsPageDispatcher({
@@ -450,8 +463,10 @@ async function savePlace() {
     isCreating.value = false
     selectedId.value = entry.id
     setForm(listPlaceEntries(props.worldbook).find((place) => place.entryId === entry.id))
-    feedback.value = '地点条目已保存。'
-    feedbackKind.value = 'success'
+    if (await confirmPlaceDurability('设定')) {
+      feedback.value = '地点条目已保存。'
+      feedbackKind.value = 'success'
+    }
     emit('saved', entry?.metadata?.updatedAt || Date.now())
   } catch (error) {
     feedback.value = error?.message || '地点保存失败。'
@@ -474,8 +489,10 @@ async function confirmDelete() {
     isCreating.value = true
     setForm()
     deleteImpact.value = null
-    feedback.value = '地点条目已删除，相关引用未被级联改写。'
-    feedbackKind.value = 'success'
+    if (await confirmPlaceDurability('设定')) {
+      feedback.value = '地点条目已删除，相关引用未被级联改写。'
+      feedbackKind.value = 'success'
+    }
     emit('saved', Date.now())
   } catch (error) {
     feedback.value = error?.message || '地点删除失败。'
@@ -734,8 +751,10 @@ async function adoptDraft(draft, index) {
   try {
     await adoptPlaceDraft({ worldStore, worldbook: props.worldbook, draft: draftPayload(draft) })
     drafts.value.splice(index, 1)
-    feedback.value = `已采纳「${draft.name}」，其余草稿保持可审阅。`
-    feedbackKind.value = 'success'
+    if (await confirmPlaceDurability('设定')) {
+      feedback.value = `已采纳「${draft.name}」，其余草稿保持可审阅。`
+      feedbackKind.value = 'success'
+    }
     emit('saved', Date.now())
   } catch (error) {
     draft.reviewDecision = error?.code === 'PLACE_DRAFT_STALE' ? 'stale' : 'pending'

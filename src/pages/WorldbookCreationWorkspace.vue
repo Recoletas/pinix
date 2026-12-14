@@ -5,6 +5,7 @@ import { tr, formatUiNumber } from '../i18n'
 import SettingsSectionNav from '../components/workbench/SettingsSectionNav.vue'
 import WorkbenchIcon from '../components/workbench/WorkbenchIcon.vue'
 import { useWorldStore } from '../stores/worldStore'
+import { confirmSettingPersistence } from '../composables/useSettingDurability.js'
 import {
   buildPendingPayload,
   createWorldbookFromPayload,
@@ -99,6 +100,12 @@ const jsonPreview = ref(null)
 const previewSourceId = ref('')
 const errorMessage = ref('')
 const infoMessage = ref('')
+
+// 资料/设定确认写入后等待原生快照回执；失败时抛出可重试错误，保留当前工作区。
+async function confirmPageDurability(label = '设定') {
+  const result = await confirmSettingPersistence(label, tr)
+  if (!result.ok) throw new Error(result.message)
+}
 const restoring = ref(true)
 const archiveUsage = ref(null)
 const archiveCleaning = ref(false)
@@ -720,6 +727,7 @@ async function confirmAppendSources() {
     })
     if (!result.ok) throw new Error(`资料写入失败（${result.detail || result.reason}）；已选资料保留在本页，可重试。`)
     await worldStore.loadWorldbooksIndex()
+    await confirmPageDurability('资料')
     await deleteCreationWorkspace(workspace.id)
     infoMessage.value = `已加入本书资料库：新增 ${result.added} 份${result.skipped ? `，跳过重复 ${result.skipped} 份` : ''}。`
     await router.push({ name: projectReturnRoute.value, query: projectReturnQuery.value })
@@ -854,6 +862,7 @@ async function confirmJsonImport() {
         bindingNote += ' 本书关联已更换为该世界书。'
       }
       await worldStore.loadWorldbooksIndex()
+      await confirmPageDurability('设定')
       await deleteCreationWorkspace(workspace.id)
       jsonPreview.value = null
       infoMessage.value = bindingNote
@@ -893,6 +902,7 @@ async function confirmJsonImport() {
         bindingNote = '新世界书保持独立；本书仍关联原资料库。'
       }
     }
+    await confirmPageDurability('设定')
     await deleteCreationWorkspace(workspace.id)
     jsonPreview.value = null
     infoMessage.value = bindingNote
@@ -937,6 +947,7 @@ async function confirmFoundation() {
         bindingNote = '新世界书保持独立；本书仍关联原资料库。'
       }
     }
+    await confirmPageDurability('设定')
     await deleteCreationWorkspace(workspace.id)
     infoMessage.value = bindingNote
     await router.push({ name: projectReturnRoute.value, query: projectReturnQuery.value })

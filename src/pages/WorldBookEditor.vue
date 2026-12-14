@@ -30,6 +30,9 @@
     <div v-if="requestedEntryMissing" class="entry-missing-strip" data-test="entry-missing" role="status">
       <p>{{ tr("要打开的条目已不存在，可能已被删除。目录仍可浏览；请从左侧目录重新选择。") }}</p>
     </div>
+    <div v-if="durabilityNotice" class="entry-missing-strip durability-notice" data-test="durability-notice" role="alert">
+      {{ durabilityNotice }}
+    </div>
 
     <div class="editor-layout">
       <div v-if="contextLoading" class="editor-empty" role="status">{{ tr("正在打开这本书的条目…") }}</div>
@@ -667,6 +670,7 @@ import { createSettingsMaintenanceWorkflow } from '../services/agents/settings/s
 import SettingsWorkspaceHeader from '../components/workbench/SettingsWorkspaceHeader.vue'
 import SettingsContextBar from '../components/workbench/SettingsContextBar.vue'
 import { useSettingsProjectContext } from '../composables/useSettingsProjectContext'
+import { confirmSettingPersistence } from '../composables/useSettingDurability.js'
 import SettingsReturnToManuscript from '../components/workbench/SettingsReturnToManuscript.vue'
 import WorkbenchIcon from '../components/workbench/WorkbenchIcon.vue'
 
@@ -717,6 +721,13 @@ const maintenanceCandidates = ref([])
 const maintenanceRevision = ref('')
 const maintenanceTouchedEntryIds = ref(new Set())
 const maintenanceCompleted = ref(false)
+const durabilityNotice = ref('')
+
+// 高级世界书编辑器的写入同样等待原生快照回执；失败保留当前工作区并提示可重试。
+async function confirmPageDurability(label = '设定') {
+  const result = await confirmSettingPersistence(label, tr)
+  durabilityNotice.value = result.ok ? '' : result.message
+}
 
 const maintenanceModes = [
   {
@@ -1385,6 +1396,7 @@ async function applyMaintenanceCandidate(candidate) {
     ])
     maintenanceRevision.value = String(activeWorldbook.value?.updatedAt || maintenanceRevision.value)
     candidate.status = 'applied'
+    await confirmPageDurability('设定')
   } catch (error) {
     maintenanceError.value = error?.message || '采纳世界书建议失败。'
   } finally {
@@ -1410,6 +1422,7 @@ async function createWorldbook() {
   if (created?.id) {
     await worldStore.setActiveWorldbook(created.id)
   }
+  await confirmPageDurability('设定')
 }
 
 async function saveWorldbook() {
@@ -1426,6 +1439,7 @@ async function saveWorldbook() {
       description: worldbookForm.worldDescription.trim() // 兼容旧字段
     })
     await worldStore.loadWorldbooksIndex()
+    await confirmPageDurability('设定')
   } finally {
     savingWorldbook.value = false
   }
@@ -1441,6 +1455,7 @@ async function deleteWorldbook() {
   if (typeof worldStore.ensureActiveWorldbook === 'function') {
     await worldStore.ensureActiveWorldbook()
   }
+  await confirmPageDurability('设定')
 }
 
 async function createEntry() {
@@ -1468,6 +1483,7 @@ async function createEntry() {
     await persistWorldbookGroups([initialGroup])
   }
   if (created?.id) selectedEntryId.value = created.id
+  await confirmPageDurability('设定')
 }
 
 async function saveEntry() {
@@ -1502,6 +1518,7 @@ async function saveEntry() {
     if (normalizedInjection.group) {
       await persistWorldbookGroups([normalizedInjection.group])
     }
+    await confirmPageDurability('设定')
   } finally {
     savingEntry.value = false
   }
@@ -1515,6 +1532,7 @@ async function deleteEntry() {
   await worldStore.deleteEntry(activeWorldbook.value.id, selectedEntry.value.id)
   await worldStore.loadWorldbooksIndex()
   selectFirstEntry()
+  await confirmPageDurability('设定')
 }
 
 function pickEntry(entryId) {
@@ -1566,6 +1584,7 @@ async function updateEntriesByIds(entryIds, updater) {
 
   await worldStore.loadWorldbooksIndex()
   await worldStore.setActiveWorldbook(activeWorldbook.value.id)
+  await confirmPageDurability('设定')
 }
 
 async function applyBulkMode() {
@@ -1621,6 +1640,7 @@ async function bulkDeleteEntries() {
     await worldStore.setActiveWorldbook(activeWorldbook.value.id)
     selectedEntryIds.value = []
     selectFirstEntry()
+    await confirmPageDurability('设定')
   } finally {
     savingEntry.value = false
   }
@@ -1646,6 +1666,7 @@ async function replaceWorldbookGroups(nextGroups = []) {
     groups: resolvedGroups
   })
   await worldStore.loadWorldbooksIndex()
+  await confirmPageDurability('设定')
 }
 
 async function createGroup() {
@@ -1934,6 +1955,7 @@ async function confirmImportFromPreview() {
     if (created?.id) {
       await worldStore.setActiveWorldbook(created.id)
     }
+    await confirmPageDurability('设定')
     importPreview.value = null
     setTransferSuccess('导入完成：{name}', { name: created?.name || tr('新建世界书') })
   } catch (error) {
@@ -2033,6 +2055,12 @@ onMounted(async () => {
 
 .entry-missing-strip p {
   margin: 0;
+}
+
+.durability-notice {
+  border-color: color-mix(in srgb, #ef4444 55%, var(--border));
+  background: color-mix(in srgb, #ef4444 12%, var(--bg-primary));
+  color: #ef4444;
 }
 
 .editor-empty {

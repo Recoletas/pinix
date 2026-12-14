@@ -9,6 +9,7 @@ import {
   restoreBackup
 } from '../utils/backupExport'
 import { STORAGE_KEYS } from '../composables/useStorage'
+import { confirmSettingPersistence, createSettingDurabilityConfirmer } from '../composables/useSettingDurability.js'
 import { buildBetaDiagnosticReport } from '../utils/betaDiagnosticExport.js'
 import { sha256HexOfText } from '../services/storage/backupHash'
 import {
@@ -17,7 +18,7 @@ import {
   restoreWorkspaceBackupBundle
 } from '../services/storage/workspaceBackupBundle.js'
 import { restoreSourceArchiveRecords } from '../services/worldbook/worldbookSourceArchive'
-import { createNativeStorageMirror } from '../platform/storage/nativeStorageMirror.js'
+import { createNativeStorageMirror, installNativeStorageMirror } from '../platform/storage/nativeStorageMirror.js'
 import { resolveApiUrl } from '../platform/network/runtimeOrigin.js'
 
 // jsdom has no IndexedDB. These ZIP contract fixtures carry an empty ledger;
@@ -534,6 +535,20 @@ const values = new Map([['stable-key', 'old']])
       native: true
     }).flush()
     expect(failed).toMatchObject({ ok: false, code: 'NATIVE_STORAGE_WRITE_FAILED' })
+    installNativeStorageMirror({
+      filesystem: { writeFile: async () => { throw new Error('disk-full') }, readFile: async () => { throw new Error('missing') } },
+      storage: sourceStorage,
+      native: true
+    })
+    const trStub = (message, values) => String(message).replace(/\{value0\}/g, values?.value0 || '')
+    const durability = await confirmSettingPersistence('设定', trStub)
+    expect(durability.ok).toBe(false)
+    expect(durability.message).toContain('设定已写入当前工作区，但设备持久化失败')
+    const durabilityNotify = vi.fn()
+    const confirmSettingDurability = createSettingDurabilityConfirmer(durabilityNotify, trStub)
+    expect(await confirmSettingDurability('设定')).toBe(false)
+    expect(await confirmSettingDurability('设定')).toBe(false)
+    expect(durabilityNotify).toHaveBeenCalledTimes(1)
     // Native flush acknowledgements belong to the edit and scope that requested them.
     const { mount } = await import('@vue/test-utils')
     const { ref, nextTick } = await import('vue')

@@ -4,6 +4,7 @@ import { useRouter } from 'vue-router'
 import { tr, formatUiNumber } from '../../i18n'
 import { useWorldStore } from '../../stores/worldStore'
 import { loadSourceChunks } from '../../services/worldbook/worldbookSourceArchive'
+import { confirmSettingPersistence } from '../../composables/useSettingDurability.js'
 import WorkbenchIcon from '../workbench/WorkbenchIcon.vue'
 
 // N-A：设定区可持续管理的资料面板（NA03/NA04/NA09 基础片）。
@@ -105,7 +106,9 @@ async function removeSource(source) {
       expandedId.value = ''
       previewText.value = ''
     }
-    actionMessage.value = tr('已移出本书资料库：{title}（归档原件保留，仍可重新添加）。', { title: source.title || id })
+    const durable = await confirmSettingPersistence('资料', tr)
+    if (!durable.ok) actionMessage.value = durable.message
+    else actionMessage.value = tr('已移出本书资料库：{title}（归档原件保留，仍可重新添加）。', { title: source.title || id })
     emit('sources-changed', { removedId: id, remaining: remaining.length })
   } catch (error) {
     actionMessage.value = error?.message || tr("移除失败，请重试")

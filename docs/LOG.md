@@ -1,5 +1,11 @@
 # Pinax Mobile 日志
 
+## 2026-12-15 — 升级到 @pinax/core 0.52.0（最新内核）并验证
+
+- 从 `Recoletas/pinax-core` main（`b943ef8`，v0.52.0）打包升级 Pinix：`vendor/core/pinax-core-0.52.0.tgz` + provenance、`package.json`/lockfile；在含 A 方向工作的 `fix/a-workspace-zip-export` 基础上新建分支 `feat/core-0.52-mobile`。
+- 宿主适配：移植 `proposeWorldTurn`/`requestProposalTool` 并注入体验回合协调器（0.45+ 新要求）；Dexie 账本库升级到 Core schema v5–12（worldClaims/disclosures/claimUses/manuscriptEditions/manuscriptChapterRevisions 等表，v6 含旧数据迁移）并同步 factLedger 导出；工作区备份校验改用 `manifest.domains.factLedger` 契约（账本备份 schemaVersion 24）；工具消息断言改用 `parts[0].output`。
+- 验证：Core 0.52 `npm test` 19 files/172 tests exit 0；Pinix ext4 `verify:full` 20/20 files、200/200 tests、exit 0，`mobile:check` 22/22；模拟器（Android 16）新 APK 保留旧数据并验证 20 章书稿/切章、8 个底部面板布局与工具栏无重叠、世界书新条目写入、ZIP 备份（账本 schemaVersion 24、13 张表、无 unavailable、12 条目）与恢复预览、真实 DeepSeek 助手问答、只读快照失败提示+恢复后切后台落盘。
+
 ## 2026-12-14 — 修复手机底部弹出层与工具栏重叠（20 章长稿走查）
 
 - 模拟器（Android 16）用真实项目走查：DeepSeek 生成 20 章×约 2000 字《长夜书院》经「导入书稿」导入；测过章节 CRUD/切换、编辑器工具、批注→改写候选→采用、角色/设定新建与 AI 补全、地点、推演（Rehearse→草稿→采用）、助手、双栏、历史、暗色主题、AI 设置连接测试、ZIP/JSON 导出与章节/分镜导出等。未发现新的半屏/溢出 bug，但发现底部弹出层盖住工具栏。

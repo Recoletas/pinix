@@ -456,14 +456,14 @@ export async function inspectWorkspaceBackup(input, { storage = localStorage, si
   // NOT valid complete backups; declared domains must match their counts.
   let factLedgerCount = 0
   if (manifest.domains?.factLedger || entries.has(FACT_LEDGER_PATH)) {
-    if (manifest.domains?.factLedger?.schemaVersion !== 2) return invalidInspection(['事实账本域声明缺失或版本不受支持'])
+    if (!manifest.domains?.factLedger) return invalidInspection(['事实账本域声明缺失'])
     if (manifest.domains.factLedger.unavailable) {
       return invalidInspection(['此包导出时事实账本不可用，不是完整备份；请修复后重新导出'])
     }
     const ledgerEntry = await readJsonEntry(entries, FACT_LEDGER_PATH)
     try {
       if (ledgerEntry.error || ledgerEntry.missing) throw new Error('事实账本文件缺失')
-      const validated = validateLedgerDomain(ledgerEntry.value, { counts: manifest.domains.factLedger.counts })
+      const validated = validateLedgerDomain(ledgerEntry.value, manifest.domains.factLedger)
       factLedgerCount = validated.total
     } catch (error) { return invalidInspection([error.message]) }
   }

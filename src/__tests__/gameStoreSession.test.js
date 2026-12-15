@@ -16,6 +16,7 @@ import { listStoryboardDocuments } from '../services/media/storyboardStore'
 import { getExperienceTurnImportEligibility } from '../services/writing/writingExperienceImport'
 
 vi.mock('../services/api', () => ({
+  sendNarrativeAgentStepStream: vi.fn(async () => ({ calls: [{ name: 'submit_world_turn', arguments: { summary: '行动完成', mutations: [] } }] })),
   default: {
     post: vi.fn(() => Promise.resolve({ data: {} }))
   },
@@ -1644,12 +1645,12 @@ const worldStore = useWorldStore()
       'system', 'system', 'system', 'assistant', 'user', 'assistant', 'tool'
     ])
     const memoryToolResult = finalAgentRequest.messages.find((message) => (
-      message.role === 'tool' && message.content.includes('旧书店在西街。')
+      message.role === 'tool' && JSON.stringify(message.parts[0].output).includes('旧书店在西街。')
     ))
-    expect(memoryToolResult.content).toContain('旧书店在西街。')
-    expect(memoryToolResult.content).toContain('玩家刚拿到铜钥匙。')
-    expect(memoryToolResult.content).not.toContain('其他作品记忆')
-    expect(memoryToolResult.content).not.toContain('待确认记忆')
+    expect(JSON.stringify(memoryToolResult.parts[0].output)).toContain('旧书店在西街。')
+    expect(JSON.stringify(memoryToolResult.parts[0].output)).toContain('玩家刚拿到铜钥匙。')
+    expect(JSON.stringify(memoryToolResult.parts[0].output)).not.toContain('其他作品记忆')
+    expect(JSON.stringify(memoryToolResult.parts[0].output)).not.toContain('待确认记忆')
     expect(gameStore.lastMemoryContext).toBe('')
     expect(gameStore.lastMemoryRecall.source).toBe('narrative-tools')
     expect(gameStore.lastNarrativeAgentTrace).toMatchObject({
@@ -2028,7 +2029,7 @@ const worldStore = useWorldStore()
 
     const finalEvidence = vi.mocked(runNarrativeAgentTurn).mock.calls.at(-1)[0].messages
       .filter((message) => message.role === 'tool')
-      .map((message) => message.content)
+      .map((message) => JSON.stringify(message.parts[0].output))
       .join('\n')
     expect(finalEvidence).toContain('旧书店在西街尽头')
     expect(finalEvidence).toContain('钟楼顶层拿到了铜钥匙')
@@ -2317,7 +2318,7 @@ const worldStore = useWorldStore()
     const initRequest = vi.mocked(runNarrativeAgentTurn).mock.calls.at(-1)[0]
     expect(initRequest.messages.length).toBeGreaterThan(3)
     expect(initRequest.messages.slice(0, 4).map((message) => message.role)).toEqual(['system', 'system', 'system', 'user'])
-    const initToolEvidence = initRequest.messages.filter((message) => message.role === 'tool').map((message) => message.content).join('\n')
+    const initToolEvidence = initRequest.messages.filter((message) => message.role === 'tool').map((message) => JSON.stringify(message.parts[0].output)).join('\n')
     expect(initToolEvidence).toContain('开场困境')
     expect(initToolEvidence).toContain('暮湾主城')
     expect(initToolEvidence).toContain('银藤学院')

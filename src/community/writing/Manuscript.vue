@@ -53,6 +53,7 @@ const {
   saving,
   edit,
   beforeEdit,
+  compositionStart,
   compositionEnd,
   queue,
   updatePhotos,
@@ -319,7 +320,7 @@ async function deleteChapter() {
         autocomplete="off"
         autocorrect="off"
         autocapitalize="off"
-        @compositionstart="composing = true"
+        @compositionstart="compositionStart"
         @compositionend="compositionEnd"
         @beforeinput="beforeEdit"
         @input="edit"

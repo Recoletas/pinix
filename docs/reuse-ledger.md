@@ -1,6 +1,11 @@
 # Pinax 复用台账
 
-## 随身写作 · 2026-12-22
+## 随身写作 · 2026-12-23
+
+- 中文输入对照包与日常文本框共用 `src/community/writing/usePreedit.js`。文本框沿用 WebView 撤销，Tiptap 对照页用现有 ProseMirror history 的 `closeHistory` 和 `undoNoScroll`，复用正文的 Pinix Punctuation。Fcitx5 仅安装在断网验收模拟器中。
+- 选章发布沿用 F 版的 `shared/publicConnections.js`、`src/components/community/PublicationLinks.vue` 和 Core 的公开档案契约。私稿和公开稿分别用 `@pinax/core/contracts/communityPictures` 定位与校验图文，读者可见范围按公开版本计算。
+- 选段试画与图文对照复用 `src/community/useVisualJobs.js` 和 `community/server/visualInputs.mjs`。候选与已采用的原图分开管理，试写采用走现有文本编辑与撤销。
+- 图文接力与 F 版共用 `shared/relayPictures.js` 和 `src/components/community/RelayPictures.vue`。扩展现有私稿文件目录，复用 Sharp 生成临时预览，原件按 SHA-256 核对。手机端沿用章节附件，F 版沿用本书素材库。
 
 - P4 与 Pinax F 共用 `shared/privateRelay.js`、`shared/relayText.js` 及 `src/components/community/RelayPanel.vue`。章号解析沿用 F 版 `writingChapterLabels.js`。使用 [node-diff3](https://github.com/bhousel/node-diff3) 4.0.0 按行合并，jsdiff 展示选定结果，含 [MIT 原文](../public/third-party/node-diff3-LICENSE.md)。
 

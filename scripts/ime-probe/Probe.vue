@@ -94,13 +94,15 @@ async function action(reset) {
   </section>
 </template>
 <style>
-.probe {
+.probe.pinix {
   display: flex;
+  flex: none;
   height: 100dvh;
   flex-direction: column;
 }
 .probe nav {
   display: flex;
+  flex-shrink: 0;
   padding: 0 8px;
   align-items: center;
   border-bottom: 1px solid var(--border);
@@ -115,9 +117,11 @@ async function action(reset) {
 }
 .probe-area {
   position: relative;
+  display: flex;
+  flex-direction: column;
   flex: 1;
   min-height: 0;
-  overflow: auto;
+  overflow: hidden;
 }
 .probe-area .manuscript-page {
   position: absolute;

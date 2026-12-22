@@ -6,6 +6,7 @@ import { photoReference } from '../../services/writing/privatePictures'
 import { downloadTextFile } from '../../utils/download'
 import { notice } from '../state'
 import { locationFor, lastWritingRoute } from './locations'
+import { usePreedit } from './usePreedit'
 
 export function useManuscript() {
   const route = useRoute()
@@ -38,7 +39,8 @@ export function useManuscript() {
     active,
     disposed = false,
     restored = false
-  let origins, offset, restore
+  const preedit = usePreedit()
+  let origins, offset, restore, compositionCursor
   const originals = new Map()
   // The textarea handles undo. Match its history events to recently saved document identities.
   const history = new Map()
@@ -52,7 +54,7 @@ export function useManuscript() {
 
   function position() {
     const el = input.value
-    return { start: el.selectionStart, end: el.selectionEnd, scroll: Math.round(el.scrollTop) }
+    return { start: el.selectionStart, end: el.selectionEnd, scroll: el.scrollTop }
   }
   function matchesCursor(cursor, row) {
     return Object.keys(cursor).every((k) => cursor[k] === (row.cursor?.[k] || 0))
@@ -132,7 +134,7 @@ export function useManuscript() {
   }
 
   function beforeEdit(event) {
-    if (isNote || offset !== undefined) return
+    if (isNote || composing.value || offset !== undefined) return
     const { selectionStart, selectionEnd } = input.value
     offset =
       event.inputType === 'deleteContentBackward' && selectionStart === selectionEnd
@@ -154,24 +156,41 @@ export function useManuscript() {
     if (restored) origins = restored.noteOrigins
     queue()
   }
-  function compositionEnd() {
+  function compositionStart(event) {
+    preedit.begin(event)
+    compositionCursor = position()
+    composing.value = true
+  }
+  function compositionEnd(event) {
+    const el = input.value
+    if (preedit.canceled(event)) {
+      const { start, end, scroll } = compositionCursor
+      if (el.value !== text.value && document.activeElement === el) document.execCommand('undo')
+      if (el.value !== text.value) el.value = text.value
+      el.setSelectionRange(start, end)
+      el.scrollTop = scroll
+    } else if (!isNote && el.value !== text.value) {
+      offset ??= compositionCursor?.start
+    }
+    compositionCursor = undefined
     composing.value = false
     edit()
-    if (dirty.value) queue(false)
+    queue(false)
   }
 
   async function drain() {
     saving.value = true
     try {
       await library.flush()
-      while (!composing.value && version.value !== committed.value) {
+      while (version.value !== committed.value) {
         const ticket = version.value
         const row = entry.value
         if (!row.seq && !photos.value.length && !text.value) {
           committed.value = ticket
           break
         }
-        const cursor = position()
+        // text only contains committed input. Keep its cursor too if a new word is in flight.
+        const cursor = compositionCursor ?? position()
         const unchanged =
           row.value.content === text.value &&
           (isNote || row.value.title === title.value) &&
@@ -226,7 +245,6 @@ export function useManuscript() {
     clearTimeout(timer)
     lastAttempt = 0
     if (!entry.value || disposed) return true
-    if (composing.value) return false
     if (active) return active
     if (!error.value && version.value === committed.value) return true
     active = drain().finally(() => {
@@ -364,6 +382,7 @@ export function useManuscript() {
     input,
     saving,
     edit,
+    compositionStart,
     compositionEnd,
     queue,
     updatePhotos,

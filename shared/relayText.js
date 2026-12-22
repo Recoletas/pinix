@@ -7,7 +7,7 @@ import {
 
 const raw = (node) => markdown({ content: [{ content: [node] }] })
 
-// This is the complete wire projection. Never spread a book, chapter or document here.
+// Text projection. Explicit photo choices travel separately from document metadata.
 export function relayText(bookTitle, title, body, document) {
   if (!title?.trim() || title.trim().length > 120 || /[\r\n]/.test(title))
     throw Error('请填写一行不超过 120 字的章名。')

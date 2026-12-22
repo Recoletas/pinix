@@ -27,6 +27,10 @@
 
 `community/server/privateRelay.mjs` 只接收授权账号发来的白名单字段。009 的两张表保存归属、次序、摘要与回执。`privateFiles.mjs` 按数据库隔离私稿目录。关闭时先撤销访问，清理文件与回执后才返回成功。仅保留阻止旧设备重新打开此绑定的标识。服务重启会回收过期和未提交的文件。
 
+图文接力共用 `shared/relayPictures.js`。发送端对所选原件计算 SHA-256，按绑定预留容量，只上传服务缺少的文件。012 的 `private_originals` 记录指纹、大小、类型、就绪状态与暂存期限。原件和章节载荷写入私稿目录，图片位置和图注随章节保存。预览按需生成 WebP，须使用接收账号的会话。
+
+接收端按最终正文用 Core 的 `pictureIndex` 匹配原句。手机通过 `src/services/writing/phoneRelayPictures.js` 复用本机原件，桌面通过 `src/services/community/desktopRelayPictures.js` 写入本书素材库。两端重新打开原件和排版记录，比对正文、图注、位置和全部指纹后发送回执。旧客户端不能接收带图章节。
+
 ## 社区运行边界
 
 选读、阅读与发布共用 Core 的公开版本和段落定位。阅读器使用 Marked 逐句识别行内强调，再在文字片段中标记已解锁的人物。正文、图注和链接文字交给 Vue 文本节点，保留原文供段评和接读核对。移动构建目标为 ES2020。

@@ -117,7 +117,7 @@ export async function runScenarios({ api, base, db, invocations }) {
   await api(judge, 'progress', finish(v1, 'gate'))
   const revealed = await home(judge)
   assert(owl(revealed).tags.includes('赫敏'))
-  assert(owl(revealed).entities.some(e=>e.type==='partners'&&e.participants.length===2))
+  assert(owl(revealed).entities.some((e) => e.type === 'partners' && e.participants.length === 2))
   assert(owl(sampler({ [readKey(owl(initial), 'text')]: 1 })).tags.includes('赫敏'))
   assert(revealed.messages.some((m) => m.version === v1.version))
   assert.match(revealed.feed.find((w) => w.id === v1.id).reason, /陆斐/u)
@@ -514,7 +514,7 @@ export async function runScenarios({ api, base, db, invocations }) {
   await m9WorldReading(api, owner, img)
   await m10VisualConsistency(api, owner, reader, img, invocations)
   await m11m12Studio(api, owner, writer, reader)
-  await readerDiscovery(api,await join('拾页','pages'),owner,writer)
+  await readerDiscovery(api, await join('拾页', 'pages'), owner, writer)
   await fanPublishing(
     api,
     await join('树梢', 'owl'),
@@ -1112,7 +1112,7 @@ async function fanPublishing(api, owner, writer, reader, invocations, png) {
   const second = await api(owner, 'publish', owned)
   const revised = await api(owner, 'read/' + first.id)
   assert(revised.siblingIds.includes(branch.id))
-  assert.equal(revised.branchPoints[branch.id],2)
+  assert.equal(revised.branchPoints[branch.id], 2)
   assert.equal(revised.comments[0].paragraph, 2)
   assert.equal(revised.comments[0].sourceVersion, first.version)
   assert.equal(revised.comments[0].id, note.id)
@@ -1282,6 +1282,60 @@ async function privateRelay(api, db, author, other) {
   await receive(edit, 'desktop')
   assert.equal((await send(edit)).status, 'received')
   await receive(next, 'desktop')
+  const bytes = await sharp({ create: { width: 12, height: 16, channels: 3, background: 'red' } })
+    .png()
+    .toBuffer()
+  const hash = createHash('sha256').update(bytes).digest('hex')
+  const image = { hash, size: bytes.length, type: 'image/png' }
+  const revised = (from) => ({
+    ...from,
+    id: randomUUID(),
+    base: from.id,
+    after: null,
+    payload: {
+      ...from.payload,
+      pictures: [{ ...image, placements: [{ placement: randomUUID(), after: 0, caption: '私密灯影' }] }],
+    },
+  })
+  const a = revised(edit),
+    b = revised(next)
+  const stage = { id: a.id, side: 'phone', files: [image] }
+  const originalFile = path + 'original/' + hash
+  const get = (row) => path + 'original/' + row.id + '/' + hash
+  assert.deepEqual((await api(author, path + 'stage', stage)).missing, [hash])
+  await api(other, path + 'stage', stage, 404)
+  await send(a, 409)
+  await api(author, originalFile, new Blob([Buffer.alloc(bytes.length)], image), 422)
+  await api(author, originalFile, new Blob([bytes], image))
+  assert.deepEqual((await api(author, path + 'stage', stage)).missing, [])
+  assert.equal((await api(author, 'private')).used, bytes.length)
+  const firstImage = await send(a)
+  const secondImage = await send(b)
+  assert.equal((await api(author, 'private')).used, bytes.length + firstImage.bytes + secondImage.bytes)
+  await api(other, get(a), undefined, 404)
+  await api(other, get(a) + '?preview=1', undefined, 404)
+  const shown = await api(author, get(a) + '?preview=1')
+  assert.equal((await sharp(shown).metadata()).format, 'webp')
+  await api(author, path + 'content/' + a.id, undefined, 409)
+  assert.deepEqual((await api(author, path + 'content/' + a.id + '?pictures=1')).pictures, a.payload.pictures)
+  await receive(a, 'desktop', 409)
+  const accept = (row) => api(author, path + 'accept', { id: row.id, side: 'desktop', pictures: [hash] })
+  await accept(a)
+  await api(author, get(a), undefined, 404)
+  await api(author, get(a) + '?preview=1', undefined, 404)
+  assert.deepEqual(await api(author, get(b)), bytes)
+  await accept(b)
+  assert.equal((await api(author, 'private')).used, 0)
+  const { loadBytes } = await import('../server/privateFiles.mjs')
+  const file = { binding, id: hash, digest: hash, bytes: bytes.length }
+  await assert.rejects(loadBytes(file), { httpStatus: 410 })
+  await api(author, path + 'stage', { ...stage, id: randomUUID() })
+  await api(author, originalFile, new Blob([bytes], image))
+  await db.query('UPDATE private_originals SET staged_until=now() WHERE binding=$1', [binding])
+  assert.equal((await api(author, 'private')).used, 0)
+  await assert.rejects(loadBytes(file), { httpStatus: 410 })
+  edit.id = a.id
+  next.id = b.id
   const another = { ...edit, id: randomUUID(), base: edit.id }
   await send(another)
   await db.query('UPDATE private_transfers SET bytes=$1 WHERE id=$2', [100 * 1024 * 1024, another.id])

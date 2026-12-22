@@ -63,7 +63,14 @@ router.get('/health', async (_req, res) => {
   res.json({
     ok: true,
     inviteRequired: Boolean(env.PINIX_INVITE_CODE),
-    capabilities: ['fandoms', 'reader-anchors', 'creator-studio', 'private-relay', 'scene-sketch'],
+    capabilities: [
+      'fandoms',
+      'reader-anchors',
+      'creator-studio',
+      'private-relay',
+      'scene-sketch',
+      'relay-pictures',
+    ],
   })
 })
 router.use(express.json({ limit: '8mb' }))

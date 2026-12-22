@@ -61,7 +61,8 @@ async function selected(event) {
     if (!alive) return
     if (props.photos.some((p) => p.hash === photo.hash)) throw Error('这张图已在参考图里。')
     urls.value[photo.hash] = URL.createObjectURL(blob)
-    if (!(await props.apply([...props.photos, photo], blob))) error.value = '图片尚未保存，请返回正文重试。'
+    if (!(await props.apply((list) => ({ photos: [...list, photo], blob }))))
+      error.value = '图片尚未保存，请返回正文重试。'
   } catch (e) {
     error.value = e.message
   } finally {
@@ -83,7 +84,7 @@ async function remove(item) {
   busy.value = true
   error.value = ''
   try {
-    await props.apply(props.photos.filter((p) => p !== item))
+    await props.apply((list) => ({ photos: list.filter((p) => p.id !== item.id) }))
   } finally {
     busy.value = false
   }

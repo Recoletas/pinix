@@ -302,6 +302,8 @@ export async function api(path, body, signal, keepalive = false) {
     if (cause.name !== 'TypeError') throw cause
     throw Error('无法连接社区，请检查网络后重试。', { cause })
   })
+  if (result.ok && path.startsWith('/private/') && result.headers.get('content-type') === 'application/octet-stream')
+    return result.blob()
   if (!result.headers.get('content-type')?.includes('application/json'))
     throw Error('未连接到 Pinix 社区服务。')
   const value = await result.json()

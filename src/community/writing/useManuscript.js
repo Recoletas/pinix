@@ -259,8 +259,12 @@ export function useManuscript() {
     queue()
     return flush()
   }
-  async function updatePhotos(list, blob) {
+  async function updatePhotos(change) {
     const prior = photos.value
+    // Album changes can arrive while a caption is still saving. Compose edits
+    // here, but show new files in the chapter only after storage commits.
+    const { photos: list, blob } = change(prior)
+    if (list === prior) return true
     if (blob) originals.set(list.at(-1).hash, blob)
     for (const hash of originals.keys()) if (!list.some((p) => p.hash === hash)) originals.delete(hash)
     photos.value = list

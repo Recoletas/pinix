@@ -82,7 +82,7 @@ async function save(photo, items, undo = false) {
   busy.value = true
   error.value = ''
   try {
-    if (!(await props.apply(withPlacement(photos.value, photo, items))))
+    if (!(await props.apply((list) => ({ photos: withPlacement(list, photo, items) }))))
       throw Error('未能保存配图。请先回到正文核对。')
     previous.value = undo ? null : { id: photo.id, items: photo.placements || [] }
     tab.value = ''

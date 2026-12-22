@@ -214,7 +214,7 @@ async function addNote(head) {
     close()
     await nextTick()
     if (note.value.content) insertNote(note)
-    if (extra.length) await updatePhotos(photos.value.concat(extra))
+    if (extra.length) await updatePhotos((list) => ({ photos: list.concat(extra) }))
   } catch (e) {
     notice(e.message)
   } finally {

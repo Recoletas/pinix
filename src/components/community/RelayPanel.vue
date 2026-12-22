@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
 import { RefreshCw, ArrowDownToLine, ArrowUpFromLine, ChevronLeft, Check, ArrowRight } from 'lucide-vue-next'
 import { changeExcerpt, resolvedText } from '../../../shared/relayText.js'
+import RelayPictures from './RelayPictures.vue'
 
 const props = defineProps({
   session: { type: Object, required: true },
@@ -24,6 +25,11 @@ const charge = (n) => (n > 1024 * 1024 ? (n / 1024 / 1024).toFixed(1) + ' MiB' :
 const date = (value) => new Date(value).toLocaleDateString('zh-CN', { month: 'long', day: 'numeric' })
 const rows = computed(() => plan.value?.rows || [])
 const selected = computed(() => rows.value.filter((row) => row.selected))
+const photoCount = computed(() =>
+  mode.value === 'send'
+    ? selected.value.reduce((n, r) => n + r.options.filter((o) => o.selected).length, 0)
+    : rows.value.reduce((n, r) => n + (r.payload.pictures?.length || 0), 0),
+)
 const ready = computed(() =>
   mode.value === 'send'
     ? selected.value.length
@@ -61,9 +67,14 @@ async function load() {
   if (data.closed) message.value = '接力已关闭，云端已清除。'
   else if (data.removed) message.value = '另一台设备已关闭接力，本机原稿已保留。'
 }
+const progress = ref('')
+function report(text) {
+  progress.value = text
+}
 async function run(job, write = false) {
   if (busy.value) return
   busy.value = true
+  progress.value = ''
   emit('busy', true)
   problem.value = ''
   message.value = ''
@@ -118,22 +129,32 @@ function prepare(entry) {
 }
 function toggle(row) {
   row.selected = !row.selected
+  if (!row.selected) for (const o of row.options) o.selected = false
   if (row.request.base) return
   const index = rows.value.indexOf(row)
   // New chapters are a continuous prefix, revisions are individually selectable.
   rows.value.forEach((r, i) => {
-    if (!r.request.base && (row.selected ? i < index : i > index)) r.selected = row.selected
+    if (!r.request.base && (row.selected ? i < index : i > index)) {
+      r.selected = row.selected
+      if (!r.selected) for (const o of r.options) o.selected = false
+    }
   })
+}
+function choose(row, option) {
+  option.selected = !option.selected
+  if (option.selected && !row.selected) toggle(row)
+  if (row.mediaOnly) row.selected = row.options.some((p) => p.selected)
 }
 function submit() {
   const incoming = mode.value === 'receive'
+  const withPictures = photoCount.value
   const link = active.value.link
   run(async () => {
     if (incoming) {
-      await props.session.receive(link, plan.value)
-    } else await props.session.send(link, rows.value)
+      await props.session.receive(link, plan.value, report)
+    } else await props.session.send(link, rows.value, report)
     await load()
-    if (incoming) message.value = '已接收，正文已保存。'
+    if (incoming) message.value = withPictures ? '已接收，正文与原图已保存。' : '已接收，正文已保存。'
   }, true)
 }
 function askClose(entry) {
@@ -157,7 +178,7 @@ function reconnect(item) {
 }
 function retry(entry) {
   run(async () => {
-    await props.session.retry(entry.link, entry.retry)
+    await props.session.retry(entry.link, entry.retry, report)
     await load()
   }, true)
 }
@@ -171,7 +192,7 @@ defineExpose({ back, hasDetail: () => !!mode.value })
       <span v-else>{{ phone ? account : '我的接力' }}</span>
       <button v-if="!mode" :disabled="busy" aria-label="刷新接力" @click="refresh"><RefreshCw /></button>
     </div>
-    <p v-if="busy" role="status">正在核对…</p>
+    <p v-if="busy" role="status">{{ progress || '正在核对…' }}</p>
     <p v-else-if="problem" role="alert">{{ problem }}</p>
     <p v-if="message" class="success" role="status"><Check />{{ message }}</p>
     <fieldset :disabled="busy">
@@ -186,7 +207,9 @@ defineExpose({ back, hasDetail: () => !!mode.value })
       </template>
       <template v-else-if="mode === 'close'">
         <h3>关闭《{{ titleOf(active) }}》接力？</h3>
-        <p>清除这本书在服务器上的待收章节和回执，两台设备上的原稿都保留。离线时先停发，联网后清除。</p>
+        <p>
+          清除这本书在服务器上的待收章节、暂存原图和回执。两台设备上的原稿和图片都保留。离线时先停发，联网后清除。
+        </p>
         <div class="relay-actions">
           <button @click="back">取消</button><button class="danger" @click="close">关闭并清除</button>
         </div>
@@ -194,33 +217,60 @@ defineExpose({ back, hasDetail: () => !!mode.value })
       <template v-else-if="mode === 'send'">
         <h3>{{ active.link.name }}</h3>
         <p>发到{{ device }} · {{ account }}</p>
-        <label v-for="row in rows" :key="row.local" class="relay-select">
-          <input type="checkbox" :checked="row.selected" @change="toggle(row)" />
-          <span
-            >{{ row.request.payload.title
-            }}<small
-              >{{
-                row.resend
-                  ? '重发给新设备'
-                  : row.request.open
-                    ? '首次接力'
-                    : row.request.base
-                      ? '修订'
-                      : '续章'
-              }}
-              · {{ row.request.payload.body.length.toLocaleString() }} 字符</small
-            ></span
-          >
-        </label>
-        <p v-if="rows[0]?.resend">两端已对齐。换手机或重装后，可以重发末章。</p>
-        <small class="relay-privacy">只发送书名、所选章的章名、正文和段落标识。私注、设定和图片留在本机。待收稿保留 30 天，接收后清除。</small>
+        <template v-for="row in rows" :key="row.local">
+          <label class="relay-select">
+            <input type="checkbox" :checked="row.selected" :disabled="row.mediaOnly" @change="toggle(row)" />
+            <span
+              >{{ row.request.payload.title
+              }}<small
+                >{{
+                  row.mediaOnly
+                    ? '正文未改，可附图'
+                    : row.resend
+                      ? '重发给新设备'
+                      : row.request.open
+                        ? '首次接力'
+                        : row.request.base
+                          ? '修订'
+                          : '续章'
+                }}
+                · {{ row.request.payload.body.length.toLocaleString() }} 字符</small
+              ></span
+            >
+          </label>
+          <RelayPictures
+            v-if="row.options.length"
+            :row="row"
+            :load="(id) => session.preview(active.link.bookId, row.local, id)"
+            @choose="choose(row, $event)"
+          />
+        </template>
+        <p v-if="rows.every((r) => r.resend) && !phone">换手机或重装后，可以重发末章。</p>
+        <small class="relay-privacy">
+          发送书名、章名、正文和段落标识。{{
+            photoCount ? '另附勾选的原图，原件可能含拍摄地点。' : '图片需单独勾选。'
+          }}私注和设定留在本机。待收稿保留 30 天，收齐后清除。
+        </small>
       </template>
       <template v-else-if="mode === 'receive'">
         <h3>{{ rows[0].payload.bookTitle }}</h3>
         <p>来自{{ device }} · {{ rows.length }} 章</p>
         <article v-for="(row, index) in rows" :key="row.event.id" class="relay-chapter">
-          <h4>{{ row.written ? '核对已写章节' : row.asNew ? '新增' : '修订' }} · {{ row.payload.title }}</h4>
-          <small v-if="row.written">本机已保存，再次确认只补发回执。</small>
+          <h4>
+            {{
+              row.written
+                ? '核对已写章节'
+                : row.asNew
+                  ? '新增'
+                  : row.payload.pictures && !reviewed[index]?.length && !row.compare.choices.length
+                    ? '配图'
+                    : '修订'
+            }}
+            · {{ row.payload.title }}
+          </h4>
+          <small v-if="row.written">{{
+            row.payload.pictures ? '正文已保存，继续核对原图和位置。' : '本机已保存，再次确认只补发回执。'
+          }}</small>
           <template v-else>
             <template v-if="row.asNew">
               <blockquote>
@@ -278,6 +328,12 @@ defineExpose({ back, hasDetail: () => !!mode.value })
               <small v-else-if="reviewed[index]">本机正文和章名保持不变。</small>
             </template>
           </template>
+          <RelayPictures
+            v-if="row.payload.pictures"
+            :row="row"
+            :load="(hash) => session.thumbnail(active.link, row.event, hash)"
+            @references="row.references = $event"
+          />
         </article>
       </template>
       <template v-else-if="index">
@@ -341,6 +397,7 @@ defineExpose({ back, hasDetail: () => !!mode.value })
     <div class="relay-bottom" v-if="mode === 'send' || mode === 'receive'">
       <button class="go" :disabled="busy || !ready" @click="submit">
         {{ mode === 'send' ? '发送 ' + selected.length + ' 章' : '确认接收 ' + rows.length + ' 章' }}
+        <template v-if="photoCount"> · {{ photoCount }} 张图</template>
       </button>
     </div>
   </div>

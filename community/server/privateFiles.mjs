@@ -10,7 +10,7 @@ const parent = env.PINIX_PRIVATE_DIR || join(homedir(), '.pinix', 'private')
 const database = new URL(env.DATABASE_URL)
 const namespace = Buffer.from(database.host + database.pathname).toString('base64url')
 const root = resolve(parent, 'relay-v1', namespace)
-const pathFor = (binding, id) => join(root, binding, id + '.json')
+const pathFor = (binding, id) => join(root, binding, id + (id.length === 64 ? '.bin' : '.json'))
 export const digestOf = (bytes) => createHash('sha256').update(bytes).digest('hex')
 export async function createBox(id) {
   await mkdir(root, { recursive: true, mode: 0o700 })
@@ -36,7 +36,7 @@ export async function storeTransfer(binding, id, bytes) {
     await writer.close()
   }
 }
-export async function loadTransfer(row) {
+export async function loadBytes(row) {
   let bytes
   try {
     bytes = await readFile(pathFor(row.binding, row.id))
@@ -49,13 +49,16 @@ export async function loadTransfer(row) {
     '接力文件不完整，请从原设备重新发送。',
     409,
   )
-  return JSON.parse(bytes.toString())
+  return bytes
+}
+export async function loadTransfer(row) {
+  return JSON.parse((await loadBytes(row)).toString())
 }
 export const clearTransfer = ({ binding, id }) => rm(pathFor(binding, id), { force: true })
 export const clearBox = (id) => rm(join(root, id), { recursive: true, force: true })
 
 // A crash after creating a file but before the database commits must leave
-// neither retrievable payloads nor space leaks. Only touch the managed UUIDs.
+// neither retrievable payloads nor space leaks. Only touch managed entries.
 export async function clearOrphans(db) {
   const boxes = await readdir(root, { withFileTypes: true }).catch((e) => {
     if (e.code === 'ENOENT') return []
@@ -66,9 +69,12 @@ export async function clearOrphans(db) {
     (await rows(db, 'SELECT id FROM private_relays WHERE closed_at IS NULL')).map((row) => row.id),
   )
   const pending = new Set(
-    (await rows(db, "SELECT binding,id FROM private_transfers WHERE status='pending'")).map((row) =>
-      pathFor(row.binding, row.id),
-    ),
+    (
+      await rows(
+        db,
+        "SELECT binding,id::text FROM private_transfers WHERE status='pending' UNION ALL SELECT binding, hash FROM private_originals WHERE ready",
+      )
+    ).map((row) => pathFor(row.binding, row.id)),
   )
   for (const entry of boxes) {
     if (!entry.isDirectory() || !/^[a-f0-9-]{36}$/.test(entry.name)) continue
@@ -79,7 +85,8 @@ export async function clearOrphans(db) {
     const dir = join(root, entry.name)
     for (const name of await readdir(dir)) {
       const path = join(dir, name)
-      if (/^[a-f0-9-]{36}\.json$/.test(name) && !pending.has(path)) await rm(path, { force: true })
+      if (/^(?:[a-f0-9-]{36}\.json|[a-f0-9]{64}\.bin)$/.test(name) && !pending.has(path))
+        await rm(path, { force: true })
     }
   }
 }

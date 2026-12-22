@@ -1,4 +1,5 @@
 import { compareText, resolvedText, sameText } from './relayText.js'
+import { pickedPictures, uploadPictures, receivePictures } from './relayPictures.js'
 
 const uuid = () => crypto.randomUUID()
 const stale = () => Error('接力内容已变化，请刷新后重新核对。')
@@ -19,6 +20,8 @@ export function relaySession({ side, origin, api, guard, store, books, bookId, a
   let owner = accountId
   const phone = side === 'phone'
   const path = (link, suffix) => '/private/' + link.id + '/' + suffix
+  const content = (link, event) =>
+    path(link, 'content/' + event.id + (event.illustrated ? '?pictures=1' : ''))
   const call = async (url, body) => {
     guard()
     const result = await api(url, body)
@@ -99,6 +102,7 @@ export function relaySession({ side, origin, api, guard, store, books, bookId, a
     }
     if (phone) {
       for (const box of index.bindings.filter((b) => !links.some((row) => row.id === b.id))) {
+        if (!box.changes.length) continue
         const first = box.changes.find((e) => e.side === 'desktop' && e.status === 'pending')
         const link = initial(box.id)
         link.opened = true
@@ -149,10 +153,13 @@ export function relaySession({ side, origin, api, guard, store, books, bookId, a
     for (const [i, ch] of chapters.entries()) {
       const current = link.chapters.find((c) => c.local === ch.id)
       if (!current && i < start) continue
-      const { payload, stamp } = await books.read(link.bookId, ch.id, catalog)
+      const record = await books.read(link.bookId, ch.id, catalog)
+      const { payload, stamp } = record
+      const options = await books.media.list(link.bookId, ch.id, record)
       const unchanged = current && sameText(payload, current.base)
       // Re-pair a phone after reinstall without manufacturing an edit.
-      if (unchanged && (phone || rows.length || i !== chapters.length - 1)) continue
+      const mediaOnly = !!unchanged && (phone || rows.some((r) => r.selected) || i !== chapters.length - 1)
+      if (mediaOnly && !options.length) continue
       const chapter = current?.key || uuid()
       const request = {
         id: uuid(),
@@ -163,13 +170,24 @@ export function relaySession({ side, origin, api, guard, store, books, bookId, a
         ...(!tail && { open: true }),
         payload,
       }
-      rows.push({ request, stamp, local: ch.id, selected: true, resend: !!unchanged })
+      rows.push({
+        request,
+        stamp,
+        local: ch.id,
+        options,
+        mediaOnly,
+        selected: !mediaOnly,
+        resend: !!unchanged,
+      })
       if (!current) tail = chapter
     }
     return rows
   }
-  async function transmit(link, row) {
+  async function transmit(link, row, report) {
     try {
+      if (row.request.payload.pictures) {
+        await uploadPictures(books.media, link, row, (suffix, body) => call(path(link, suffix), body), report)
+      }
       const event = await call(path(link, 'send'), row.request)
       if (!link.opened) {
         link.opened = true
@@ -179,25 +197,32 @@ export function relaySession({ side, origin, api, guard, store, books, bookId, a
     } catch (error) {
       // A definitive rejection can be re-planned. An interrupted response
       // must keep the same ID, even if the writer keeps typing offline.
-      if ([403, 409, 410, 413, 422].includes(error.status)) {
-        link.sent = link.sent.filter((s) => s.request.id !== row.request.id)
-        await save(link, !link.opened && !link.sent.length)
+      if (error.reselect || [403, 409, 410, 413, 422].includes(error.status)) {
+        const index = link.sent.findIndex((s) => s.request.id === row.request.id)
+        link.sent.splice(index)
+        await save(link, !link.opened && !link.sent.length && !row.sources)
       }
       throw error
     }
   }
-  async function send(link, rows) {
-    for (const { local, stamp, request } of rows.filter((row) => row.selected)) {
+  async function send(link, rows, report) {
+    const batch = []
+    for (const choice of rows.filter((row) => row.selected)) {
+      const { local, stamp, request } = choice
       const current = await books.read(link.bookId, local)
       if (current.stamp !== stamp || !sameText(current.payload, request.payload)) throw stale()
-      const row = { local, request }
-      link.sent.push(row)
-      await save(link)
-      await transmit(link, row)
+      const { pictures, sources } = await pickedPictures(books.media, link.bookId, choice, current)
+      const row = { local, request, sources }
+      if (pictures) request.payload.pictures = pictures
+      else if (choice.mediaOnly) throw Error('请选择要发送的原图。')
+      batch.push(row)
     }
+    link.sent.push(...batch)
+    await save(link)
+    await retry(link, batch, report)
   }
-  async function retry(link, rows) {
-    for (const row of rows) await transmit(link, row)
+  async function retry(link, rows, report) {
+    for (const row of rows) await transmit(link, row, report)
   }
 
   async function inspect({ link, incoming, unknown }) {
@@ -207,7 +232,7 @@ export function relaySession({ side, origin, api, guard, store, books, bookId, a
     const rows = []
     let tail = chapterIds.at(-1)
     for (const event of incoming) {
-      const payload = await call(path(link, 'content/' + event.id))
+      const payload = await call(content(link, event))
       const resume = link.intent?.id === event.id ? link.intent : null
       const mapped = targets.get(event.chapter)
       const local = mapped?.local || resume?.local || uuid()
@@ -227,6 +252,7 @@ export function relaySession({ side, origin, api, guard, store, books, bookId, a
         current,
         compare,
         written,
+        references: !!resume?.references,
         asNew: !exists,
         separate,
         reviewPosition: !!mismatch || separate,
@@ -245,7 +271,7 @@ export function relaySession({ side, origin, api, guard, store, books, bookId, a
     return { catalog, rows }
   }
 
-  async function receive(link, { catalog, rows }) {
+  async function receive(link, { catalog, rows }, report) {
     let order = catalog?.order
     for (const row of rows) {
       const { event, local, payload, current, asNew, after, written } = row
@@ -254,8 +280,9 @@ export function relaySession({ side, origin, api, guard, store, books, bookId, a
       if (!desired) throw Error('请先选择要保留的段落。')
       if (asNew) desired = { ...desired, title: row.title.trim() }
       if (!desired.title || desired.title.length > 120) throw Error('请填写 120 字以内的章名。')
-      const latest = await call(path(link, 'content/' + event.id))
-      if (!sameText(latest, payload)) throw stale()
+      const latest = await call(content(link, event))
+      if (!sameText(latest, payload) || JSON.stringify(latest.pictures) !== JSON.stringify(payload.pictures))
+        throw stale()
       const target = {
         bookId: link.bookId,
         local,
@@ -265,23 +292,50 @@ export function relaySession({ side, origin, api, guard, store, books, bookId, a
         after,
         order,
         relayId: event.id,
+        references: row.references,
         resume: link.intent?.id === event.id && sameText(link.intent.desired, desired),
       }
       link.opened = true
       link.name = catalog?.title || payload.bookTitle
-      link.intent = { id: event.id, local, incoming: project(payload), desired: project(desired) }
+      link.intent = {
+        id: event.id,
+        local,
+        incoming: project(payload),
+        desired: project(desired),
+        references: row.references,
+      }
       await save(link)
       guard()
       if (!written) await books.write(target)
       if (books.sync) await books.sync(target)
+      const pictures =
+        payload.pictures &&
+        (await receivePictures(
+          books.media,
+          target,
+          payload,
+          (suffix) => call(path(link, suffix)),
+          guard,
+          report,
+        ))
       const result = await books.read(link.bookId, local)
       if (!sameText(result.payload, desired)) throw Error('本机读回的正文或章名有变化，请核对后再确认。')
       if (asNew || current?.payload.title !== desired.title) order = (await books.catalog(link.bookId)).order
-      await call(path(link, 'accept'), { id: event.id, side })
+      await call(path(link, 'accept'), { id: event.id, side, pictures })
       advance(link, event, local, payload)
       delete link.intent
       await save(link)
     }
   }
-  return { local, refresh, close, clearPending, outgoing, send, retry, inspect, receive }
+  async function preview(bookId, local, id) {
+    guard()
+    const blob = await books.media.read(bookId, local, id)
+    guard()
+    return blob
+  }
+  async function thumbnail(link, event, hash) {
+    const image = await call(path(link, 'original/' + event.id + '/' + hash + '?preview=1'))
+    return image.slice(0, image.size, 'image/webp')
+  }
+  return { local, refresh, close, clearPending, outgoing, send, retry, inspect, receive, preview, thumbnail }
 }

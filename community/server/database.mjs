@@ -59,6 +59,7 @@ export async function migrate() {
       '009-private-relay.sql',
       '010-discovery.sql',
       '011-private-visual.sql',
+      '012-relay-pictures.sql',
     ]) {
       if ((await db.query('SELECT 1 FROM pinix_migrations WHERE id=$1', [script])).rowCount) continue
       await db.query(await readFile(new URL(script, import.meta.url), 'utf8'))

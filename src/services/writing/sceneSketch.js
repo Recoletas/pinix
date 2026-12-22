@@ -67,7 +67,10 @@ export function takeSketch(photos, { blob, photo }, layout) {
   const reference = old || photo
   if (layout && !positioned(layout, [reference]).some((p) => p.index === layout.selected)) {
     const image = atParagraph(layout, layout.selected)
-    return [withPlacement(next, reference, [...(reference.placements || []), image]), old ? null : blob]
+    return {
+      photos: withPlacement(next, reference, [...(reference.placements || []), image]),
+      blob: old ? null : blob,
+    }
   }
-  return [next, old ? null : blob]
+  return { photos: next, blob: old ? null : blob }
 }

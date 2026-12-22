@@ -114,6 +114,10 @@ try {
       headers,
       body: body instanceof Blob ? body : JSON.stringify(body),
     })
+    if (res.headers.get('content-type') === 'application/octet-stream') {
+      assert.equal(res.status, status)
+      return Buffer.from(await res.arrayBuffer())
+    }
     const json = await res.json()
     assert.equal(res.status, status, path + ' — ' + res.status + ' ' + (json.error || ''))
     return json

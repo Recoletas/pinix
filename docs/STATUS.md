@@ -4,6 +4,8 @@
 
 ## 当前基线
 
+- `feat/illustrated-relay` · 在[电脑接力](src/community.md#带上本章的图)逐张[勾选原图](screenshots/pinix-relay-photos.png)。Windows F 版和 Android 16 模拟器已核对[换机后排版](screenshots/pinix-relay-return.png)与文件指纹。两端配套更新，服务应用 012。见[验证与清理范围](community-development.md#私稿接力)。
+
 - `feat/scene-sketch` · 手机私稿[图文助手](src/community.md#从原文试画)可从选段试画、看图对照和替换选段。服务应用 011。真实模型用合成段落验证[早市](screenshots/pinix-scene-market.webp)，Android 16 模拟器用固定回复验证改稿和撤销。
 
 - `feat/private-illustration` · 在章节「参考图」中选择段落并[预览图文](screenshots/pinix-placement.png)。有段后插图的备份使用 v3。「选章发布」单独选图，按公开稿重定位，可在预览中切换读者进度。
@@ -49,6 +51,7 @@
 
 | 项目 | 状态 |
 |---|---|
+| 2026-12-23 图文接力 | 联合验证 32 组通过。覆盖 TXT 与内核工程、选图断传、清除回执、旧客户端和跨账号隔离。Windows F 隔离实例与 Android 16 模拟器往返后再以空白应用接收，原件、正文和图注复核通过。实体机中文输入仍待验证。 |
 | 2026-12-22 阅读与发布 | Android 16 模拟器从接力版覆盖安装，7 条记录、2 份图片引用、进度与停读位置一致。断网接读《三个纳特》回到原句。手机及桌面隔离发布，标签按章揭示，丢回执重试只发布一版。真实读者观察未进行。 |
 | 2026-12-22 本机写作 | `npm run verify:full` 20 文件 200 项通过。隔离 PostgreSQL 联调通过 8 组网页、1 组桌面桥和 13 组服务场景。已缓存 PWA 断网冷启动、写稿、重开及导出通过。 |
 | Android 16 模拟器 | 飞行模式强停重开、清空模拟器中的写作库后按记录恢复、系统选图及 ZIP 导出后清空应用再导入通过。带 5 MiB 参考图连存 20 次，其他章节和原图均未重写。WebView 合成输入用于核对组合事件、选区和段落身份。 |

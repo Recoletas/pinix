@@ -234,8 +234,8 @@ export function useSceneSketch(props, emit) {
     return run(async () => {
       const file = await sketchImage(picture.value)
       await verify(result)
-      const [photos, blob] = takeSketch(row.photos, file, inline && passage.layout)
-      if (photos !== row.photos && !(await props.apply(photos, blob))) throw Error('配图未能保存到本机。')
+      if (!(await props.apply((list) => takeSketch(list, file, inline && passage.layout))))
+        throw Error('配图未能保存到本机。')
       if (owner.value === account.value) await jobs.dismiss(result.id)
       if (alive) emit('done', inline ? 'read' : '')
     })

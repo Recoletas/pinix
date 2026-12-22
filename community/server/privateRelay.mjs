@@ -1,5 +1,17 @@
 import { z } from 'zod'
 import { check, one, rows, transaction } from './database.mjs'
+import {
+  pictures,
+  proof,
+  stage,
+  readOriginal,
+  reserve,
+  upload,
+  attach,
+  download,
+  thumbnail,
+  collectOriginals,
+} from './privatePictures.mjs'
 import { login } from './auth.mjs'
 import {
   createBox,
@@ -28,6 +40,7 @@ const chapter = z
       .string()
       .max(500000)
       .refine((s) => !s.includes('\r')),
+    pictures: pictures.optional(),
     units: z
       .array(
         z.strictObject({ id: nodeKey, nodes: z.array(z.tuple([nodeKey, z.int().nonnegative()])).min(1) }),
@@ -54,9 +67,9 @@ const send = z.strictObject({
   open: z.boolean().optional(),
   payload: chapter,
 })
-const confirmation = z.strictObject({ id: uuid, side })
+const confirmation = z.strictObject({ id: uuid, side, pictures: proof })
 const receipt =
-  'id,chapter,sender AS side,base,preceding AS after,status,sent_at AS "sentAt",expires_at AS "expiresAt",bytes'
+  'id,chapter,sender AS side,base,preceding AS after,status,sent_at AS "sentAt",expires_at AS "expiresAt",bytes,cardinality(originals)>0 AS illustrated'
 
 // Serialize only private transfers. No request waits for a mobile or desktop
 // client while this lock is held. The two public write paths are independent.
@@ -90,9 +103,10 @@ async function expire(db) {
     UNION
     SELECT t.binding,t.id,t.chapter,t.base FROM private_transfers t JOIN stale s
       ON t.binding=s.binding AND t.preceding=s.chapter AND s.base IS NULL WHERE t.status='pending'
-  ) UPDATE private_transfers t SET status='expired' FROM stale s WHERE t.binding=s.binding AND t.id=s.id RETURNING t.binding,t.id`,
+  ) UPDATE private_transfers t SET status='expired',originals='{}' FROM stale s WHERE t.binding=s.binding AND t.id=s.id RETURNING t.binding,t.id`,
   )
   for (const item of expired) await clearTransfer(item)
+  await collectOriginals(db)
 }
 export async function startPrivateExpiry(start = true) {
   const next = await serialized(async (db) => {
@@ -103,6 +117,9 @@ export async function startPrivateExpiry(start = true) {
     if (start) {
       await clearOrphans(db)
       await db.query(
+        'DELETE FROM private_originals f USING private_relays b WHERE b.closed_at IS NOT NULL AND b.id=f.binding',
+      )
+      await db.query(
         'DELETE FROM private_transfers t USING private_relays b WHERE b.id=t.binding AND b.closed_at IS NOT NULL',
       )
     }
@@ -110,6 +127,7 @@ export async function startPrivateExpiry(start = true) {
       db,
       `SELECT least(
       (SELECT min(expires_at) FROM private_transfers WHERE status='pending'),
+      (SELECT min(staged_until) FROM private_originals),
       (SELECT min(created_at) + interval '24 hours' FROM visual_jobs WHERE scene IS NOT NULL)
     ) AS at`,
     )
@@ -119,7 +137,10 @@ export async function startPrivateExpiry(start = true) {
 async function usage(db, user) {
   const row = await one(
     db,
-    "SELECT coalesce(sum(t.bytes),0) AS bytes FROM private_transfers t JOIN private_relays b ON t.binding=b.id WHERE b.owner=$1 AND t.status='pending' AND b.closed_at IS NULL",
+    `SELECT coalesce(sum(t.bytes),0) AS bytes FROM (
+        SELECT binding,bytes FROM private_transfers WHERE status='pending'
+        UNION ALL SELECT binding,bytes FROM private_originals
+     ) t JOIN private_relays b ON t.binding=b.id WHERE b.owner=$1 AND b.closed_at IS NULL`,
     [user],
   )
   return Number(row.bytes)
@@ -145,18 +166,26 @@ async function ownerBox(db, user, id) {
   check(!box.closed_at, '这本书已关闭接力。', 410)
   return box
 }
-async function deliver(db, user, binding, input) {
-  const { id, side, open, chapter, base, after } = input
-  const bytes = Buffer.from(JSON.stringify(input.payload))
-  const digest = digestOf(bytes)
-  const created =
+async function openBox(db, user, binding, { open, side }) {
+  if (
     open &&
+    side === 'desktop' &&
     (await one(
       db,
       'INSERT INTO private_relays (id,owner) VALUES ($1,$2) ON CONFLICT DO NOTHING RETURNING id',
       [binding, user],
     ))
-  if (!created) await ownerBox(db, user, binding)
+  ) {
+    return true
+  }
+  await ownerBox(db, user, binding)
+  return false
+}
+async function deliver(db, user, binding, input) {
+  const { id, side, open, chapter, base, after } = input
+  const bytes = Buffer.from(JSON.stringify(input.payload))
+  const digest = digestOf(bytes)
+  const created = await openBox(db, user, binding, input)
   const prior = await one(
     db,
     'SELECT ' + receipt + ',digest FROM private_transfers WHERE binding=$1 AND id=$2',
@@ -195,11 +224,12 @@ async function deliver(db, user, binding, input) {
     )
   }
   check((await usage(db, user)) + bytes.length <= relayLimit, '私稿空间已满，请先接收或清理待传章节。', 413)
+  const hashes = await attach(db, binding, input.payload)
   const item = await one(
     db,
-    'INSERT INTO private_transfers (binding,id,chapter,sender,base,preceding,digest,bytes) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING ' +
+    'INSERT INTO private_transfers (binding,id,chapter,sender,base,preceding,digest,bytes,originals) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING ' +
       receipt,
-    [binding, id, chapter, side, base, after, digest, bytes.length],
+    [binding, id, chapter, side, base, after, digest, bytes.length, hashes],
   )
   if (created) await createBox(binding)
   try {
@@ -212,15 +242,18 @@ async function deliver(db, user, binding, input) {
   armPrivateExpiry(item.expiresAt)
   return item
 }
-async function acknowledge(db, binding, { id, side }) {
+async function acknowledge(db, binding, { id, side, pictures }) {
   const event = await one(
     db,
-    'SELECT seq,' + receipt + ' FROM private_transfers WHERE binding=$1 AND id=$2',
+    'SELECT seq,originals,' + receipt + ' FROM private_transfers WHERE binding=$1 AND id=$2',
     [binding, id],
   )
   check(event && event.side !== side, '只有接收端能确认这次接力。', 409)
   check(event.status !== 'expired', '待收章节已经过期。', 410)
+  const { originals } = event
+  delete event.originals
   if (event.status === 'received') return event
+  check(originals.join() === (pictures || []).sort().join(), '请在新版接力中核对原图和位置。', 409)
   const first = await one(
     db,
     "SELECT id FROM private_transfers WHERE binding=$1 AND status='pending' ORDER BY seq LIMIT 1",
@@ -229,7 +262,8 @@ async function acknowledge(db, binding, { id, side }) {
   check(first?.id === event.id, '请先处理上一章。', 409)
   return one(
     db,
-    "UPDATE private_transfers SET status='received' WHERE binding=$1 AND id=$2 RETURNING " + receipt,
+    "UPDATE private_transfers SET status='received',originals='{}' WHERE binding=$1 AND id=$2 RETURNING " +
+      receipt,
     [binding, id],
   )
 }
@@ -242,9 +276,35 @@ export function privateRoutes(router) {
     await serialized(expire)
     const result = await serialized((db) => fn(db, id, binding, req))
     if (afterCommit) await afterCommit(binding, result)
+    if (Buffer.isBuffer(result)) {
+      const bytes = req.query.preview === '1' ? await thumbnail(result) : result
+      return res.type('application/octet-stream').send(bytes)
+    }
     res.json(result)
   }
   router.get('/private', route(list))
+  const owned = (fn) =>
+    route(async (db, user, id, req) => {
+      await ownerBox(db, user, id)
+      return fn(db, id, req)
+    })
+  router.post(
+    '/private/:binding/stage',
+    route(async (db, user, id, req) => {
+      const input = stage.parse(req.body)
+      const available = relayLimit - (await usage(db, user))
+      const created = await openBox(db, user, id, input)
+      const result = await reserve(db, id, input, available)
+      if (created) await createBox(id)
+      armPrivateExpiry(result.until)
+      return { missing: result.missing }
+    }),
+  )
+  router.post('/private/:binding/original/:hash', readOriginal, owned(upload))
+  router.get(
+    '/private/:binding/original/:change/:hash',
+    owned((db, id, req) => download(db, id, req.params)),
+  )
   router.post(
     '/private/:binding/send',
     route((db, user, id, req) => deliver(db, user, id, send.parse(req.body))),
@@ -255,11 +315,12 @@ export function privateRoutes(router) {
       await ownerBox(db, user, id)
       const row = await one(
         db,
-        'SELECT binding,id,digest,bytes,status FROM private_transfers WHERE binding=$1 AND id=$2',
+        'SELECT binding,id,digest,bytes,status,originals FROM private_transfers WHERE binding=$1 AND id=$2',
         [id, uuid.parse(req.params.change)],
       )
       check(row)
       check(row.status === 'pending', '此稿已经接收或过期。', 410)
+      check(!row.originals.length || req.query.pictures === '1', '来稿包含私密图片，请先更新接力。', 409)
       return loadTransfer(row)
     }),
   )
@@ -270,7 +331,10 @@ export function privateRoutes(router) {
         await ownerBox(db, user, id)
         return acknowledge(db, id, confirmation.parse(req.body))
       },
-      (binding, item) => clearTransfer({ binding, id: item.id }),
+      async (binding, item) => {
+        await clearTransfer({ binding, id: item.id })
+        await serialized(collectOriginals)
+      },
     ),
   )
   router.post(
@@ -291,7 +355,10 @@ export function privateRoutes(router) {
       },
       async (id) => {
         await clearBox(id)
-        await serialized((db) => db.query('DELETE FROM private_transfers WHERE binding=$1', [id]))
+        await serialized(async (db) => {
+          await db.query('DELETE FROM private_originals WHERE binding=$1', [id])
+          await db.query('DELETE FROM private_transfers WHERE binding=$1', [id])
+        })
       },
     ),
   )

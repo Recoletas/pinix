@@ -5,7 +5,7 @@ import { pool, check, rows, transaction } from './database.mjs'
 import { allComments, catalog, passage } from './catalog.mjs'
 import { login } from './auth.mjs'
 import { fileLink } from './media.mjs'
-import { key } from './publish.mjs'
+import { key, publicationTargets } from './publish.mjs'
 
 const follows = (items, kind, target) => items.some((f) => f.type === kind && f.id === target)
 function rank(item, friends, lists, prefs, temporary) {
@@ -33,6 +33,7 @@ function rank(item, friends, lists, prefs, temporary) {
   return { ...item, reason, score: temporary ? 0 : scores.reduce((n, [v]) => n + v, 0) }
 }
 async function messages(db, user, view) {
+  const following = view.relations.filter((r) => r.verb === 'follow')
   const batch = await rows(
     db,
     `SELECT m.*,a.name FROM messages m JOIN readers a ON a.id=m.actor
@@ -55,6 +56,14 @@ async function messages(db, user, view) {
       (m.comment && (!comment || comment.folded))
     )
       continue
+    if (work && m.kind === 'update') {
+      // A subscription to an unrevealed identity must not disclose its appearance in this work.
+      const visible = view.discovery(work)
+      if (visible.characters.length !== work.characters.length || visible.tags.length !== work.tags.length) {
+        const targets = publicationTargets(work.world, work.authorId, work.fandoms || [], visible)
+        if (!targets.some(([kind, id]) => follows(following, kind, id))) continue
+      }
+    }
     const item = { id: m.id, kind: m.kind, actor: m.actor, name: m.name, date: m.created_at, read: m.seen }
     if (work) Object.assign(item, { work: work.id, title: work.title, version: work.version })
     if (comment) {
@@ -127,6 +136,10 @@ export async function home(req) {
     )
     .sort((a, b) => b.score - a.score || b.date - a.date)
   const byId = new Map(feed.map((w) => [w.id, w]))
+  const visibleTags = new Set(feed.flatMap((item) => item.tags))
+  const learned = Object.fromEntries(
+    Object.entries(prefs.learned || {}).filter(([tag]) => visibleTags.has(tag)),
+  )
   for (const w of feed) {
     const p = w.parent
     if (!p) continue
@@ -169,7 +182,7 @@ export async function home(req) {
     messages: inbox,
     cases,
     people: [...people].map(([id, name]) => ({ id, name })),
-    preferences: prefs,
+    preferences: prefs.learned ? { ...prefs, learned } : prefs,
     inviteRequired: Boolean(process.env.PINIX_INVITE_CODE),
     trialConfigured: Boolean(process.env.PINIX_MODEL && process.env.PINIX_API_URL),
     freeTrial: Boolean(process.env.PINIX_API_KEY),

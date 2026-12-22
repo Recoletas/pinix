@@ -1,8 +1,10 @@
 # Pinax Mobile 状态
 
-更新时间 2026-12-20
+更新时间 2026-12-22
 
 ## 当前基线
+
+- P0 前的已验收工作区封存为本地分支 `baseline/pinix-pre-p0-20261222`，Pinix `39cf6e936745`，Pinax `fd7af06228cc`。移动写作从后续修复分支 `fix/community-visible-tags-20261222` 开始。两端原分支与暂存区保留。
 
 - Pinix 社区开发树 `feat/fandom-community`，起点 `d679ff9139f441ed993bef45e4f6b6753dd8459f`。移动生产入口为 `src/community/main.js`，PWA 与 Android 同用 Vue 页面。原写作回归入口只在开发环境下通过 `--mode authoring-smoke` 加载。
 - 桌面 F 版、移动端、独立社区服务均固定 `@pinax/core 0.52.2-pinix.5`，独立 Core 提交 `1e6a963f5e62017975724c5ef0c060b1c8118d30`。服务依赖在 `community/` 独立安装。
@@ -13,6 +15,7 @@
 
 ## 已实施
 
+- 发现页与离线样篇按阅读进度过滤隐藏人物的名字、别名和后续身份。标签、搜索、推荐、关注消息和偏好学习共用可见范围。作者填写的标题与摘要保留原文。
 - [N0 夜读](http://127.0.0.1:5183/) · [浅色首页](screenshots/pinix-night-home.png) · [深色文末](screenshots/pinix-night-ending.png)。三组故事独立试读。运行 `npm run build:reading` 后可离线打开 `out/reading/index.html`，常规社区与 Android 保持原入口。
 - 选章发布、版本血缘、事实和配图可见性、段评与治理、世界档案、多级二创、私人试读与交换包。登录与发布数据落在 PostgreSQL。试读样章与用户稿件分开。
 - M6–M16 已在本机启用。[同人圈界面](screenshots/pinix-fandom.png) · [本机试用](http://127.0.0.1:5182/#/worlds)。12 个预置圈、14 篇同人短篇与 2 幅插画。可从原句、人物、地点或插画起笔，按圈联动或单独发布，回 F 版查看段评、收入参考与采纳设定。
@@ -33,6 +36,7 @@
 
 | 项目 | 状态 |
 |---|---|
+| 2026-12-22 P0 前置修复 | `npm run verify:full` 20 文件 200 项通过。隔离 PostgreSQL 联调通过 7 组网页、1 组桌面桥和 13 组服务场景。调试 APK 构建与签名通过，43 个网页资源逐个匹配。尚未在真机验收或上线。 |
 | 2026-12-20 夜读 · Web 分线验证 | `npm run verify:reading` 退出 0。断网阅读三组样篇、按段续读、关闭大图与初始搜索通过。真人试读待验证。 |
 | 2026-12-17 [《一封退信》第六段](screenshots/pinix-reader.png) | 5182 的新旧样图地址均返回 1536 像素宽原图。Windows Edge 旧缓存升级保留另一标签的草稿，断图重试不挪动正文。Android 16 模拟器放大后返回原位。两端 18 px 正文中句号和后引号合宽约 27.5 px。 |
 | 2026-12-20 组合验证 | 本工作树 `feat/fandom-community` 基于 `d679ff9139`，桌面 `main` 基于 `f2ddd2ee5a`，含两端未提交改动。两仓 `npm run verify:full` 均退出 0，Pinix 20 文件 200 项，桌面 30 文件 290 项，存量 lint 警告分别 2、4 条。 |
@@ -60,5 +64,5 @@
 
 ## 下一步领取
 
-- [夜读观察](community-development.md#夜读原型-n0)交给受邀读者自由选择第一篇。正式社区从 N1 可见范围开始，先回归《米花町的猫头鹰不送死信》的标签与搜索。
-- 实体机核对中文输入法、首次选图与后台恢复。安排受邀作者体验配图、分叉和回流，记录首次卡住的步骤。后续按试用反馈排序朗读、分镜和视频。
+- P0 先交付免登录速记、按章存取、离线冷启动与私密参考图。开工依据为 Pinax 的 `docs/plan/pinix-mobile-writing-plan-20261222.md`。
+- P1 前用实体机比较 Tiptap 与文本框的中文连打、引号、合段和撤销，另查首次选图与后台恢复。[夜读观察](community-development.md#夜读原型-n0)与写作独立安排。

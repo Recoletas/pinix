@@ -54,9 +54,6 @@ async function exportEdition(db, view, row) {
     author,
     complete,
     ai,
-    tags,
-    characters,
-    related,
     mode,
     excerpt,
     style,
@@ -67,6 +64,7 @@ async function exportEdition(db, view, row) {
     at,
     recommend,
   } = row
+  const { tags, characters, related } = view.discovery(row)
   const work = {
     fandoms: row.fandoms || [],
     id,

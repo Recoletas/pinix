@@ -95,7 +95,7 @@ async function relate(req) {
         ])
         if (!preferences.paused) {
           const learned = new Map(Object.entries(preferences.learned || {}))
-          for (const tag of row.tags) {
+          for (const tag of view.discovery(row).tags) {
             const value = (learned.get(tag) || 0) + (active ? 1 : -1)
             if (value > 0) learned.set(tag, value)
             else learned.delete(tag)

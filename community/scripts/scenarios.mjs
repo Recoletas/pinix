@@ -6,6 +6,8 @@ import { readFile } from 'node:fs/promises'
 import { readWorkPackage } from '@pinax/core/contracts/communityPublication'
 import { exportCard, exportLorebook, importTavern } from '@pinax/core/contracts/communityTavern'
 import { readCommunityCard } from '../../shared/readCommunityCard.js'
+import { sampler } from '../sampler.mjs'
+import { readKey } from '../content.mjs'
 
 const full = { fork: true, ai: true, export: true, tavern: true }
 const closed = { fork: false, ai: false, export: false, tavern: false }
@@ -89,14 +91,37 @@ export async function runScenarios({ api, base, db, invocations }) {
   await api(writer, 'publish', { ...document, cover: img.id }, 400)
   const original = {
     ...document,
+    tags: [...document.tags, '看门人×陆斐'],
     map: img.id,
     mapAt: 'gate',
     images: [{ id: img.id, caption: '泄底的图注', at: 'gate', chapter: 'river', after: 1 }],
   }
   await api(owner, 'publish', { ...original, author_notes: 'secret' }, 422)
+  await api(judge, 'follow', { type: 'tag', id: '看门人×陆斐', active: true })
   const v1 = await api(owner, 'publish', original)
   const home = (who) => api(who, 'home')
   const initial = await home(guest)
+  const owl = (view) => view.feed.find((w) => w.id === 'beika-owl')
+  const locked = ['江户川柯南', '推理']
+  assert.deepEqual(owl(initial).tags, locked)
+  assert.deepEqual(owl(sampler({})).tags, locked)
+  assert.deepEqual((await api(guest, 'read/beika-owl')).tags, locked)
+  const beforeReveal = await home(judge)
+  assert(!beforeReveal.messages.some((m) => m.version === v1.version))
+  assert.doesNotMatch(beforeReveal.feed.find((w) => w.id === v1.id).reason, /陆斐/u)
+  await api(judge, 'react', { type: 'like', id: 'beika-owl', active: true })
+  assert.equal((await home(judge)).preferences.learned['赫敏'], undefined)
+  await api(judge, 'progress', finish(owl(initial), 'text'))
+  await api(judge, 'progress', finish(v1, 'gate'))
+  const revealed = await home(judge)
+  assert(owl(revealed).tags.includes('赫敏'))
+  assert(owl(sampler({ [readKey(owl(initial), 'text')]: 1 })).tags.includes('赫敏'))
+  assert(revealed.messages.some((m) => m.version === v1.version))
+  assert.match(revealed.feed.find((w) => w.id === v1.id).reason, /陆斐/u)
+  await api(judge, 'preferences', { eraseHistory: true })
+  const reset = await home(judge)
+  assert.deepEqual(owl(reset).tags, locked)
+  assert(!reset.messages.some((m) => m.version === v1.version))
   const before = initial.worlds[v1.id]
   safe(initial)
   assert.equal(before.map, '')

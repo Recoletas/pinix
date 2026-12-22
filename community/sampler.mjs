@@ -2,7 +2,7 @@ import { visiblePictures, pictureAnchor } from '@pinax/core/contracts/communityP
 import { sampleArt } from './sampleArt.mjs'
 import { fanSamples } from './fanSamples.mjs'
 import { sample, samplePolicy } from './sample.mjs'
-import { summary, archiveAt, splitParagraphs, readKey } from './content.mjs'
+import { summary, discoveryFields, archiveAt, splitParagraphs, readKey } from './content.mjs'
 // The public pictures have the same placements offline and in the seeded community.
 export const samplePlates = {
   'winter-1': [
@@ -152,11 +152,9 @@ export function sampler(progress, id, chapter) {
   const roots = new Map(allowed.filter((w) => w.id === w.world).map((w) => [w.id, w]))
   const worlds = Object.fromEntries([...roots].map(([key, row]) => [key, archiveAt(row, seen)]))
   const card = (row) => {
-    const item = summary(row, seen)
-    item.cast = worlds[row.world].objects
-      .filter((o) => o.kind === 'person' && item.characters.includes(o.id))
-      .map(({ id, name, aliases }) => ({ id, name, aliases }))
-    item.characters = item.cast.map((o) => o.id)
+    const root = roots.get(row.world)
+    const fields = discoveryFields(row, root, worlds[row.world].objects, (at) => seen(root, at))
+    const item = summary(row, fields, seen)
     if (row.fork)
       item.quotation = splitParagraphs(byId.get(row.parent.id).chapters.find((c) => c.id === row.fork).body)[
         row.paragraph

@@ -5,7 +5,7 @@
 - 本地工作树起点为 `origin/feat/core-0.52-mobile` 的 `d679ff9139f441ed993bef45e4f6b6753dd8459f`。Pinax 对照基点为 `f2ddd2ee5af1e80f9f20fa8448fec3df55a3eea5`。对照包含 Windows F 版的实际前端样式，与已提交树有差异。
 - 显式复用 `src/styles/main.css`、`themes/legacy.css`、`experience-reading.css`、`workbench-controls.css`，Vant 变量映射在 `src/community/mobile-vant-bridge.css`。复用 Capacitor、文件分享、Vue Router 和 OpenLayers。
 - 阅读、摘录与创作区沿用 F 版中文正文栈。在移动树的 `src/styles/main.css` 中为中文标点添加 [Noto Sans CJK SC](https://github.com/notofonts/noto-cjk/tree/main/Sans) 2.004 子集，SIL OFL 1.1，许可见 `public/third-party/NotoSansCJKsc-OFL.txt`。汉字继续用系统正文字体。相邻标点依靠 OpenType 排版，保留原文字符与段落指纹。
-- 独立 Core `1e6a963f5e62017975724c5ef0c060b1c8118d30` 提供公开作品、插图定位和角色卡契约。桌面、手机和社区服务锁定 `0.52.2-pinix.5`。完整性见 `vendor/core/pinax-core-0.52.2-pinix.5.provenance.json`。
+- 独立 Core `1e6a963f5e62017975724c5ef0c060b1c8118d30` 提供公开作品、插图定位和角色卡契约。桌面、手机和社区服务锁定 `0.52.2-pinix.5`。完整性见 `vendor/core/pinax-core-0.52.2-pinix.5.provenance.json`。社区目录和离线样篇共同使用 `archiveAt` 的可见档案，在 `community/content.mjs` 过滤尚未揭示的标签与人物。
 - 复用 F 版 `createAuthoringVisualBrief` 和稿件指纹。Pinix 的绘图能力判断抽到 `shared/imageProviderCapabilities.js` 供界面和服务共用。角色卡共用 `shared/readCommunityCard.js`。运行时不依赖桌面目录。
 - 图片以 Sharp 转为 WebP，阅读放大沿用 Vant ImagePreview，底图由 OpenLayers 显示。本地模型权重与推理程序保留在开发机，未随社区分发。
 - Android 会话经 [@aparajita/capacitor-secure-storage](https://github.com/aparajita/capacitor-secure-storage) 8.0.1（MIT）接入 Android Keystore。Capacitor 核心、CLI、Android 与插件依赖的 iOS 包统一锁定在 8.5.2。空行试读复用 `src/services/agents/authoring/authoringTextTransaction.js` 的文稿指纹。

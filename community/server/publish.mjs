@@ -286,15 +286,18 @@ export async function registerCircles(db, names) {
   const registered = new Map(rows.map((row) => [row.identity, row.name]))
   return keys.map((key) => registered.get(key))
 }
+export function publicationTargets(world, authorId, fandoms, { characters, tags }) {
+  return [
+    ['world', world],
+    ['author', authorId],
+    ...characters.map((c) => ['character', world + ':' + c]),
+    ...fandoms.map((name) => ['fandom', name]),
+    ...tags.map((t) => ['tag', t]),
+  ]
+}
 async function notifyPublication(db, item, body) {
   const { owner, world, version } = item
-  const pairs = [
-    ['world', world],
-    ['author', owner],
-    ...body.characters.map((c) => ['character', world + ':' + c]),
-    ...body.fandoms.map((name) => ['fandom', name]),
-    ...body.tags.map((t) => ['tag', t]),
-  ]
+  const pairs = publicationTargets(world, owner, body.fandoms, body)
   await db.query(
     `INSERT INTO messages(recipient,actor,kind,edition) SELECT DISTINCT r.owner,$1,'update',$2
    FROM relations r JOIN unnest($3::text[],$4::text[]) AS t(kind,target) USING(kind,target)

@@ -48,7 +48,35 @@ export const tagList = (text) => [
       .filter(Boolean),
   ),
 ]
-export function summary(row, seen, read = seen) {
+const nameKey = (name) => name.normalize('NFKC').toLowerCase().replace(/\s+/gu, '')
+const names = (entry) => [entry.name, ...(entry.aliases || [])].filter(Boolean).map(nameKey)
+
+// A free-form tag can name a person before their entry, alias or later identity is visible.
+export function discoveryFields(row, root, objects, revealed) {
+  const visible = new Map(objects.map((o) => [o.id, o]))
+  const known = new Set()
+  const withheld = new Set()
+  for (const entry of root.objects || []) {
+    // A reader still knows the original name after a later reveal replaces it.
+    for (const stage of [entry, ...(entry.reveals || [])]) {
+      const open = visible.has(entry.id) && (stage === entry || revealed(stage.at))
+      for (const name of names(stage)) (open ? known : withheld).add(name)
+    }
+  }
+  const hidden = [...withheld].filter((name) => name && !known.has(name))
+  const tags = row.tags.filter((tag) => {
+    const key = nameKey(tag)
+    return known.has(key) || !hidden.some((name) => key.includes(name))
+  })
+  const characters = row.characters.filter((id) => visible.has(id))
+  const cast = characters.map((id) => {
+    const { name, aliases } = visible.get(id)
+    return { id, name, aliases }
+  })
+  return { tags, characters, cast, related: (row.related || []).filter((id) => visible.has(id)) }
+}
+
+export function summary(row, discovery, seen, read = seen) {
   const {
     id,
     version,
@@ -60,8 +88,6 @@ export function summary(row, seen, read = seen) {
     authorId,
     ai,
     cover,
-    tags,
-    characters,
     complete,
     date,
     featured,
@@ -84,8 +110,7 @@ export function summary(row, seen, read = seen) {
     authorId,
     ai,
     cover,
-    tags,
-    characters,
+    ...discovery,
     complete,
     date,
     featured,

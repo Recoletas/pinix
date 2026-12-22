@@ -1,6 +1,6 @@
 import { visiblePictures } from '@pinax/core/contracts/communityPictures'
 import { samplePlates, editions as samples } from '../sampler.mjs'
-import { acl, archiveAt, summary, readKey } from '../content.mjs'
+import { acl, archiveAt, discoveryFields, summary, readKey } from '../content.mjs'
 import { check, rows, one } from './database.mjs'
 import { fileLink } from './media.mjs'
 
@@ -97,12 +97,23 @@ export async function catalog(db, req) {
   const seen = (item, at) => read(item, at) || req.user?.id === item.authorId
   const blocks = relations.filter((r) => r.verb === 'block')
   const blocked = (type, id) => blocks.some((r) => r.type === type && r.id === id)
+  const blockedTags = new Set(blocks.filter((r) => r.type === 'tag').map((r) => r.id))
+  const projections = new Map()
+  function discovery(row) {
+    if (!projections.has(row.version)) {
+      const root = versions.get(row.baseVersion)
+      const view = row.id === root.id ? archiveAt(root, seen) : atOrigin(row)
+      const revealed = (at) => (view.chapters ? view.chapters.some((ch) => ch.id === at) : seen(root, at))
+      projections.set(row.version, discoveryFields(row, root, view.objects, revealed))
+    }
+    return projections.get(row.version)
+  }
   const muted = (row) =>
     blocked('author', row.authorId) ||
     blocked('work', row.id) ||
     blocked('world', row.world) ||
     row.fandoms?.some((name) => blocked('fandom', name)) ||
-    row.tags.some((t) => blocked('tag', t))
+    (blockedTags.size > 0 && discovery(row).tags.some((t) => blockedTags.has(t)))
   const parent = (row) => row.parent && versions.get(row.parent.version)
   function chain(row) {
     const result = []
@@ -163,18 +174,8 @@ export async function catalog(db, req) {
     return view
   }
   function card(row) {
-    const selected = summary(detail(row), seen, read)
+    const selected = summary(detail(row), discovery(row), seen, read)
     selected.featured = row.head && row.featured
-    const root = versions.get(row.baseVersion)
-    const visible = new Map(
-      (row.id === root.id ? archiveAt(root, seen) : atOrigin(row)).objects.map((o) => [o.id, o]),
-    )
-    selected.characters = selected.characters.filter((id) => visible.has(id))
-    selected.related = (row.related || []).filter((id) => visible.has(id))
-    selected.cast = selected.characters.map((id) => {
-      const { name, aliases } = visible.get(id)
-      return { id, name, aliases }
-    })
     selected.cover = fileLink(row.cover, row)
     selected.thumbnail = fileLink(row.cover, row, true)
     if (row.recommend) {
@@ -439,6 +440,7 @@ export async function catalog(db, req) {
   return {
     get,
     card,
+    discovery,
     versions,
     heads,
     allowed,

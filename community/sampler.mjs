@@ -1,10 +1,15 @@
 import { visiblePictures, pictureAnchor } from '@pinax/core/contracts/communityPictures'
 import { sampleArt } from './sampleArt.mjs'
 import { fanSamples } from './fanSamples.mjs'
+import { bindings, plotKind } from './discovery.mjs'
+import { issueIndex, responses, sceneAt } from './readingIssue.mjs'
 import { sample, samplePolicy } from './sample.mjs'
 import { summary, discoveryFields, archiveAt, splitParagraphs, readKey } from './content.mjs'
 // The public pictures have the same placements offline and in the seeded community.
 export const samplePlates = {
+  'green-marble-1': [
+    { id: sampleArt.marble, placement: 'marble', width: 1536, height: 1024, caption: '女贞路四号' },
+  ],
   'winter-1': [
     {
       id: sampleArt.market,
@@ -125,6 +130,7 @@ function illustration(id, source, title, body, tags, date) {
 export const editions = [
   ...originals,
   ...shorts,
+  ...responses(shorts, samplePlates),
   illustration(
     'three-coins',
     'hogsmeade-mending',
@@ -141,7 +147,18 @@ export const editions = [
     ['白龙马', '取经路上', '雨'],
     '2026-12-01T02:15:00.000Z',
   ),
-]
+].map((item) => ({
+  ...item,
+  entities: bindings(issueIndex[item.id] || {}, item.world),
+  ...(item.id === 'three-coins'
+    ? {
+        scene: sceneAt(
+          shorts.find((s) => s.id === item.world),
+          '多比付了三个纳特',
+        ),
+      }
+    : {}),
+}))
 
 export function sampler(progress, id, chapter) {
   const seen = (work, at) => Boolean(progress[readKey(work, at)])
@@ -153,12 +170,23 @@ export function sampler(progress, id, chapter) {
   const worlds = Object.fromEntries([...roots].map(([key, row]) => [key, archiveAt(row, seen)]))
   const card = (row) => {
     const root = roots.get(row.world)
-    const fields = discoveryFields(row, root, worlds[row.world].objects, (at) => seen(root, at))
+    const fields = discoveryFields(
+      row,
+      root,
+      worlds[row.world].objects,
+      (at) => seen(root, at),
+      (at) => seen(row, at),
+    )
     const item = summary(row, fields, seen)
-    if (row.fork)
-      item.quotation = splitParagraphs(byId.get(row.parent.id).chapters.find((c) => c.id === row.fork).body)[
-        row.paragraph
+    const point = row.scene || row.parent
+    if (point?.chapter && plotKind(row) && seen(byId.get(row.parent.id), point.chapter)) {
+      const { chapter, paragraph } = point
+      item.plot = { kind: plotKind(row), chapter, paragraph, currentParagraph: paragraph }
+      item.quotation = splitParagraphs(byId.get(row.parent.id).chapters.find((c) => c.id === chapter).body)[
+        paragraph
       ]
+      item.parent.currentVersion = row.parent.version
+    }
     return item
   }
   const feed = allowed.map(card).sort((a, b) => b.date.localeCompare(a.date))

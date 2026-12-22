@@ -5,6 +5,8 @@ export const sampleArt = {
   market: 'winter-market.webp',
   mending: 'three-coins.webp',
   horse: 'horse-rain.webp',
+  marble:'green-marble.webp',
+  window:'mending-window.webp',
 }
 const bundled = new Set(Object.values(sampleArt))
 export const isSampleArt = (id) => bundled.has(id)

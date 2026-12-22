@@ -6,6 +6,7 @@ export {
   publicPolicy,
 } from '@pinax/core/contracts/communityPublication'
 import { archiveAt } from '@pinax/core/contracts/communityPublication'
+import { projectEntities } from './discovery.mjs'
 
 // An original draft may use only entries revealed before this chapter.
 export function draftObjectsAt(draft, chapter) {
@@ -48,32 +49,54 @@ export const tagList = (text) => [
       .filter(Boolean),
   ),
 ]
-const nameKey = (name) => name.normalize('NFKC').toLowerCase().replace(/\s+/gu, '')
+const nameKey = (name) =>
+  name
+    .normalize('NFKC')
+    .toLowerCase()
+    .replace(/[\s·・]+/gu, '')
 const names = (entry) => [entry.name, ...(entry.aliases || [])].filter(Boolean).map(nameKey)
 
 // A free-form tag can name a person before their entry, alias or later identity is visible.
-export function discoveryFields(row, root, objects, revealed) {
+export function discoveryFields(row, root, objects, revealed, seen = revealed) {
   const visible = new Map(objects.map((o) => [o.id, o]))
   const known = new Set()
   const withheld = new Set()
+  const held = new Set()
+  const delayed = new Set()
+  for (const e of row.entities || []) {
+    if (!e.at || seen(e.at)) continue
+    if (e.name) held.add(nameKey(e.name))
+    if (e.object) delayed.add(e.object)
+  }
   for (const entry of root.objects || []) {
     // A reader still knows the original name after a later reveal replaces it.
     for (const stage of [entry, ...(entry.reveals || [])]) {
       const open = visible.has(entry.id) && (stage === entry || revealed(stage.at))
-      for (const name of names(stage)) (open ? known : withheld).add(name)
+      for (const name of names(stage)) (delayed.has(entry.id) ? held : open ? known : withheld).add(name)
     }
   }
   const hidden = [...withheld].filter((name) => name && !known.has(name))
-  const tags = row.tags.filter((tag) => {
+  const safeName = (tag) => {
     const key = nameKey(tag)
+    for (const name of held) if (name && key.includes(name)) return false
     return known.has(key) || !hidden.some((name) => key.includes(name))
-  })
-  const characters = row.characters.filter((id) => visible.has(id))
+  }
+  const entities = projectEntities(row.entities || [], visible, seen, safeName)
+  const tags = row.tags.filter(
+    (tag) => safeName(tag) && (!Object.hasOwn(row.tagAt || {}, tag) || seen(row.tagAt[tag])),
+  )
+  const characters = row.characters.filter((id) => visible.has(id) && !delayed.has(id))
   const cast = characters.map((id) => {
     const { name, aliases } = visible.get(id)
     return { id, name, aliases }
   })
-  return { tags, characters, cast, related: (row.related || []).filter((id) => visible.has(id)) }
+  return {
+    tags,
+    characters,
+    cast,
+    entities,
+    related: (row.related || []).filter((id) => visible.has(id) && !delayed.has(id)),
+  }
 }
 
 export function summary(row, discovery, seen, read = seen) {

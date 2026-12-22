@@ -21,6 +21,9 @@ import {
 } from './state'
 import { localDraftSummaries, removeLocalDraft } from './useDraft'
 import Feature from './Feature.vue'
+import FrontIssue,{inIssue} from './FrontIssue.vue'
+import ReaderTopics from './ReaderTopics.vue'
+import { isCentral } from '../../community/discovery.mjs'
 import Cover from './Cover.vue'
 import FandomDirectory from './FandomDirectory.vue'
 import { directory, circleTerms, inCircles, fandomFeed } from './fandomDirectory'
@@ -37,11 +40,14 @@ const groups = shelf
   : profile
     ? ['作品', '参与的世界', '合集']
     : catalog
-      ? ['同人圈', '作品世界', '关注']
+      ? ['同人圈', '人物', '关系', '主题', '作品世界', '关注']
       : search
         ? []
-        : ['发现', '关注', '同人', '命题']
-const tab = computed(() => (groups.includes(route.query.tab) ? route.query.tab : groups[0] || ''))
+        : ['选读','发现', '关注', '同人', '命题']
+const tab = computed(() => {
+  const key=groups.includes(route.query.tab)?route.query.tab:groups[0]||''
+  return key==='选读'&&(temporary.value||!data.value.feed.some(inIssue))?'发现':key
+})
 const formats = computed(() =>
   tab.value === '同人' ? ['综合', '最新', '文字', '图画', '联动'] : ['综合', '偏文字', '偏插画'],
 )
@@ -133,6 +139,7 @@ const people = computed(() =>
 function matches(row) {
   const q = criteria.value
   const names = (row.cast || []).flatMap((p) => [p.name, ...p.aliases])
+  names.push(...(row.entities || []).filter(isCentral).map(e=>e.name))
   return (
     (searchCircles.value.length > 1
       ? inCircles(row, searchCircles.value)
@@ -158,6 +165,7 @@ function follows(row) {
     following('world', row.world) ||
     row.fandoms?.some((name) => following('fandom', name)) ||
     following('author', row.authorId) ||
+    row.entities?.some(e=>isCentral(e) && following('entity',e.id)) ||
     row.tags.some((t) => following('tag', t)) ||
     row.characters.some((id) => following('character', row.world + ':' + id)) ||
     data.value.lists.some((l) => following('list', l.id) && l.works.includes(row.id))
@@ -237,7 +245,8 @@ watch(
 )
 function change(label) {
   if (label === tab.value) return
-  router.replace({ path: route.path, query: { ...route.query, tab: label, format: undefined } })
+  router.replace({ path: route.path, query: { ...route.query, tab: label, format: undefined,topic:undefined,cameo:undefined } })
+  window.scrollTo({top:0,behavior:'instant'})
 }
 async function removeDraft(draft) {
   const confirmed = await showConfirmDialog({
@@ -354,7 +363,7 @@ function addFilter() {
         {{ following('list', selectedList.id) ? '已关注' : '关注合集' }}
       </button>
     </header>
-    <nav v-else class="line-tabs section" aria-label="分栏">
+    <nav v-else-if="tab!=='选读'" class="line-tabs section" :class="{directory:catalog}" aria-label="分栏">
       <button v-for="label in groups" :key="label" :aria-pressed="tab === label" @click="change(label)">
         {{ label }}
       </button>
@@ -369,7 +378,9 @@ function addFilter() {
     </nav>
     <FandomDirectory v-if="hasMatchingCircle" :search="ui.search" />
     <FandomDirectory v-if="tab === '关注' && !shelf && !profile" following />
-    <FandomDirectory v-if="catalog && tab === '同人圈'" />
+    <FrontIssue v-if="tab==='选读'" />
+    <ReaderTopics v-else-if="catalog && ['人物','关系','主题'].includes(tab)" :kind="tab" :key="tab" />
+    <FandomDirectory v-else-if="catalog && tab === '同人圈'" />
     <FandomDirectory
       v-else-if="route.path === '/' && tab === '同人' && format === '综合' && !results.length"
     />
@@ -449,6 +460,7 @@ function addFilter() {
   </main>
 </template>
 <style scoped>
+.pinix .line-tabs.directory{gap:clamp(10px,calc((100vw - 256px)/5),24px);justify-content:space-between}
 .shelf-item .row {
   gap: 8px;
 }

@@ -1,15 +1,41 @@
-import { watch, onScopeDispose } from 'vue'
-import { myPreferences, temporary, me, preview } from './state'
+import { computed, ref, watch, onScopeDispose } from 'vue'
+import { myPreferences, temporary, me, preview, card, reacted } from './state'
+import { observing, observe, opened } from './readingStudy'
 
 // Count completed reading sessions only. No text, offsets or scroll history leave the device.
 export function useReadingSample(row, panel, anchor) {
-  const allowed = () =>
+  const branches = ref()
+  const viaFollow = ref(!!history.state?.viaFollow)
+  const viaBranch = !!history.state?.storySource
+  const askOpinion = computed(() => observing.value && viaFollow.value)
+  function rate(liked) {
+    observe({ rated: 1, liked })
+    viaFollow.value = false
+  }
+  watch(
+    () => row.value?.version,
+    () => {
+      if (!observing.value || !row.value) return
+      const { id, chapter } = row.value
+      const chapters = card(id)?.chapters || []
+      const index = chapters.findIndex((c) => c.id === chapter)
+      const read = chapters[index]?.read
+      opened({
+        lead: !!history.state?.issueLead,
+        branch: viaBranch,
+        saved: reacted('save', id) && !!read,
+        updated: !read && index > 0 && chapters.slice(0, index).some((c) => c.read),
+      })
+    },
+  )
+  const maySend = () =>
     row.value &&
     me.value &&
     !temporary.value &&
     !preview.value &&
     !myPreferences.value.paused &&
     myPreferences.value.shareReading
+  const allowed = () => row.value && (observing.value || maySend())
   let entered,
     elapsed = 0,
     peak = 0,
@@ -46,9 +72,22 @@ export function useReadingSample(row, panel, anchor) {
     if (allowed() && name === 'comments' && anchor.value != null) discussions++
   })
   onScopeDispose(detach)
-  return () => {
-    if (!allowed()) return
-    const foreground = Math.round((elapsed + (entered == null ? 0 : performance.now() - entered)) / 1000)
-    return { foreground, backtracks, discussions }
+  function seconds() {
+    return Math.round((elapsed + (entered == null ? 0 : performance.now() - entered)) / 1000)
   }
+  function sample() {
+    if (maySend()) return { foreground: seconds(), backtracks, discussions }
+  }
+  function reachedEnd() {
+    if (!observing.value) return
+    const foreground = seconds()
+    observe({
+      ends: 1,
+      seconds: foreground,
+      offers: !!branches.value?.siblings.length,
+      continued: viaBranch,
+      continuedSeconds: viaBranch ? foreground : 0,
+    })
+  }
+  return { sample, reachedEnd, branches, askOpinion, rate }
 }

@@ -58,13 +58,15 @@ const lists = computed(() =>
 )
 const branches = computed(() => {
   const counts = {}
-  for (const { parent } of creations.value)
+  for (const { parent,plot } of creations.value){
+    const source=plot?.chapter||parent?.chapter
     if (
       parent?.id === id &&
       (parent.currentVersion || parent.version) === book.value.version &&
-      parent.chapter
+      source
     )
-      counts[parent.chapter] = (counts[parent.chapter] || 0) + 1
+      counts[source] = (counts[source] || 0) + 1
+  }
   return counts
 })
 const tabs = ['精选', '原作', '二创', '档案', '讨论']
@@ -87,7 +89,7 @@ const current = computed(() => {
         (!parent ||
           (item.parent?.id === parent &&
             (item.parent.version === v || item.parent.currentVersion === v) &&
-            item.parent.chapter === chapter)) &&
+            (item.plot?.chapter||item.parent.chapter) === chapter)) &&
         (!group.value || item.characters.includes(group.value)) &&
         (!filter.value || item.tags.includes(filter.value)) &&
         (!form.value || item.kind === form.value) &&

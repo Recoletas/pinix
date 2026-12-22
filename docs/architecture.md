@@ -28,6 +28,15 @@
 
 ## 社区运行边界
 
+选读、阅读与发布共用 Core 的公开版本和段落定位。阅读器使用 Marked 逐句识别行内强调，再在文字片段中标记已解锁的人物。正文、图注和链接文字交给 Vue 文本节点，保留原文供段评和接读核对。移动构建目标为 ES2020。
+
+| 入口 | 可见范围 |
+| --- | --- |
+| `shared/publicConnections.js`、`PublicationLinks.vue` | 手机和桌面共用显式选择。人物、关系、主题、标签有各自的公开章节。公开人物编号和书内对象编号独立。 |
+| `community/server/discovery.mjs`、`community/content.mjs` | 010 迁移保留各版关系参与者和情节原点。聚合、搜索、接读与消息使用同一读者投影。阅读进度清空时重新计算。 |
+| `src/community/writing/PublishChapters.vue` | 读取选章和公开简介，私图在确认前只使用本机 URL。上传、发布和读取回执按登录账号隔离。 |
+| `src/community/readingStudy.js` | 试读者开启后按当前设备和资料范围累计数字。临时阅读、暂停学习时停记。与可选的服务端阅读汇总分开。 |
+
 | 入口 | 所有权和数据流 |
 | --- | --- |
 | `prototype/reading/main.js` | N0 单文件试读。构建时由 `issue.js` 选取公开样篇和本地接续片段。浏览器用 `pinix.reading.sample.v1` 存储字号、主题、收藏和停读段落。独立入口无登录、数据库、接口请求和 Service Worker。 |

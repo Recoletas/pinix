@@ -4,6 +4,8 @@
 
 ## 当前基线
 
+- `feat/reader-continuity` · [选读](screenshots/pinix-selection.png)和[接读](screenshots/pinix-continuation.png)进入正式阅读页。探索可按人物、关系、主题找文。写作时从「更多 → [选章发布](screenshots/pinix-release.png)」核对[公开预览](screenshots/pinix-proof.png)。社区端需要 010，样篇库另执行 seed。
+
 - `feat/private-relay` · [私稿接力](src/community.md#从电脑接着写)已跑通 Android 16 模拟器和 Windows F 版隔离工程。初次从电脑选择末章发出。服务需要 009 迁移，见[验证与清理范围](community-development.md#私稿接力)。
 
 - `feat/mobile-world-writing` · P2、P3 可从「写作 → 打开章节 → 设定 / 助手」试用。作品绑定、设定与见闻由本机写作库管理，核对默认离线，试写仅发送作者确认的材料。见[用法](src/community.md#写到一个人时查设定)和[回归](community-development.md#场景与选段)。
@@ -43,6 +45,7 @@
 
 | 项目 | 状态 |
 |---|---|
+| 2026-12-22 阅读与发布 | Android 16 模拟器从接力版覆盖安装，7 条记录、2 份图片引用、进度与停读位置一致。断网接读《三个纳特》回到原句。手机及桌面隔离发布，标签按章揭示，丢回执重试只发布一版。真实读者观察未进行。 |
 | 2026-12-22 本机写作 | `npm run verify:full` 20 文件 200 项通过。隔离 PostgreSQL 联调通过 8 组网页、1 组桌面桥和 13 组服务场景。已缓存 PWA 断网冷启动、写稿、重开及导出通过。 |
 | Android 16 模拟器 | 飞行模式强停重开、清空模拟器中的写作库后按记录恢复、系统选图及 ZIP 导出后清空应用再导入通过。带 5 MiB 参考图连存 20 次，其他章节和原图均未重写。WebView 合成输入用于核对组合事件、选区和段落身份。 |
 | 2026-12-22 P0 前置修复 | `npm run verify:full` 20 文件 200 项通过。隔离 PostgreSQL 联调通过 7 组网页、1 组桌面桥和 13 组服务场景。调试 APK 构建与签名通过，43 个网页资源逐个匹配。尚未在真机验收或上线。 |
@@ -74,4 +77,4 @@
 ## 下一步领取
 
 - P1 用实体机对比系统拼音和第三方拼音在文本框、Tiptap 上的连打、引号、合段、撤销和后台恢复。记录 WebView 与输入法版本，另验系统强停、相册和文件选择器。
-- P5 从[夜读样篇](community-development.md#夜读原型-n0)进入正式阅读入口。选章发布继续排除未选内容。
+- 邀请读者后，在同意的前提下记录首次选文、从结尾接读的选择和中途停读原因。自动化通过情况单独记录。

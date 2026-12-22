@@ -8,6 +8,7 @@ import {
   Ellipsis,
   Images,
   MonitorSmartphone,
+  Send,
   BookOpen,
   Sparkles,
   List,
@@ -409,6 +410,7 @@ async function deleteChapter() {
         </div>
         <button v-if="!isNote" @click="show('rename')"><PenLine />修改章名</button>
         <button v-if="!isNote" @click="router.push({ path: '/writing/relay', query: { book: bookId } })"><MonitorSmartphone />电脑接力</button>
+        <button v-if="!isNote" @click="router.push({path:'/writing/release/'+encodeURIComponent(bookId),query:{chapter:chapterId}})"><Send/>选章发布</button>
         <button :disabled="!text" @click="copyText">
           <Download />导出{{ isNote ? '速记' : '本章' }} TXT
         </button>

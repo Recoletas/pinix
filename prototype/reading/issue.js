@@ -3,9 +3,9 @@ import { archiveAt, splitParagraphs } from '../../community/content.mjs'
 import coins from '../../public/three-coins.webp'
 import market from '../../public/winter-market.webp'
 import city from '../../public/winter.webp'
-import marble from './marble.webp'
-import windowScene from './window.webp'
-import { reply, gloves, margin } from './letters.js'
+import marble from '../../public/green-marble.webp'
+import windowScene from '../../public/mending-window.webp'
+import { reply, gloves, margin } from '../../community/letters.mjs'
 
 const edition = (id) => editions.find((e) => e.id === id)
 const picture = (src, title, alt, caption, artist = 'Pinix 选集') => ({ src, title, alt, caption, artist })

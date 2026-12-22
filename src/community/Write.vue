@@ -24,7 +24,7 @@ import Trial from './Trial.vue'
 import DraftMedia from './DraftMedia.vue'
 import ArchiveEditor from './ArchiveEditor.vue'
 import DraftOptions from './DraftOptions.vue'
-import FandomPicker from './FandomPicker.vue'
+import PublicationOptions from './PublicationOptions.vue'
 import { isVisual } from '../../community/fandoms.mjs'
 
 const PictureStudio = defineAsyncComponent(() => import('./PictureStudio.vue'))
@@ -519,14 +519,12 @@ function merge() {
       />
       <section v-else-if="panel === 'publish'" class="stack">
         <h2>{{ draft.title }}</h2>
-        <FandomPicker
-          v-model="draft.fandoms"
+        <PublicationOptions
+          v-model="draft"
+          :chapters="draft.chapters"
+          :objects="isOriginal ? draft.objects : cast"
           :inherited="context?.fandoms || book?.fandoms"
-          :required="isVisual(draft.kind) && !draft.world"
         />
-        <small v-if="draft.fandoms?.length"
-          >将标注为同人作品。请保留来源署名，仅发布和授权自己的创作部分。</small
-        >
         <small v-if="studio.pending.length || studio.busy">发布后会清除未采用的候选和正在进行的试画。</small>
         <small v-if="readings.length"
           >发布后将清理这份草稿和 {{ readings.length }} 份私人试读稿。未采用的文字不会公开。</small

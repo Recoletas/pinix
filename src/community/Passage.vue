@@ -1,7 +1,6 @@
 <script setup>
 import { computed, onBeforeUnmount } from 'vue'
-import DOMPurify from 'dompurify'
-import { marked } from 'marked'
+import { Lexer } from 'marked'
 
 const props = defineProps({
   text: { type: String, required: true },
@@ -10,48 +9,61 @@ const props = defineProps({
 })
 const emit = defineEmits(['inspect'])
 
-function formatInline(raw) {
-  if (!/[*_~]/u.test(raw)) return ''
-  const escaped = raw.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
-  return DOMPurify.sanitize(marked.parseInline(escaped, { async: false }), {
-    ALLOWED_TAGS: ['strong', 'em', 'del', 'code'],
-    ALLOWED_ATTR: [],
-  })
-}
-
 const escapeRegExp = (s) => s.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&')
 
-// Reading keeps the manuscript text for anchors. Only inline emphasis and unlocked entity mentions are rendered.
-const segments = computed(() => {
-  const list = props.entities || []
-  if (!list.length) return [{ text: props.text, html: formatInline(props.text) }]
-  const termMap = new Map()
-  for (const entity of list) {
+// Parse emphasis once across the whole sentence. Vue renders the resulting
+// text and mention buttons. No manuscript string becomes HTML or a link.
+const dictionary = computed(() => {
+  const names = new Map()
+  for (const entity of props.entities) {
     for (const term of [entity.name, ...(entity.aliases || [])]) {
-      const cleaned = typeof term === 'string' ? term.trim() : ''
-      if (cleaned.length >= 2 && !termMap.has(cleaned)) termMap.set(cleaned, entity)
+      const name = term?.trim()
+      if (name?.length >= 2 && !names.has(name)) names.set(name, entity)
     }
   }
-  const terms = [...termMap.keys()].sort((a, b) => b.length - a.length)
-  if (!terms.length) return [{ text: props.text, html: formatInline(props.text) }]
-  const regex = new RegExp(terms.map(escapeRegExp).join('|'), 'gu')
+  const terms = [...names.keys()].sort((a, b) => b.length - a.length)
+  return terms.length ? { regex: new RegExp(terms.map(escapeRegExp).join('|'), 'gu'), names } : null
+})
+
+const segments = computed(() => {
   const parts = []
-  let last = 0
-  for (const match of props.text.matchAll(regex)) {
-    const idx = match.index ?? 0
-    if (idx > last) {
-      const plain = props.text.slice(last, idx)
-      parts.push({ text: plain, html: formatInline(plain) })
+  const dict = dictionary.value
+  function line(text, style) {
+    let from = 0
+    if (dict) {
+      for (const { index, 0: word } of text.matchAll(dict.regex)) {
+        if (index > from) parts.push({ text: text.slice(from, index), style })
+        parts.push({ text: word, entity: dict.names.get(word), style })
+        from = index + word.length
+      }
     }
-    const word = match[0]
-    parts.push({ text: word, entity: termMap.get(word) })
-    last = idx + word.length
+    if (from < text.length) parts.push({ text: text.slice(from), style })
   }
-  if (last < props.text.length) {
-    const tail = props.text.slice(last)
-    parts.push({ text: tail, html: formatInline(tail) })
+  function inline(tokens, style = '') {
+    for (const token of tokens) {
+      switch (token.type) {
+        case 'strong':
+        case 'em':
+        case 'del':
+          inline(token.tokens, style + ' md-' + token.type)
+          break
+        case 'codespan':
+          parts.push({ text: token.text, style: style + ' md-code' })
+          break
+        case 'link':
+          inline(token.tokens, style)
+          break
+        case 'image':
+          line(token.text, style)
+          break
+        default:
+          line(token.text ?? token.raw, style)
+      }
+    }
   }
-  return parts.length ? parts : [{ text: props.text, html: formatInline(props.text) }]
+  if (/[*_~`]/u.test(props.text)) inline(Lexer.lexInline(props.text))
+  else line(props.text)
+  return parts
 })
 
 let holdTimer = null
@@ -97,6 +109,7 @@ onBeforeUnmount(clearHold)
       v-if="seg.entity"
       type="button"
       class="entity-mention"
+      :class="seg.style"
       :data-kind="seg.entity.kind"
       :aria-label="seg.entity.name"
       @pointerdown.stop="pressStart($event, seg.entity)"
@@ -112,8 +125,9 @@ onBeforeUnmount(clearHold)
           paragraph,
         })
       "
-    >{{ seg.text }}</button
-    ><span v-else-if="seg.html" v-html="seg.html"></span
+    >
+      {{ seg.text }}</button
+    ><span v-else-if="seg.style" :class="seg.style">{{ seg.text }}</span
     ><template v-else>{{ seg.text }}</template></template
   >
 </template>
@@ -135,12 +149,26 @@ onBeforeUnmount(clearHold)
   cursor: pointer;
   min-height: 0;
   min-width: 0;
-  transition: border-color var(--motion-fast, 140ms) ease, color var(--motion-fast, 140ms) ease;
+  transition:
+    border-color var(--motion-fast, 140ms) ease,
+    color var(--motion-fast, 140ms) ease;
 }
 .entity-mention:hover,
 .entity-mention:focus-visible,
 .entity-mention:active {
   color: var(--accent);
   border-bottom-color: var(--accent);
+}
+.md-strong {
+  font-weight: 700;
+}
+.md-em {
+  font-style: italic;
+}
+.md-del {
+  text-decoration: line-through;
+}
+.md-code {
+  font-family: var(--font-mono, monospace);
 }
 </style>

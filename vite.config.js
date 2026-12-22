@@ -87,14 +87,15 @@ export default defineConfig(({ mode }) => ({
     },
   },
   build: {
+    // The mobile reader already uses matchAll and optional chaining in its runtime.
+    target: mode === 'authoring-smoke' ? 'modules' : 'es2020',
     outDir: mode === 'ime-probe' ? 'out/ime-probe/public' : mode === 'mobile' ? nativeConfig.webDir : 'dist',
     rollupOptions: {
       output: {
         manualChunks: {
           // Vue 核心
           'vue-vendor': ['vue', 'vue-router'],
-          // Markdown 处理
-          markdown: ['marked', 'dompurify'],
+          ...(mode === 'authoring-smoke' ? { markdown: ['marked', 'dompurify'] } : {}),
         },
       },
     },

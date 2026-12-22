@@ -1,0 +1,211 @@
+import { strict as assert } from 'node:assert'
+import { log } from 'node:console'
+import { readFile } from 'node:fs/promises'
+import { chromium } from 'playwright'
+
+export async function verifyRelease({ base, api, writer }) {
+  const browser = await chromium.launch()
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    isMobile: true,
+    hasTouch: true,
+    locale: 'zh-CN',
+    serviceWorkers: 'block',
+  })
+  const login = await context.request.post(base + '/api/community/login', {
+    headers: { 'X-Pinix-Browser': 'guest' },
+    data: { email: writer.email, password: writer.password },
+  })
+  assert.equal(login.status(), 200)
+  const page = await context.newPage()
+  page.setDefaultTimeout(6500)
+  const click = (name) => page.getByRole('button', { name, exact: true }).click()
+  const label = (name) => page.getByLabel(name, { exact: true })
+  const wait = (name) => page.getByText(name, { exact: true }).first().waitFor()
+  const shot = async (name) => {
+    assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+    if (process.env.PINIX_SCREENSHOTS)
+      await page.screenshot({ path: process.env.PINIX_SCREENSHOTS + '/' + name + '.png' })
+  }
+  const requests = []
+  page.on('request', (r) => {
+    if (r.method() === 'POST' && r.url().includes('/api/community/')) requests.push(r)
+  })
+  page.on('pageerror', log)
+  try {
+    await page.goto(base + '/#/settings?study=1')
+    await click('开始本机试读记录')
+    await page.goto(base + '/#/')
+    const lead = page.locator('.front .feature-main').first()
+    await lead.locator('img').evaluate((img) => img.decode())
+    await shot('phone-curated')
+    await lead.click()
+    const finish = async () => {
+      await page
+        .locator('.prose')
+        .last()
+        .evaluate((p) => p.scrollIntoView({ block: 'center' }))
+      await page.locator('.response').first().waitFor()
+    }
+    await finish()
+    await page.emulateMedia({ colorScheme: 'dark' })
+    await page
+      .locator('.response img')
+      .first()
+      .evaluate((img) => img.decode())
+    await page
+      .locator('.prose')
+      .last()
+      .evaluate((e) => e.scrollIntoView({ block: 'start' }))
+    await shot('phone-continuation')
+    await page.locator('.response').filter({ hasText: '三个纳特' }).click()
+    await page.getByText('回到原句', { exact: true }).click()
+    await page.locator('.recalled').waitFor()
+    assert.match(await page.locator('.recalled').innerText(), /多比付了三个纳特/u)
+    await page.goto(base + '/#/read/owl-post/text')
+    await finish()
+    await page.locator('.response').filter({ hasText: '达力的回信' }).click()
+    await wait('回到原句')
+    await page.goBack()
+    await page.locator('.response').first().waitFor()
+    await page.waitForFunction(
+      () => document.querySelector('.response')?.getBoundingClientRect().top < innerHeight,
+    )
+    await page.goto(base + '/#/worlds?tab=关系')
+    await page.locator('.topics .listing').filter({ hasText: '亲情' }).click()
+    assert.equal(await page.locator('.topics .piece').count(), 3)
+    await page.goto(base + '/#/settings')
+    await wait('试读记录')
+    const notes = await page.evaluate(() =>
+      JSON.parse(localStorage.getItem(Object.keys(localStorage).find((k) => k.startsWith('pinix.study:')))),
+    )
+    assert.equal(notes.lead, 1)
+    assert.equal(notes.branch, 2)
+    assert(!JSON.stringify(notes).includes('owl-post'))
+    await click('结束并清除试读记录')
+    assert.equal(
+      await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('pinix.study:')).length),
+      0,
+    )
+    log('✓ 首页选读、原句到独立插图、接读后回到原段与停读处、公共关系探索')
+    await page.emulateMedia({ colorScheme: 'light' })
+    await page.goto(base + '/#/writing')
+    await wait('写第一句')
+    requests.length = 0
+    await click('新建作品')
+    await label('书名').fill('灯下书')
+    await click('开始写作')
+    const area = label('章节正文')
+    await area.fill('未选中的序言')
+    await click('章节')
+    await click('新建章节')
+    await label('章名').fill('灯下')
+    await click('开始写作')
+    const first = '叶舟把灯芯挑亮。\n“有人来过。”'
+    await area.fill(first + '\n<!--私下记的一笔-->')
+    await area.evaluate((el) => el.setSelectionRange(0, 2))
+    await click('设定')
+    await click('新建')
+    await label('作者私注').fill('最后一页的谜底')
+    await click('建卡')
+    await click('关闭')
+    await click('参考图')
+    await label('选择私密参考图').setInputFiles({
+      name: '灯下.png',
+      mimeType: 'image/png',
+      buffer: await readFile(new URL('../../public/pinax-icon-192.png', import.meta.url)),
+    })
+    await wait('已存本机')
+    await click('关闭')
+    await click('更多')
+    await click('选章发布')
+    await wait(writer.name)
+    await shot('phone-release')
+    await page.locator('summary').filter({ hasText: '公开档案' }).click()
+    await page.getByRole('checkbox', { name: /叶舟/ }).check()
+    await label('叶舟的公开简介').fill('江边挑灯人。')
+    await page.locator('summary').filter({ hasText: '摘录与标签' }).click()
+    await label('标签').fill('IF线')
+    await page.locator('summary').filter({ hasText: '标签公开时间' }).click()
+    await label('IF的公开时间').click()
+    await click('读完 · 灯下')
+    await page.locator('summary').filter({ hasText: '人物、关系' }).click()
+    await click('叶舟')
+    await label('添加主题').fill('灯船')
+    await click('确认添加主题')
+    await page.locator('summary').filter({ hasText: '封面、插图' }).click()
+    await click('插图')
+    await label('公开图注').fill('第一盏灯')
+    await label('素材署名').fill('江上画室')
+    await click('预览公开版')
+    await wait('公开预览')
+    await shot('phone-proof')
+    assert.equal(requests.length, 0)
+    await page.route(
+      '**/api/community/publish',
+      async (route) => {
+        const response = await route.fetch()
+        assert.equal(response.ok(), true)
+        await route.abort()
+      },
+      { times: 1 },
+    )
+    await click('确认发布')
+    await page.getByRole('alert').first().waitFor()
+    await click('确认发布')
+    await wait('发布成功')
+    const sent = requests.at(-1).postDataJSON()
+    assert.doesNotMatch(
+      JSON.stringify(sent),
+      /未选中的序言|最后一页的谜底|私下记的一笔|作者私注|editorDocument|sourceKey/u,
+    )
+    const [posted] = (await api(writer, 'published')).worlds
+    assert.equal((await api(writer, 'published')).worlds.filter((w) => w.title === sent.title).length, 1)
+    assert.equal(requests.filter((r) => r.url().endsWith('/images')).length, 1)
+    await api(writer, 'publish', { ...sent, title: '同一回执的另一份内容' }, 409)
+    const published = await api(null, 'read/' + posted.id)
+    assert.equal(published.chapters.length, 1)
+    assert.deepEqual(published.tags, [])
+    assert.equal(published.media[0].caption, '第一盏灯')
+    assert.equal(published.credit, '江上画室')
+    assert.deepEqual(
+      published.entities.map((e) => e.name),
+      ['叶舟', '灯船'],
+    )
+    assert.equal(published.paragraphs.join('\n'), first)
+    await click('继续写作')
+    const revision = '**叶舟吹熄了灯。**\n“留在原地。”'
+    await area.fill(revision)
+    await click('更多')
+    await click('选章发布')
+    await wait('修订发布')
+    await click('预览公开版')
+    await wait('修订 · 灯下')
+    assert.equal((await api(null, 'read/' + posted.id)).paragraphs.join('\n'), first)
+    await click('确认发布新版')
+    await wait('发布成功')
+    assert.deepEqual(requests.at(-1).postDataJSON().tagAt, sent.tagAt)
+    assert.equal((await api(null, 'read/' + posted.id)).paragraphs.join('\n'),revision)
+    assert.equal(
+      (await api(null, 'read/' + posted.id + '?version=' + posted.version)).paragraphs.join('\n'),
+      first,
+    )
+    await click('继续写作')
+    await area.waitFor()
+    assert.equal(await area.inputValue(),revision)
+    await page.goto(base+'/#/read/'+posted.id)
+    await page.locator('.prose .entity-mention.md-strong').first().waitFor()
+    assert.equal((await page.locator('.prose').first().innerText()).trim(),'叶舟吹熄了灯。')
+    log('✓ 手机私稿按章发布、选图选人、确认前零上传、私有字段排除与两版独立回读')
+  } catch (e) {
+    log(
+      await page
+        .locator('body')
+        .innerText()
+        .then((t) => t.slice(0, 360)),
+    )
+    throw e
+  } finally {
+    await browser.close()
+  }
+}

@@ -127,6 +127,7 @@ function messages() {
           ><img src="/pinax-icon-192.png" width="25" height="25" alt="" />Pinix</router-link
         >
         <div class="spacer"></div>
+        <router-link v-if="!preview && route.path==='/' && (!route.query.tab || route.query.tab==='选读')" :to="{path:'/',query:{tab:'发现'}}" class="discovery-link">发现</router-link>
         <button v-if="preview" class="quiet" @click="router.push('/settings')">离线试读</button>
         <button aria-label="搜索" @click="router.push('/search')"><Search /></button>
         <button aria-label="消息" class="bell" @click="messages"><Bell /><i v-if="unread" /></button>

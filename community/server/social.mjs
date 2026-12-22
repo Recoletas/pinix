@@ -10,7 +10,7 @@ import { fandomName } from '../fandoms.mjs'
 const label = z.string().trim().min(1).max(60)
 const short = z.string().trim().min(1).max(3000)
 const action = z.strictObject({
-  type: z.enum(['fandom', 'work', 'world', 'tag', 'author', 'list', 'character', 'like', 'save']),
+  type: z.enum(['fandom', 'work', 'world', 'tag', 'author', 'list', 'character', 'entity', 'like', 'save']),
   id: z.string().min(1).max(260),
   active: z.boolean(),
 })
@@ -28,6 +28,10 @@ function labelMatches(view, type, id) {
   const root = view.heads.get(id)
   if (type === 'world') return root?.world === id && view.allowed(root)
   if (type === 'work') return view.allowed(root)
+  if (type === 'entity')
+    return [...view.heads.values()].some(
+      (row) => view.allowed(row) && view.discovery(row).entities.some((e) => e.id === id),
+    )
   if (type === 'fandom') return !view.blocked('fandom', id)
   if (type === 'tag') return id.length <= 32 && canonicalTag(id) === id
   if (type === 'character') {
@@ -47,8 +51,8 @@ async function relate(req) {
     kind = reaction ? 'work' : type
   const legal = {
     react: ['like', 'save'],
-    follow: ['fandom', 'author', 'tag', 'world', 'character', 'list'],
-    block: ['fandom', 'author', 'tag', 'work', 'world'],
+    follow: ['fandom', 'author', 'tag', 'world', 'character', 'list', 'entity'],
+    block: ['fandom', 'author', 'tag', 'work', 'world', 'entity'],
   }
   check(legal[req.path.slice(1)].includes(type) && owner !== requested, '操作类型不正确。', 422)
   if (active && verb !== 'block') participant(req)

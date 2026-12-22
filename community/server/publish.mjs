@@ -6,8 +6,13 @@ import { kinds, authorship, modes, roles } from '../content.mjs'
 import { fandomName, fandomList, fandomKey, isCircleRoot } from '../fandoms.mjs'
 import { participant } from './auth.mjs'
 import { catalog, passage } from './catalog.mjs'
-import { transaction, check, publicText } from './database.mjs'
+import { transaction, check, publicText, one } from './database.mjs'
 import { mediaId, verifyAssets } from './media.mjs'
+import { bindEdition, connections } from './discovery.mjs'
+import { isCentral } from '../discovery.mjs'
+import { canonicalTag, tagNames } from '../../shared/publicConnections.js'
+export { canonicalTag }
+import { countWritingText } from '../../shared/writingTextMetrics.js'
 
 export const key = z
   .string()
@@ -108,6 +113,8 @@ export const submission = z.strictObject({
   excerpt: z.string().trim().max(600).default(''),
   ai: z.enum(Object.keys(authorship)),
   tags: z.array(text(32)).max(20).default([]),
+  tagAt: z.record(text(32), key).optional(),
+  connections: connections.optional(),
   fandoms: z
     .array(text(64).refine((s) => Boolean(fandomName(s))))
     .max(8)
@@ -132,17 +139,6 @@ export const submission = z.strictObject({
   credit: z.string().trim().max(250).default(''),
 })
 const unique = (values) => [...new Set(values)]
-const synonyms = new Map([
-  ['if线', 'IF'],
-  ['if', 'IF'],
-  ['番外篇', '番外'],
-  ['日常向', '日常'],
-  ['paro', '架空'],
-])
-export function canonicalTag(tag) {
-  const cleaned = tag.trim().normalize('NFKC').replace(/^#+/u, '')
-  return synonyms.get(cleaned.toLowerCase()) || cleaned
-}
 function valid(ok, message) {
   check(ok, message, 422)
 }
@@ -256,7 +252,7 @@ export async function persist(db, item, body) {
   }
   const payload = {
     ...rest,
-    words: chapters.reduce((sum, c) => sum + c.body.trim().length, 0),
+    words: chapters.reduce((sum, c) => sum + countWritingText(c.body), 0),
     chapters: chapters.map(({ id, title, body }) => ({
       id,
       title,
@@ -286,13 +282,14 @@ export async function registerCircles(db, names) {
   const registered = new Map(rows.map((row) => [row.identity, row.name]))
   return keys.map((key) => registered.get(key))
 }
-export function publicationTargets(world, authorId, fandoms, { characters, tags }) {
+export function publicationTargets(world, authorId, fandoms, { characters, tags, entities = [] }) {
   return [
     ['world', world],
     ['author', authorId],
     ...characters.map((c) => ['character', world + ':' + c]),
     ...fandoms.map((name) => ['fandom', name]),
     ...tags.map((t) => ['tag', t]),
+    ...entities.filter(isCentral).map((e) => ['entity', e.id]),
   ]
 }
 async function notifyPublication(db, item, body) {
@@ -311,10 +308,24 @@ async function notifyPublication(db, item, body) {
     )
   }
 }
+const publication = submission.extend({ publicationId: z.uuid().optional() })
 export async function publish(req) {
   const { id: owner } = participant(req)
-  const { id: existing, expected, world: rootId, from, draft, revision, ...body } = submission.parse(req.body)
-  publicText(body)
+  const input = publication.parse(req.body)
+  const {
+    id: existing,
+    expected,
+    world: rootId,
+    from,
+    draft,
+    revision,
+    publicationId,
+    connections: links,
+    ...body
+  } = input
+  const token = publicationId || (draft && 'draft:' + draft + ':' + revision)
+  const digest = token && createHash('sha256').update(JSON.stringify(input)).digest('hex')
+  publicText({ ...body, connections: links })
   validateArchive(body)
   const root = isCircleRoot({ ...body, world: rootId })
   valid(!existing === !expected, '修订时请提供原版本。')
@@ -330,7 +341,16 @@ export async function publish(req) {
   )
   valid(!['comic', 'illustration'].includes(body.kind) || body.images.length, '请为这份作品上传图片。')
   valid(body.kind === 'recommendation' ? body.recommend : !body.recommend, '请核对被推荐的作品。')
-  body.tags = unique(body.tags.map(canonicalTag).filter(Boolean))
+  body.tags = tagNames(body.tags)
+  if (body.tagAt) {
+    const times = new Map()
+    for (const [tag, at] of Object.entries(body.tagAt)) {
+      const name = canonicalTag(tag)
+      valid(!times.has(name) || times.get(name) === at, '同一个标签的公开时间不同。')
+      times.set(name, at)
+    }
+    body.tagAt = Object.fromEntries(times)
+  }
   body.excerpt = excerptFrom(body.chapters[0].body, body.excerpt)
   const linked = body.images.flatMap((img) => img.links)
   if (!body.cover) body.cover = body.images.find((img) => !img.at && !img.chapter && !img.conceal)?.id || ''
@@ -344,6 +364,21 @@ export async function publish(req) {
     '请单独选用一张可公开的封面。',
   )
   return transaction(async (db) => {
+    if (token) {
+      await db.query('SELECT pg_advisory_xact_lock(hashtext($1),hashtext($2))', [owner, token])
+      const receipt = await one(
+        db,
+        `SELECT r.digest,r.edition AS version,w.id,w.world_id AS world
+        FROM publication_receipts r JOIN editions e ON e.id=r.edition JOIN works w ON e.work_id=w.id
+        WHERE r.owner=$1 AND r.request=$2`,
+        [owner, token],
+      )
+      if (receipt) {
+        check(receipt.digest === digest, '这份预览已发出，修改后请重新预览。', 409)
+        const { id, version, world } = receipt
+        return { id, version, world }
+      }
+    }
     const id = existing || randomUUID(),
       version = randomUUID(),
       world = root ? id : rootId
@@ -359,6 +394,7 @@ export async function publish(req) {
     const selected = body.fandoms ?? last?.fandoms ?? []
     body.fandoms = fandomList(selected)
     let baseVersion = version
+    let publicObjects = body.objects
     if (root) {
       const ids = new Set(body.objects.map((o) => o.id))
       valid(
@@ -409,6 +445,7 @@ export async function publish(req) {
           '请先读完选定的原作章节。',
         )
       const ref = view.forAuthor(source, body.at, undefined, p.chapter)
+      publicObjects = ref.objects
       // Links unlock per picture. Only the story's own cast and references gate the entire work.
       const ids = new Set([...body.characters, ...body.related])
       valid(
@@ -432,6 +469,7 @@ export async function publish(req) {
     body.fandoms = await registerCircles(db, body.fandoms)
     const item = { id, version, world, owner, baseVersion, existing: expected }
     await persist(db, item, body)
+    const entities = await bindEdition(db, item, body, links, publicObjects)
     if (draft) {
       const result = await db.query('DELETE FROM drafts WHERE id=$1 AND owner=$2 AND revision=$3', [
         draft,
@@ -440,7 +478,14 @@ export async function publish(req) {
       ])
       check(result.rowCount === 1, '草稿已在别处变更，请重新打开。', 409)
     }
-    await notifyPublication(db, item, body)
+    await notifyPublication(db, item, { ...body, entities })
+    if (token)
+      await db.query('INSERT INTO publication_receipts(owner,request,digest,edition) VALUES ($1,$2,$3,$4)', [
+        owner,
+        token,
+        digest,
+        version,
+      ])
     return { id, version, world }
   })
 }

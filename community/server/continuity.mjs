@@ -56,7 +56,7 @@ export async function chapterLinks(db, view, works, { chapter = '', studio = fal
     }))
   const forks = []
   for (const item of view.heads.values()) {
-    const p = item.parent
+    const p = view.plot(item) || item.parent
     if (!p?.chapter || !targets.has(p.id) || (chapter && p.chapter !== chapter) || !view.allowed(item))
       continue
     const parent = view.versions.get(p.version)

@@ -16,6 +16,7 @@ import {
 } from './manuscriptTrial.mjs'
 import { key, submission } from './publish.mjs'
 import { circles } from '../fandoms.mjs'
+import { editConnections } from './discovery.mjs'
 
 // Alternatives belong only to the private draft. Publication deliberately has no such field.
 const alternative = z.strictObject({
@@ -127,6 +128,8 @@ async function own(req) {
   const result = {
     id,
     expected: version,
+    ...(row.entities.length ? { connections: editConnections(row.entities) } : {}),
+    ...(row.tagAt ? { tagAt: row.tagAt } : {}),
     fandoms: row.fandoms || [],
     title,
     kind,

@@ -1,4 +1,4 @@
-// Unpublished companion pieces for the local reading study.
+// Companion pieces shared by the offline sampler and the local reading study.
 export const reply = `达力的第一封回信只有一行。
 “我从来没往里看过。”
 那只猫头鹰还没飞过马路，他就追了出去。

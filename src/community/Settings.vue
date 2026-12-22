@@ -25,6 +25,8 @@ import {
 } from './state'
 import { kinds, tagList } from '../../community/content.mjs'
 import { isNativePlatform } from '../platform/runtime'
+import StudyReport from './StudyReport.vue'
+import { study } from './readingStudy'
 const router = useRouter()
 const development = import.meta.env.DEV
 const prefs = computed(() => data.value.preferences)
@@ -38,6 +40,7 @@ const world = ref(''),
   pov = ref(''),
   problem = ref('')
 const labels = {
+  entity:'关联',
   fandom: '同人圈',
   work: '作品',
   author: '作者',
@@ -90,7 +93,7 @@ async function erase() {
   } catch {
     return
   }
-  await update({ eraseHistory: true })
+  if(await update({ eraseHistory: true }))study(false)
 }
 async function changeServer(address) {
   try {
@@ -100,6 +103,7 @@ async function changeServer(address) {
   }
 }
 function labelOf({ type, id }) {
+  if(type==='entity') return data.value.feed.flatMap(w=>w.entities || []).find(e=>e.id===id)?.name || '尚未解锁'
   const [book, person] = id.split(':')
   if (type === 'character')
     return data.value.worlds[book]?.objects.find((o) => o.id === person)?.name || '未解锁人物'
@@ -244,6 +248,7 @@ function labelOf({ type, id }) {
         /></router-link>
       </section>
     </template>
+    <StudyReport />
     <details id="connection"
       class="section"
       v-if="isNativePlatform() || development || server || preview"

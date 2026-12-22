@@ -16,7 +16,7 @@ const journey = process.argv.find((arg) => arg.startsWith('--journey='))?.split(
 const desktop = process.argv.indexOf('--desktop')
 if (!journey) {
   const runs = []
-  if (process.argv.includes('--browser') || process.env.PINIX_BROWSER === '1') runs.push('mobile')
+  if (process.argv.includes('--browser') || process.env.PINIX_BROWSER === '1') runs.push('mobile','release')
   if (desktop !== -1) runs.push('desktop', 'relay')
   for (const run of runs)
     execFileSync(process.execPath, [...process.argv.slice(1), '--journey=' + run], { stdio: 'inherit' })
@@ -130,7 +130,10 @@ try {
       return { ...info, ...(await api(null, 'join', info)) }
     }
     const fixture = { base, api, owner: await join('春山', 'spring'), writer: await join('林深', 'forest') }
-    if (journey === 'mobile') {
+    if(journey==='release'){
+      const {verifyRelease}=await import('./release.mjs')
+      await verifyRelease(fixture)
+    }else if (journey === 'mobile') {
       const { checkMobile } = await import('./mobile.mjs')
       await checkMobile(fixture)
     } else {

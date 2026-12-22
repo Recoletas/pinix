@@ -2,6 +2,7 @@ import { ref, computed, watch, nextTick, onMounted, onBeforeUnmount } from 'vue'
 import { onBeforeRouteLeave, useRouter, useRoute } from 'vue-router'
 import { me, card, data, api, refresh, newDraft, notice, sessionScope } from './state'
 import { isCircleRoot, fandomList } from '../../community/fandoms.mjs'
+import { publicConnections, publicationTags } from '../../shared/publicConnections'
 import { alignPictures, placePicture } from '@pinax/core/contracts/communityPictures'
 import { publicPolicy, excerptFrom, splitParagraphs } from '@pinax/core/contracts/communityPublication'
 
@@ -321,6 +322,13 @@ export function useDraft() {
       const payload = JSON.parse(JSON.stringify(content.value))
       delete payload.alternatives
       delete payload.writingPrompt
+      Object.assign(payload,publicationTags(payload.tags,payload.tagAt,payload.chapters))
+      if(payload.connections){
+        const archive=isOriginal.value?payload.objects:data.value.worlds[payload.world]?.objects || []
+        const selected=publicConnections(payload.connections,payload.chapters,archive,payload.fandoms)
+        delete payload.connections
+        Object.assign(payload,selected)
+      }
       payload.images = alignPictures(
         payload.images,
         new Map(payload.chapters.map((c) => [c.id, splitParagraphs(c.body)])),

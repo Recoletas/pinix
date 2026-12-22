@@ -26,7 +26,7 @@
 
 - `prototype/reading/` 沿用本树的 F 版主题、中文标点、Vue Router、Lucide 和 `ReaderGallery.vue`。故事及配图选自 `community/sampler.mjs` 和已有的三张 WebP。新增《手套上的两只耗子》《达力的回信》《信封背面的地址》为本地 AI 试读稿，见 `letters.js`。署名为示例笔名。
 - `LXGWWenKai-Titles.ttf` 补足共用字体子集缺少的标题字。取自[霞鹜文楷 v1.522 Regular](https://github.com/lxgw/LxgwWenKai/releases/tag/v1.522)，原文件 SHA-256 为 `39ad71264b588165b469e35e6afb162a378dacd1f95348160240ba9038ac3009`。用 `pyftsubset LXGWWenKai-Regular.ttf --text=匠姥杯檐烛蜡袋袜铅 --no-hinting --output-file=LXGWWenKai-Titles.ttf` 生成。单文件内附字体与前端库许可。
-- 《织补店的橱窗》和《一道裂缝》由内置 imagegen 生成，1536 × 1024，Sharp 以质量 88 转为 `prototype/reading/window.webp` 和 `prototype/reading/marble.webp`。
+- 《织补店的橱窗》和《一道裂缝》由内置 imagegen 生成，1536 × 1024，Sharp 以质量 88 转为 `public/mending-window.webp` 和 `public/green-marble.webp`，正式选集和夜读原型共用。
 
 <details>
 <summary>两张试读配图的生成提示词</summary>

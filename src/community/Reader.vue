@@ -53,7 +53,7 @@ const row = ref(null),
   end = ref(null),
   gallery = ref(null)
 const heading = ref(null)
-const sample = useReadingSample(row, panel, anchor)
+const { sample, branches, askOpinion, rate, reachedEnd } = useReadingSample(row, panel, anchor)
 const index = computed(() => row.value.chapters.findIndex((c) => c.id === row.value.chapter))
 const next = computed(() => row.value.chapters[index.value + 1])
 const isWorld = computed(() => row.value.world === row.value.id)
@@ -213,8 +213,12 @@ function tryStyle() {
   write({ world, style, kind: 'side_story', from: { id, version, paragraph: null, chapter: '' } })
 }
 function parentLink(p) {
-  const target = readLink(p, p.chapter, p.version)
-  if (p.paragraph != null) target.query.p = p.paragraph
+  const plot=row.value.plot
+  const origin=history.state?.storySource
+  const source=plot && origin?.id===p.id && origin.chapter===plot.chapter ? origin :
+    {chapter:plot?.chapter||p.chapter,version:p.version,paragraph:plot?.paragraph??p.paragraph}
+  const target = readLink(p, source.chapter, source.version)
+  if (source.paragraph != null) target.query.p = source.paragraph
   if (p.placement) target.query.picture = p.placement
   return target
 }
@@ -243,6 +247,7 @@ async function complete() {
     const first = !data.value.progress[key]
     await finish(current, sample())
     if (first && !cancel.signal.aborted && !ui.problem) await load(true, current.version)
+    if (!cancel.signal.aborted) reachedEnd()
     return true
   } catch (e) {
     notice(e.message)
@@ -329,7 +334,7 @@ onBeforeUnmount(() => {
         >
       </div>
       <router-link v-if="row.parent && !row.recommend" class="source" :to="parentLink(row.parent)"
-        >{{ row.parent.chapter ? '接自' : '取材自' }}《{{
+        >{{ row.plot || row.parent.chapter ? '接自' : '取材自' }}《{{
           row.attribution?.at(-1)?.title || card(row.parent.id)?.title || row.worldTitle
         }}》{{ row.parent.placement ? '插画' : '' }} ›</router-link
       >
@@ -369,7 +374,7 @@ onBeforeUnmount(() => {
         <p
           :ref="(el) => (el ? positions.set(i, el) : positions.delete(i))"
           class="prose"
-          :class="{ marked: anchor === i }"
+          :class="{ marked: anchor === i, recalled:route.query.p===String(i)&&!route.query.discuss }"
           tabindex="0"
           @pointerdown="start($event, i)"
           @pointermove="Math.abs($event.clientY - startY) > 9 && stop()"
@@ -406,7 +411,14 @@ onBeforeUnmount(() => {
     </article>
     <p v-if="row.credit" class="section source">{{ row.credit }}</p>
     <div ref="end" class="end"></div>
+    <div v-if="askOpinion" class="section row">
+      <small>这篇符合你的关注吗？</small>
+      <button class="link" @click="rate(true)">符合</button>
+      <button class="quiet" @click="rate(false)">不符合</button>
+    </div>
+    <ChapterBranches v-if="!next" ref="branches" :row="row" />
     <section class="section links">
+      <router-link v-if="row.plot&&row.parent" :to="parentLink(row.parent)" class="row next">回到{{ row.parent.placement?'插图':'原句' }} <ChevronRight/></router-link>
       <router-link
         v-if="row.recommend && card(row.recommend)"
         class="listing row"
@@ -473,8 +485,8 @@ onBeforeUnmount(() => {
         </button>
       </details>
     </section>
-    <ChapterBranches :row="row" />
-    <FandomNext v-if="!next && row.fandoms?.length" :row="row" />
+    <ChapterBranches v-if="next" ref="branches" :row="row" />
+    <FandomNext v-if="!next && row.fandoms?.length && !row.plot" :row="row" />
     <Sheet :title="anchorTitle" :show="Boolean(anchorTitle)" @close="panel = ''">
       <section v-if="panel === 'text'" class="stack" @change="saveOptions">
         <label class="row"
@@ -592,6 +604,12 @@ onBeforeUnmount(() => {
   border-radius: 3px;
   outline: none;
 }
+.reader p.recalled {box-shadow: -3px 0 var(--accent);animation:recall 2.8s ease-in-out both}
+@keyframes recall {
+  0%, 46% { background:var(--accent-light) }
+  to { background:transparent;box-shadow:-3px 0 transparent }
+}
+@media (prefers-reduced-motion:reduce){.reader p.recalled{animation:none;box-shadow:-3px 0 var(--accent)}}
 .reader .prose .bubble {
   display: inline-flex;
   position: relative;

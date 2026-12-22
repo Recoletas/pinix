@@ -105,6 +105,7 @@ export async function runScenarios({ api, base, db, invocations }) {
   const owl = (view) => view.feed.find((w) => w.id === 'beika-owl')
   const locked = ['江户川柯南', '推理']
   assert.deepEqual(owl(initial).tags, locked)
+  assert.doesNotMatch(JSON.stringify(owl(initial)), /赫敏|搭档/u)
   assert.deepEqual(owl(sampler({})).tags, locked)
   assert.deepEqual((await api(guest, 'read/beika-owl')).tags, locked)
   const beforeReveal = await home(judge)
@@ -116,12 +117,14 @@ export async function runScenarios({ api, base, db, invocations }) {
   await api(judge, 'progress', finish(v1, 'gate'))
   const revealed = await home(judge)
   assert(owl(revealed).tags.includes('赫敏'))
+  assert(owl(revealed).entities.some(e=>e.type==='partners'&&e.participants.length===2))
   assert(owl(sampler({ [readKey(owl(initial), 'text')]: 1 })).tags.includes('赫敏'))
   assert(revealed.messages.some((m) => m.version === v1.version))
   assert.match(revealed.feed.find((w) => w.id === v1.id).reason, /陆斐/u)
   await api(judge, 'preferences', { eraseHistory: true })
   const reset = await home(judge)
   assert.deepEqual(owl(reset).tags, locked)
+  assert.doesNotMatch(JSON.stringify(owl(reset)), /赫敏|搭档/u)
   assert(!reset.messages.some((m) => m.version === v1.version))
   const before = initial.worlds[v1.id]
   safe(initial)
@@ -511,6 +514,7 @@ export async function runScenarios({ api, base, db, invocations }) {
   await m9WorldReading(api, owner, img)
   await m10VisualConsistency(api, owner, reader, img, invocations)
   await m11m12Studio(api, owner, writer, reader)
+  await readerDiscovery(api,await join('拾页','pages'),owner,writer)
   await fanPublishing(
     api,
     await join('树梢', 'owl'),
@@ -519,6 +523,90 @@ export async function runScenarios({ api, base, db, invocations }) {
     invocations,
     png,
   )
+}
+
+async function readerDiscovery(api, reader, owner, writer) {
+  const home = () => api(reader, 'home')
+  const initial = (await home()).feed
+  const socks = initial.find((w) => w.id === 'hogsmeade-mending')
+  const street = initial.find((w) => w.id === 'owl-post')
+  const coins = (feed) => feed.find((w) => w.id === 'three-coins')
+  assert(!coins(initial).plot && !coins(initial).quotation)
+  assert(!initial.some((w) => w.id === 'dudley-reply'))
+  for (const source of [socks, street]) await api(reader, 'progress', finish(source, 'text'))
+  const feed = (await home()).feed
+  assert.equal(coins(feed).plot.paragraph, 3)
+  assert.match(coins(feed).quotation, /多比付了三个纳特/u)
+  assert.deepEqual(coins(feed).plot, coins(sampler({ [readKey(socks, 'text')]: 1 }).feed).plot)
+  assert((await api(reader, 'read/hogsmeade-mending')).siblingIds.includes('three-coins'))
+  const answers = feed.filter((w) => w.parent?.id === 'owl-post')
+  assert.deepEqual(
+    new Set(answers.map((w) => w.plot.kind)),
+    new Set(['analysis', 'parallel_pov', 'scene_art']),
+  )
+  const person = (name, role = 'lead', at = '') => ({ name, role, fandom: 'HP', at })
+  const issue = (people, directed = true) => ({
+    ...document,
+    title: '拆掉楼梯的一天',
+    fandoms: ['HP'],
+    tags: ['黄昏'],
+    tagAt: { 黄昏: 'gate' },
+    connections: { people, relationships: [{ type: 'family', directed, participants: [0, 1] }] },
+  })
+  const first = person('哈利·波特'),
+    second = person('达力')
+  const publicCast = issue([first, second], false)
+  const sample = await api(owner, 'publish', publicCast)
+  const late = await api(owner, 'publish', {
+    ...document,
+    tags: ['IF线', '门卫回忆', '看门人'],
+    tagAt: { IF线: 'gate' },
+    objects: [{ ...document.objects[0], aliases: ['门卫'] }, document.objects[1]],
+    connections: {
+      people: [{ name: '看门人', role: 'support', object: 'watch', at: 'gate' }],
+      themes: [{ name: '门卫回忆' }],
+    },
+  })
+  const family = street.entities.find((e) => e.type === 'family')
+  const following = { type: 'entity', id: family.id, active: true }
+  await api(reader, 'follow', following)
+  const hidden = await api(writer, 'publish', issue([second, { ...first, at: 'gate' }], false))
+  const directed = await api(writer, 'publish', issue([second, first]))
+  const cameo = await api(writer, 'publish', issue([second, { ...first, role: 'cameo' }], false))
+  const inbox = (state) => state.messages.filter((m) => m.kind === 'update')
+  const one = (state, item) => state.feed.find((w) => w.id === item.id)
+  const before = await home()
+  assert.deepEqual([one(before, late).entities, one(before, late).tags, one(before, late).cast], [[], [], []])
+  assert.match(one(before, sample).reason, /亲情/u)
+  assert(!inbox(before).length)
+  assert(!one(before, hidden).tags.length && one(before, hidden).entities.length === 1)
+  assert.equal(one(before, cameo).score, 0)
+  assert.notEqual(one(before, directed).entities.at(-1).id, family.id)
+  await api(reader, 'progress', finish(hidden, 'gate'))
+  await api(reader, 'progress', finish(late, 'gate'))
+  const unlocked = await home()
+  assert.deepEqual(one(unlocked, late).tags, ['IF', '门卫回忆', '看门人'])
+  assert.equal(one(unlocked, hidden).entities.at(-1).id, family.id)
+  assert.deepEqual(one(unlocked, hidden).tags, ['黄昏'])
+  assert.deepEqual(
+    inbox(unlocked).map((m) => m.version),
+    [hidden.version],
+  )
+  await api(reader, 'preferences', { eraseHistory: true })
+  assert(!inbox(await home()).length)
+  await api(reader, 'block', following)
+  assert(!one(await home(), sample))
+  await api(reader, 'block', { ...following, active: false })
+  const other = await api(writer, 'publish', issue([person('小哈'), second], false))
+  const otherCast = one(await home(), other).entities
+  const { changeAlias } = await import('../server/manageEntities.mjs')
+  await changeAlias('merge', otherCast[0].id, street.entities[0].id)
+  assert.equal(one(await home(), other).entities.at(-1).id, family.id)
+  await changeAlias('split', otherCast[0].id)
+  assert.equal(one(await home(), other).entities.at(-1).id, otherCast.at(-1).id)
+  await api(writer, 'publish', issue([first, first]), 422)
+  await api(writer, 'publish', issue([first, { ...second, fandom: '柯南' }]), 422)
+  log('✓ 章节接读与独立插图、离线同锚、跨作者关系、出场权重、身份拆合、关注通知与清空历史')
 }
 
 async function pictureRights(api, base, owner, reader, judge, img) {
@@ -1024,6 +1112,7 @@ async function fanPublishing(api, owner, writer, reader, invocations, png) {
   const second = await api(owner, 'publish', owned)
   const revised = await api(owner, 'read/' + first.id)
   assert(revised.siblingIds.includes(branch.id))
+  assert.equal(revised.branchPoints[branch.id],2)
   assert.equal(revised.comments[0].paragraph, 2)
   assert.equal(revised.comments[0].sourceVersion, first.version)
   assert.equal(revised.comments[0].id, note.id)

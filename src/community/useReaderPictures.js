@@ -108,7 +108,9 @@ export function useReaderPictures(row, end, complete) {
         .sort((a, b) => a.rect.top - b.rect.top)[0] || visible.at(-1)
     if (!entry) return
     settledY = window.scrollY
-    const maxScroll = Math.max(1, document.documentElement.scrollHeight - window.innerHeight)
+    // Discussion and continuation artwork below the chapter must not lower its read percentage.
+    const chapterBottom = end.value.getBoundingClientRect().top + window.scrollY
+    const maxScroll = Math.max(1, chapterBottom - window.innerHeight)
     const ratio = Math.min(1, Math.max(0, Number((window.scrollY / maxScroll).toFixed(3))))
     if (!temporary.value) {
       try {

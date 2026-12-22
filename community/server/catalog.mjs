@@ -3,6 +3,7 @@ import { samplePlates, editions as samples } from '../sampler.mjs'
 import { acl, archiveAt, discoveryFields, summary, readKey } from '../content.mjs'
 import { check, rows, one } from './database.mjs'
 import { fileLink } from './media.mjs'
+import { entityIndex } from './discovery.mjs'
 
 const editionsSql = `SELECT w.id,w.owner AS "authorId",w.world_id AS world, w.current_version=e.id AS head, w.hidden,w.featured,
  r.name AS author,r.sample,e.id AS version,e.base_snapshot_id AS "baseVersion",e.published_at AS date,e.payload
@@ -20,28 +21,33 @@ export function editionFrom({ payload, ...row }) {
 }
 export async function catalog(db, req) {
   const editions = await rows(db, editionsSql)
-  const [history, savedPositions] = await Promise.all([
-    rows(
-      db,
-      `SELECT e.work_id AS id,p.edition AS version,p.chapter,extract(epoch FROM p.viewed_at)*1000 AS time
+  const entities = await entityIndex(db)
+  const scenes = await rows(
+    db,
+    'SELECT edition, origin, reveal_at AS chapter, paragraph, kind FROM plot_links',
+  )
+  const history = await rows(
+    db,
+    `SELECT e.work_id AS id,p.edition AS version,p.chapter,extract(epoch FROM p.viewed_at)*1000 AS time
        FROM progress p JOIN editions e ON e.id=p.edition WHERE p.viewer=$1`,
-      [req.viewer],
-    ),
-    rows(
-      db,
-      `SELECT work_id AS id,edition AS version,chapter,paragraph,placement,ratio,extract(epoch FROM updated_at)*1000 AS time
+    [req.viewer],
+  )
+  const savedPositions = await rows(
+    db,
+    `SELECT work_id AS id,edition AS version,chapter,paragraph,placement,ratio,extract(epoch FROM updated_at)*1000 AS time
        FROM reading_positions WHERE viewer=$1`,
-      [req.viewer],
-    ),
-  ])
+    [req.viewer],
+  )
   const relations = req.user
     ? await rows(db, 'SELECT verb,kind AS type,target AS id FROM relations WHERE owner=$1', [req.user.id])
     : []
   const versions = new Map(),
     heads = new Map(),
     workVersions = new Map()
+  const byScene = new Map(scenes.map((s) => [s.edition, s]))
   for (const stored of editions) {
     const item = editionFrom(stored)
+    item.entities = entities.get(item.version) || []
     versions.set(item.version, item)
     if (item.head) heads.set(item.id, item)
     if (!workVersions.has(item.id)) workVersions.set(item.id, [])
@@ -104,7 +110,10 @@ export async function catalog(db, req) {
       const root = versions.get(row.baseVersion)
       const view = row.id === root.id ? archiveAt(root, seen) : atOrigin(row)
       const revealed = (at) => (view.chapters ? view.chapters.some((ch) => ch.id === at) : seen(root, at))
-      projections.set(row.version, discoveryFields(row, root, view.objects, revealed))
+      projections.set(
+        row.version,
+        discoveryFields(row, root, view.objects, revealed, (at) => seen(row, at)),
+      )
     }
     return projections.get(row.version)
   }
@@ -113,8 +122,16 @@ export async function catalog(db, req) {
     blocked('work', row.id) ||
     blocked('world', row.world) ||
     row.fandoms?.some((name) => blocked('fandom', name)) ||
+    (blocks.some((r) => r.type === 'entity') &&
+      discovery(row).entities.some((e) => blocked('entity', e.id))) ||
     (blockedTags.size > 0 && discovery(row).tags.some((t) => blockedTags.has(t)))
   const parent = (row) => row.parent && versions.get(row.parent.version)
+  function plot(row) {
+    const scene = byScene.get(row.version)
+    if (!scene || scene.origin !== row.parent?.version || !seen(parent(row), scene.chapter)) return
+    const { chapter, paragraph, kind } = scene
+    return { ...row.parent, chapter, paragraph, kind }
+  }
   function chain(row) {
     const result = []
     while (row.parent) {
@@ -175,6 +192,8 @@ export async function catalog(db, req) {
   }
   function card(row) {
     const selected = summary(detail(row), discovery(row), seen, read)
+    const point = plot(row)
+    if (point) selected.plot = { kind: point.kind, chapter: point.chapter, paragraph: point.paragraph }
     selected.featured = row.head && row.featured
     selected.cover = fileLink(row.cover, row)
     selected.thumbnail = fileLink(row.cover, row, true)
@@ -440,6 +459,7 @@ export async function catalog(db, req) {
   return {
     get,
     card,
+    plot,
     discovery,
     versions,
     heads,

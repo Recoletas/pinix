@@ -6,6 +6,7 @@ import { allComments, catalog, passage } from './catalog.mjs'
 import { login } from './auth.mjs'
 import { fileLink } from './media.mjs'
 import { key, publicationTargets } from './publish.mjs'
+import { isCentral } from '../discovery.mjs'
 
 const follows = (items, kind, target) => items.some((f) => f.type === kind && f.id === target)
 function rank(item, friends, lists, prefs, temporary) {
@@ -17,6 +18,8 @@ function rank(item, friends, lists, prefs, temporary) {
     const interest = item.fandoms.find((name) => follows(friends, 'fandom', name))
     if (interest) scores.push([28, '关注了「' + interest + '」'])
     if (follows(friends, 'world', item.world)) scores.push([26, '关注的世界'])
+    const topic = item.entities.find((e) => isCentral(e) && follows(friends, 'entity', e.id))
+    if (topic) scores.push([36, '关注了「' + topic.name + '」'])
     if (item.characters.some((id) => follows(friends, 'character', item.world + ':' + id)))
       scores.push([34, '关注的角色'])
     if (lists.some((l) => follows(friends, 'list', l.id) && l.works.includes(item.id)))
@@ -59,10 +62,8 @@ async function messages(db, user, view) {
     if (work && m.kind === 'update') {
       // A subscription to an unrevealed identity must not disclose its appearance in this work.
       const visible = view.discovery(work)
-      if (visible.characters.length !== work.characters.length || visible.tags.length !== work.tags.length) {
-        const targets = publicationTargets(work.world, work.authorId, work.fandoms || [], visible)
-        if (!targets.some(([kind, id]) => follows(following, kind, id))) continue
-      }
+      const targets = publicationTargets(work.world, work.authorId, work.fandoms || [], visible)
+      if (!targets.some(([kind, id]) => follows(following, kind, id))) continue
     }
     const item = { id: m.id, kind: m.kind, actor: m.actor, name: m.name, date: m.created_at, read: m.seen }
     if (work) Object.assign(item, { work: work.id, title: work.title, version: work.version })
@@ -145,7 +146,10 @@ export async function home(req) {
     if (!p) continue
     const branch = links.branches.get(w.id)
     if (branch?.quotation) w.quotation = branch.quotation
-    if (branch?.matches) p.currentVersion = view.heads.get(p.id).version
+    if (branch?.matches) {
+      p.currentVersion = view.heads.get(p.id).version
+      if (w.plot) w.plot.currentParagraph = branch.paragraph
+    }
     const question = byId.get(p.id)
     if (question?.kind === 'prompt' && p.version === question.version && !question.answer && !w.recommend) {
       question.answer = { id: w.id, title: w.title, author: w.author, excerpt: w.excerpt, ai: w.ai }
@@ -166,7 +170,12 @@ export async function home(req) {
       type,
       id,
       label:
-        view.heads.get(id)?.title || [...view.heads.values()].find((i) => i.authorId === id)?.author || id,
+        type === 'entity'
+          ? [...view.heads.values()].flatMap((w) => view.discovery(w).entities).find((e) => e.id === id)
+              ?.name || '已屏蔽的关联'
+          : view.heads.get(id)?.title ||
+            [...view.heads.values()].find((i) => i.authorId === id)?.author ||
+            id,
     }))
   return {
     feed,
@@ -224,6 +233,7 @@ async function read(req) {
     chapterTitle: chapter.title,
     paragraphs,
     siblingIds,
+    branchPoints: Object.fromEntries(siblingIds.map((id) => [id, threads.branches.get(id).paragraph])),
     comments: threads.comments,
     diff: row.diff,
     style: row.style,

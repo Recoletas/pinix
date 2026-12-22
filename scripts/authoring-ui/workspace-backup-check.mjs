@@ -397,7 +397,7 @@ async function main() {
 
   startProcess('server', nodeBin, ['server/index.js'], { PORT: String(BACK_PORT) })
   await waitUntil(() => httpReachable(`http://127.0.0.1:${BACK_PORT}/api/rooms`), `backend :${BACK_PORT}`)
-  startProcess('vite', nodeBin, [join(root, 'node_modules', 'vite', 'bin', 'vite.js'), '--host', '127.0.0.1', '--port', String(FRONT_PORT), '--strictPort'], {
+  startProcess('vite', nodeBin, [join(root, 'node_modules', 'vite', 'bin', 'vite.js'), '--mode', 'authoring-smoke', '--host', '127.0.0.1', '--port', String(FRONT_PORT), '--strictPort'], {
     PINAX_DEV_BACKEND_ORIGIN: `http://127.0.0.1:${BACK_PORT}`
   })
   await waitUntil(() => httpReachable(BASE_URL), `frontend :${FRONT_PORT}`)

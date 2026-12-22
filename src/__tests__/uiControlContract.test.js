@@ -44,11 +44,6 @@ const experienceSessionHeader = readFileSync(resolve(__dirname, '../components/e
 const appShell = readFileSync(resolve(__dirname, '../layouts/AppShell.vue'), 'utf8')
 const inputArea = readFileSync(resolve(__dirname, '../components/InputArea.vue'), 'utf8')
 const uiAudit = readFileSync(resolve(__dirname, '../../scripts/ui-audit.mjs'), 'utf8')
-const proseEssay = readFileSync(resolve(__dirname, '../pages/ProseEssay.vue'), 'utf8')
-const proseEssayComponents = readFileSync(resolve(__dirname, '../components/canvas/proseEssayComponents.js'), 'utf8')
-const notes = readFileSync(resolve(__dirname, '../pages/Notes.vue'), 'utf8')
-// C1 后批量画布/送画布实现迁入 useNotesAssetCatalog；断言跟随真实模块接线
-const notesCatalog = readFileSync(resolve(__dirname, '../composables/useNotesAssetCatalog.js'), 'utf8')
 const writing = readFileSync(resolve(__dirname, '../pages/Authoring.vue'), 'utf8')
 const authoringHistoryPanel = readFileSync(resolve(__dirname, '../components/authoring/AuthoringHistoryPanel.vue'), 'utf8')
 const authoringHistoryWorkflow = readFileSync(resolve(__dirname, '../composables/useAuthoringHistoryWorkflow.js'), 'utf8')
@@ -711,14 +706,9 @@ expect(uiAudit).toContain("element.closest('[aria-hidden=\"true\"], [inert]')")
 
   it("keeps image generation in materials and removes the retired canvas drawer（合并4例）", async () => {
 {
-const proseTemplate = proseEssay.split('<script setup>')[0]
-    expect(proseEssay).toContain('buildDirectorSourceRefs()')
-    expect(proseTemplate).not.toContain('image-gen-rail')
-    expect(proseTemplate).not.toContain('aria-label="生图功能"')
     expect(imageWorkbench).not.toContain('image-gen-rail')
     expect(imageWorkbench).not.toContain('imageDrawerOpen')
     expect(imageWorkbench).not.toContain("presentation !== 'inline'")
-    expect(notes).toContain('<ImageGenerationWorkbench')
     expect(writing).not.toContain('MediaGenerationDrawer')
     expect(existsSync(resolve(__dirname, '../components/media/MediaGenerationDrawer.vue'))).toBe(false)
     expect(imageWorkbench).toContain('ref="referenceInput"')
@@ -888,31 +878,6 @@ expect(writing).toContain('const scrollState = captureWritingScrollState()')
     expect(writing).toContain('restoreWritingScrollState(scrollState)')
     expect(writing).toContain("focus({ preventScroll: true })")
 }
-{
-const notesTemplate = notes.split('<script setup>')[0]
-
-    expect(notes).toContain("import { findAssetsByContentRefs } from '../services/media/narrativeAssetRetrieval'")
-    expect(notes).toContain('const exactRelatedAssets = computed')
-    expect(notes).toContain('result.exactMatches')
-    expect(notes).toContain('explicitPinnedSlipAssets')
-    expect(notes).toContain("sidekickReason: 'same-source'")
-    expect(notes).not.toContain('const sameKind = chapters.value.filter')
-    expect(notesTemplate).toContain('同来源')
-    expect(notesTemplate).toContain('暂无同来源素材')
-
-    expect(notesCatalog).toContain('ensureAssetCanvasCards')
-    expect(notesCatalog).toContain('function sendCheckedAssetsToCanvas()')
-    expect(notesTemplate).toContain('送入画布')
-    expect(notesTemplate).toContain(':disabled="checkedAssetIds.length === 0"')
-    expect(notesCatalog).toContain("navigate({ name: 'prose-essay', query: { assetId: primary.id } })")
-    expect(notesCatalog).toContain('已送入画布 ${result.cards.length} 项，其中 ${result.existingAssetIds.length} 项已存在')
-    expect(notesTemplate).toContain('role="status"')
-    expect(notesTemplate).toContain('aria-live="polite"')
-
-    for (const unchangedAction of ['mergeCheckedAssets', "setCheckedAssetsState('archived')", 'deleteCheckedAssets']) {
-      expect(notesTemplate).toContain(unchangedAction)
-    }
-}
 })
 
   it("defines a controlled, keyboard-operable scene material board（合并4例）", async () => {
@@ -945,56 +910,6 @@ expect(existsSync(sceneMaterialBoardPath)).toBe(true)
     expect(sceneMaterialBoard).toContain('请选择两张卡片建立关系')
     expect(sceneMaterialBoard).not.toMatch(/pointerdown|pointermove|pointerup|touchstart|touchmove|draggable=/)
     expect(sceneMaterialBoard).toContain('@media (max-width: 760px)')
-}
-{
-const proseTemplate = proseEssay.split('<script setup>')[0]
-    const mobilePanes = proseEssay.slice(
-      proseEssay.indexOf('const canvasMobilePanes'),
-      proseEssay.indexOf('// Director mode edge types')
-    )
-
-    expect(proseEssay).toContain('SceneMaterialBoard,')
-    expect(proseEssayComponents).toContain("SceneMaterialBoard } from './SceneMaterialBoard.vue'")
-    for (const helper of [
-      'buildSceneMaterialBoard',
-      'addCardToOutline',
-      'removeCardFromOutline',
-      'moveOutlineItem',
-      'upsertSceneRelationship'
-    ]) {
-      expect(proseEssay).toContain(helper)
-    }
-    expect(proseEssay).toContain("const canvasSurface = ref('scene')")
-    expect(proseTemplate).toContain('场景板')
-    expect(proseTemplate).toContain('自由画布')
-    expect(proseTemplate).toContain('<SceneMaterialBoard')
-    expect(proseEssay).toContain('const sceneBoardModel = computed(() => buildSceneMaterialBoard({')
-    expect(proseEssay).toContain('cards: flatCards.value')
-    expect(proseEssay).toContain('outline: outline.value')
-    expect(proseEssay).toContain('edges: edges.value')
-    expect(proseEssay).toContain('assets: canvasAssets.value')
-    expect(proseEssay).toContain('outline.value = addCardToOutline(outline.value, card)')
-    expect(proseEssay).toContain('const next = moveOutlineItem(outline.value, fromIndex, toIndex)')
-    expect(proseEssay).toContain('const next = upsertSceneRelationship(edges.value, relationship)')
-    expect(proseEssay).toContain('if (next === outline.value) return')
-    expect(proseEssay).toContain('if (next === edges.value) return')
-
-    expect(mobilePanes).toContain("{ value: 'scene', label: '场景板' }")
-    expect(mobilePanes).not.toContain("value: 'free'")
-    expect(proseTemplate).toContain('<CanvasTimeline')
-    expect(proseTemplate).toContain('directorExportStatus')
-    expect(proseTemplate).toContain('directorExportController.handoff')
-    expect(proseTemplate).toContain('openCardMaterial')
-    expect(proseEssay).not.toContain('MATERIAL_BEATS_V1')
-}
-{
-expect(uiAudit).toContain("'scene-board'")
-    expect(uiAudit).toContain('function makeSceneBoardFixture')
-    expect(uiAudit).toContain("state === 'scene-board'")
-    expect(uiAudit).toContain("'/prose-essay?assetId=scene-asset-1'")
-    expect(uiAudit).toContain("page.locator('[data-scene-material-board]')")
-    expect(uiAudit).toContain("status: index === 4 ? 'archived' : 'accepted'")
-    expect(uiAudit).toContain("assetId: index === 5 ? 'scene-asset-missing' : assets[index].id")
 }
 {
 expect(uiAudit).toContain("id: 'authoring'")

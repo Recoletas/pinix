@@ -77,7 +77,7 @@ jobs:
         run: npm ci
       - name: Run build
         run: npm run build
-      - name: Authoring build-size gate
+      - name: Community build-size gate
         run: npm run architecture:build-size
       - name: Architecture structure gate
         run: npm run architecture:check
@@ -92,6 +92,36 @@ jobs:
 
       - name: Sync Android project
         run: npx cap sync android
+
+  pinix-community:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      database:
+        image: postgres:15
+        env:
+          POSTGRES_PASSWORD: pinix_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            community/package-lock.json
+      - run: npm ci
+      - run: npm ci --prefix community
+      - run: npx playwright install --with-deps chromium
+      - name: Exercise published editions, cross-reader privacy and mobile journeys
+        run: npm run community:browser
+        env:
+          DATABASE_URL: postgres://postgres:pinix_test@127.0.0.1:5432/postgres
 
   authoring-smoke:
     runs-on: ubuntu-latest

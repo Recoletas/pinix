@@ -1,5 +1,7 @@
 # 验证与发布
 
+社区版优先按[环境与验证](community-development.md)执行，结果见[当前状态](STATUS.md)。以下记录工作区的专项回归。
+
 首次安装与逐条命令见[组员上手指南](./getting-started.md)，提交结果使用[Android 验收模板](./templates/android-acceptance.md)。本页维护验收标准与证据边界。
 
 ## 证据等级

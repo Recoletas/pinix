@@ -1,7 +1,7 @@
 {
-  "appId": "dev.pinax.mobile",
-  "appName": "Pinax",
-  "webDir": "dist",
+  "appId": "dev.pinix.mobile",
+  "appName": "Pinix",
+  "webDir": "out/mobile",
   "server": {
     "androidScheme": "https"
   },

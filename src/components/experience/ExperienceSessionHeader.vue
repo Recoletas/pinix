@@ -46,7 +46,6 @@ function navigate(name) {
           </select>
         </label>
         <button class="ws-more-menu__item" type="button" role="menuitem" :disabled="!hasSelectedWorldbook" @click="navigate('settings-structured')">设定</button>
-        <button class="ws-more-menu__item" type="button" role="menuitem" @click="navigate('online-experience')">联机</button>
       </div>
     </div>
   </section>

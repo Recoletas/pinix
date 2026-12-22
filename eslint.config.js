@@ -15,6 +15,7 @@ const testFiles = [
 ]
 const nodeFiles = [
   'server/**/*.js',
+  'community/{server,scripts}/**/*.mjs',
   'scripts/**/*.{js,mjs,cjs}',
   'electron/**/*.js',
   '*.config.{js,mjs,cjs}',
@@ -23,7 +24,7 @@ const nodeFiles = [
 
 export default [
   {
-    ignores: ['node_modules/**', 'dist/**', '.git/**', 'docs/**', 'prototype/**', 'deploy/**']
+    ignores: ['node_modules/**', 'dist/**', 'out/**', '.git/**', 'docs/**', 'prototype/**', 'deploy/**']
   },
   js.configs.recommended,
   ...vue.configs['flat/essential'],

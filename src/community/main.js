@@ -1,0 +1,54 @@
+import { createApp } from 'vue'
+import { createRouter, createWebHashHistory } from 'vue-router'
+import 'vant/lib/style/base.css'
+import 'vant/lib/overlay/index.css'
+import 'vant/lib/popup/index.css'
+import 'vant/lib/loading/index.css'
+import 'vant/lib/button/index.css'
+import 'vant/lib/dialog/index.css'
+import 'vant/lib/toast/index.css'
+import 'vant/lib/pull-refresh/index.css'
+import 'vant/lib/swipe/index.css'
+import 'vant/lib/swipe-item/index.css'
+import 'vant/lib/image/index.css'
+import 'vant/lib/image-preview/index.css'
+import '../styles/main.css'
+import '../styles/themes/legacy.css'
+import '../styles/experience-reading.css'
+import '../styles/workbench-controls.css'
+import '../styles/mobile-native.css'
+import './mobile-vant-bridge.css'
+import './community.css'
+import { installMobileLifecycle } from '../platform/lifecycle/mobileLifecycle'
+import { isNativePlatform } from '../platform/runtime'
+import Community from './Community.vue'
+import Home from './Home.vue'
+import World from './World.vue'
+import Reader from './Reader.vue'
+import { bindRouter, applyTheme, restoreScroll } from './state'
+
+const routes = [
+  ['/', Home],
+  ['/worlds', Home],
+  ['/fandom/:name', () => import('./Fandom.vue')],
+  ['/search', Home],
+  ['/shelf', Home],
+  ['/profile/:user', Home],
+  ['/world/:id', World],
+  ['/world/:id/:object', World],
+  ['/read/:id/:chapter?', Reader],
+  ['/settings', () => import('./Settings.vue')],
+  ['/messages', () => import('./Messages.vue')],
+  ['/write', () => import('./Write.vue')],
+  ['/:pathMatch(.*)*', Home],
+].map(([path, component]) => ({ path, component, ...(path==='/fandom/:name'?{name:'fandom'}:{}) }))
+const router = createRouter({ history: createWebHashHistory(), routes, scrollBehavior: restoreScroll })
+bindRouter(router)
+applyTheme()
+createApp(Community).use(router).mount('#app')
+void installMobileLifecycle(router)
+if (import.meta.env.PROD && !isNativePlatform() && 'serviceWorker' in navigator) {
+  navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).catch(() => {
+    document.documentElement.dataset.offline = 'unavailable'
+  })
+}

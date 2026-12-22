@@ -1,8 +1,6 @@
 # Pinix 组员上手指南
 
-从这里开始，先跑通本地写作，再选择是否配置 Android。仓库是 `Recoletas/pinix`；应用界面暂用 Pinax 名称，包名暂为 `dev.pinax.mobile`。上游 `Recoletas/Pinax` 只用于来源追踪。
-
-当前证据以 [STATUS](./STATUS.md) 为准：Web 构建与 Android 同步已有验证；APK、Windows 原生构建和真机尚未验收。下文 Android 命令是按工程配置编写的操作步骤，不能视为设备通过记录。
+先按[运行与验证](community-development.md)配置社区，再按[阅读与创作](src/community.md)走一遍手机端流程。
 
 ## 1. 选择开发环境
 
@@ -29,26 +27,16 @@ git remote -v
 node --version
 npm --version
 npm ci
-npm run doctor
-npm run dev
+npm ci --prefix community
 ```
 
 私有仓库需先获仓库访问权限；已配置 SSH 的成员也可用 `git@github.com:Recoletas/pinix.git`。新 clone 默认只有 origin，维护者电脑上的 pinax-upstream 不会随 clone 自动复制，不影响日常开发。不要克隆上游 Pinax 来交移动端任务。
 
-安装成功后，doctor 应无错误；提示没有模型 Key、后端未启动可用于离线开发。浏览器打开 Vite 输出的 Local URL，通常是 `http://localhost:5173`，创作入口 `/authoring`。端口被占用时以终端实际输出为准。
+安装后按[开发配置](community-development.md)建立数据库，启动社区和 Web。
 
-第一次无需复制任何 .env。保持 dev 终端运行，另开终端执行其他命令；Ctrl+C 停止服务。
+## 3. 第一次体验
 
-## 3. 第一次写作验收（无 Key）
-
-1. 打开 `/authoring`，点击“新建书稿”（已有作品时可用书籍栏的＋）。
-2. 书名填写“组员上手示例”，暂不绑定世界书，点击“创建并开始写”。系统自动创建第一章。
-3. 在正文输入“雨停了，调查员来到旧港。”，追加第二段中文，观察保存状态。
-4. 刷新页面，确认书名、章节和正文仍在；新建第二章并来回切换。
-5. 打开顶栏“更多”（窄屏为“工具”）→“导入 TXT / Markdown”，导入自己创建的合成文本，确认能编辑。
-6. 同一菜单点“导出当前章节”或“导出整本书”，打开下载文件核对文字；“备份与恢复”是另一个数据备份入口，不等于纯文本导出。完整功能见[用户手册](./user-manual/README.md)。
-
-通过条件：能创建、输入、切章、刷新恢复、导入和导出。Web 结果只证明浏览器链路。遇到错误记录浏览器、页面、操作与脱敏报错，不上传真实书稿。
+读到示例第一章章末，在世界档案定位玻璃市场。创建账号后回复一条段评，从原段落写一篇番外，回到书架打开已保存的草稿。
 
 ## 4. 安装 Android 工具
 
@@ -116,7 +104,7 @@ npm run mobile:check
 npm run mobile:sync
 ```
 
-mobile:sync 已包含 mobile Web build，会把 dist 和插件同步到 Android。仅改 Vue 后直接运行 Gradle 会得到旧页面，因此每次更新前端都要重新 sync。
+mobile:sync 已包含 mobile Web build，会把 `out/mobile/` 和插件同步到 Android。仅改 Vue 后直接运行 Gradle 会得到旧页面，因此每次更新前端都要重新 sync。
 
 Linux / WSL：
 
@@ -153,26 +141,11 @@ adb install -r android/app/build/outputs/apk/debug/app-debug.apk
 
 WSL 默认不等于已获得 Windows USB 设备。可把 APK 复制到 Windows 后用 Windows adb 安装，或按 [Microsoft USB 连接指南](https://learn.microsoft.com/en-us/windows/wsl/connect-usb) 配置 usbipd-win。两种方式任选其一；Linux 构建成功与 USB 连接成功分开判断。
 
-在手机应用图标中打开（暂名 Pinax），重复第 3 节写作流程，再检查：中文组合输入、标点、撤销、长按选区、键盘遮挡、系统返回、前后台、断网编辑、分享导出。确认保存后，可用设置中的“强行停止”再重新打开验证恢复；任务页划走不保证进程一定退出。不要用清除数据或卸载模拟强杀。补充测试保存中强停时，单独记录未确认保存的输入是否恢复。
+启动 Pinix，先验证离线试读。按[设备连接说明](community-development.md#android)接入社区，重复第 3 节流程，核对长按、中文输入、键盘、返回、前后台、保存后重开和分享。断网时可读内置示例，草稿以服务端保存成功的版本为准。
 
-完整矩阵见[验证发布](./verification-and-release.md)。记录结果可复制[验收模板](./templates/android-acceptance.md)，使用合成稿和匿名设备标签。
+## 7. 社区与私人试读
 
-## 7. 需要 AI 时才配置后端
-
-`server/` 是独立 Express 服务，不会被打包为 Android 后台进程。浏览器开发代理默认为 127.0.0.1:3001。需要本地后端时另开终端运行 `npm run server`；模型配置见 `server/.env.example`，复制为 `server/.env` 后按说明配置并重启服务。模型密钥不要写入 VITE_ 变量。
-
-手机必须使用可达的 Pinax 服务地址，向维护者领取测试 HTTPS 地址；它不是模型 provider 的 URL，也不是手机的 localhost。配置示例（二选一）：
-
-```bash
-VITE_PINAX_API_ORIGIN=https://your-api.example npm run mobile:sync
-```
-
-```powershell
-$env:VITE_PINAX_API_ORIGIN = 'https://your-api.example'
-npm run mobile:sync
-```
-
-示例域名不可直接使用。修改地址后重新构建并安装 APK。服务端还需接受实际 WebView Origin 的 CORS 请求，并保证 SSE/取消链路可达。`VITE_PINAX_ALLOW_CLEARTEXT=true` 只放开 JS 解析检查，并不自动打开 Android 网络安全/mixed content 限制；新人路径使用 HTTPS，调试 HTTP 由平台负责人单独配置。
+共享社区需要运行 `community/server/index.mjs`。调试版可通过 USB 端口映射连接本机。外部社区使用 HTTPS 根地址。试读模型是可选的服务端能力，按[私人试读](community-development.md#私人试读)配置。
 
 ## 8. 第一个任务和 PR
 
@@ -180,7 +153,7 @@ npm run mobile:sync
 
 提交前运行 `npm run verify:full`；移动改动还需 mobile:check / mobile:sync，有工具链时构建 APK。自动浏览器 smoke 需要先安装 Playwright Chromium：`npx playwright install chromium`；Linux 缺系统库时由环境负责人安装 `npx playwright install --with-deps chromium` 所需依赖。
 
-当前 CI 有 Web tests/build、Android sync、无 Key 浏览器 smoke，尚不自动产出 APK。不能把 Actions 绿色当作真机通过。发布签名、商店上架另见[验证发布](./verification-and-release.md)。
+当前 CI 有 Web tests/build、Android sync、PostgreSQL 社区场景、无 Key 浏览器 smoke，尚不自动产出 APK。不能把 Actions 绿色当作真机通过。发布签名、商店上架另见[验证发布](./verification-and-release.md)。
 
 ## 9. 卡住时先查这里
 

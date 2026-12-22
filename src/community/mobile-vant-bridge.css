@@ -1,0 +1,34 @@
+:root.theme-legacy {
+  --van-background: var(--bg-primary);
+  --van-background-2: var(--bg-secondary);
+  --van-text-color: var(--text-primary);
+  --van-text-color-2: var(--text-secondary);
+  --van-text-color-3: var(--text-muted);
+  --van-primary-color: var(--accent);
+  --van-active-color: var(--bg-hover);
+  --van-border-color: var(--border);
+  --van-font-size-md: 14px;
+  --van-base-font: var(--font-interface);
+  --van-popup-background: var(--surface-workbench);
+  --van-popup-round-radius: var(--radius-control, 12px);
+  --van-dialog-background: var(--surface-workbench);
+  --van-dialog-confirm-button-text-color: var(--accent);
+  --van-toast-background: var(--text-primary);
+  --van-toast-text-color: var(--bg-secondary);
+  --van-toast-position-bottom-distance: 14%;
+  --van-swipe-indicator-inactive-background: var(--text-muted);
+  --van-pull-refresh-head-text-color: var(--text-secondary);
+  --van-overlay-background: var(--surface-overlay);
+}
+.van-popup--bottom {
+  max-width: 720px;
+  left: 50%;
+  translate: -50% 0;
+  max-height: 92dvh;
+}
+.van-popup--bottom .sheet {
+  padding-bottom: max(20px, env(safe-area-inset-bottom));
+}
+.van-toast {
+  overflow-wrap: anywhere;
+}

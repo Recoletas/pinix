@@ -3,8 +3,9 @@ apply plugin: 'com.android.application'
 android {
     namespace = "dev.pinax.mobile"
     compileSdk = rootProject.ext.compileSdkVersion
+    buildToolsVersion = "36.0.0"
     defaultConfig {
-        applicationId "dev.pinax.mobile"
+        applicationId "dev.pinix.mobile"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode 1

@@ -1,0 +1,101 @@
+# 运行和验证 Pinix 社区
+
+## 夜读原型 N0
+
+在仓库根目录安装依赖后运行 `npm run preview:reading`，访问 [夜读首页](http://127.0.0.1:5183/)。只需要离线页时运行 `npm run build:reading`，双击 `out/reading/index.html`。可整份复制到另一台电脑。收藏、阅读位置和主题保存在打开它的浏览器中，切换地址或换设备不会同步。
+
+| 入口 | 从正文接着读 |
+| --- | --- |
+| [本店不收成双的袜子](http://127.0.0.1:5183/#/read/hogsmeade-mending) | 读到女巫进店，放大《三个纳特》，返回原位再读《手套上的两只耗子》。 |
+| [致楼梯下的储物间](http://127.0.0.1:5183/#/read/owl-post) | 从哈利最后的提问读到《达力的回信》，看到玻璃弹子，再读《信封背面的地址》。 |
+| [铅青时分](http://127.0.0.1:5183/#/read/winter) | 看《一封退信》第六段后的插图，从文末或目录进入《钟表街十七号》。两章取自冬城试读样本。 |
+
+三条路线共 4,017 字，按正文去掉空白后计数，含标点、续写和短评，重复篇目只算一次，图注另计。首次试读只给首页，让读者自由挑选，想停就停。经同意后记录首次点开的篇目和耗时、第一处停顿、读到文末的人数、其中主动接读的人数及下一篇。读完后问「哪一句让你接着读，或决定停下？」区分放大配图和打开新作品。以上三条路径用于事后核对，事前不提示入口。
+
+运行 `npm run verify:reading` 可用 Playwright Chromium 断网检查三条路径、关图返回和初始搜索。无需启动数据库、登录或配置模型。此原型不上传行为记录。
+
+## 本地建库与开发配置
+
+可使用已有 PostgreSQL 15 实例。新建隔离开发环境时，在仓库根目录执行以下命令。密码由本机生成，只写到未纳入 Git 的服务配置。已有配置的项目直接使用原文件。
+
+```bash
+npm ci
+npm ci --prefix community
+(
+  set -eu
+  umask 077
+  test ! -e community/.env
+  dbpass=$(openssl rand -hex 24)
+  docker run --detach --name pinix-community-pg \
+    --publish 127.0.0.1:55437:5432 --volume pinix-data:/var/lib/postgresql/data \
+    -e POSTGRES_USER=pinix -e POSTGRES_DB=pinix -e POSTGRES_PASSWORD="$dbpass" postgres:15
+  sed -e "s|pinix:replace@|pinix:$dbpass@|" \
+      -e "s|replace-with-random-secret|$(openssl rand -hex 32)|" \
+      community/.env.example > community/.env
+)
+docker exec pinix-community-pg pg_isready -U pinix -d pinix
+```
+
+数据库接受连接后运行 `npm run community:seed`、`npm run build`、`npm run community:start`。服务会在同一把迁移锁内执行 Better Auth 迁移和社区 SQL。重复安装示例不会重复创建作品。正式内测可使用空库，直接构建启动。
+
+- 在已有测试库中运行 `npm run community:seed` 会按作品 ID 补入缺少的试读，包含 14 篇同人短篇和两幅关联插画。访问 `/#/worlds`、`/#/fandom/HP` 或 `/#/fandom/HP×柯南` 可核对圈子及联动投稿。
+- PWA 和 HTTP 服务同源地址为 `http://127.0.0.1:5182/`。健康检查为 `GET /api/community/health`。PWA 读取 `dist/`，Android 资源单独构建到 `out/mobile/`，同步手机包时可以继续使用网页。
+- 开发模式用 `npm run dev`，浏览器打开 `http://127.0.0.1:5191/`。代理目标由 `PINAX_DEV_BACKEND_ORIGIN` 指定。允许来源通过 `PINIX_ALLOWED_ORIGINS` 配置，包含 F 版的 `http://127.0.0.1:5180` 及 Android 的 `https://localhost`。服务默认监听回环地址。
+- 同源网页使用 [Better Auth 的响应头](https://www.better-auth.com/docs/concepts/api)设置 HttpOnly Cookie。请求带上当前网页的账号标识，服务端核对身份。Android 和桌面使用独立令牌。Android 通过 [系统密钥库](https://developer.android.com/privacy-and-security/keystore)保护会话，切换社区会清除原地址的本机令牌。
+- 开启邀请注册时设置 `PINIX_INVITE_CODE`，更改后重启服务。管理者先注册，再运行 `npm --prefix community run manage -- list` 查询 ID。用 `npm --prefix community run manage -- promote 用户ID` 指派审核员，`demote` 可撤回。
+- `PINIX_BLOCKED_TERMS` 可提供逗号分隔的公开内容限制词。审核员只处理他人提交且不涉及自己的案件。管理页的回访人数按首次和最近的读到章末或发言相隔至少 24 小时统计，二创排除原作、转发、讨论、命题与已下架作品。
+- 社区内容、图片和草稿保存在 PostgreSQL。日常备份应覆盖整个社区库。一份 `.pinax-work` 只包含获授权的单篇作品及其版本资料。
+
+## 私人试读
+
+使用 OpenAI 兼容的 Chat Completions 服务。在 `community/.env` 配置 `PINIX_API_URL` 为完整 HTTPS 接口地址、`PINIX_MODEL` 为模型 ID。开发时可通过回环地址连接本机模型。服务端额度需配置 `PINIX_API_KEY`。个人密钥只用于单次请求，`PINIX_ALLOW_BYOK=false` 可关闭个人密钥入口和转发。不要把密钥写入 Vite 环境。
+
+默认每账号每天 3 次服务端额度、共 20 次请求，同一账号同时只处理一份试读。用 `PINIX_FREE_TRIALS` 和 `PINIX_DAILY_TRIALS` 调整。关闭自带密钥时，面板只显示当前能用的服务端额度。请求在发往模型前计入额度。模型调用失败时保留原文。没有配置模型时手写、阅读和发布仍可用。
+
+### 看图与试画
+
+在 `community/.env` 分别配置图文和绘图服务。改好后重启社区 API。图文试读和试画由社区统一提供，用户自己的试读密钥只用于纯文字请求。设备包不包含模型、上游密钥和服务端数据库。开发时可使用 `localhost` 或 `127.0.0.1` 上的 HTTP 地址，远程模型使用 HTTPS。
+
+| 功能 | 配置和验证 |
+| --- | --- |
+| 看图对照、带图试读 | `PINIX_VISION_API_URL` 填完整的 Chat Completions 地址，配置 `PINIX_VISION_MODEL` 与 `PINIX_VISION_API_KEY`。端点需接受带 base64 JPEG 的 `image_url`。两项共用 `PINIX_DAILY_VISION`，默认每人每天 6 次。 |
+| 文字试画 | 配置 `PINIX_IMAGE_API_URL`、`PINIX_IMAGE_MODEL`、`PINIX_IMAGE_API_KEY`。每次一张。`PINIX_DAILY_DRAWINGS` 默认每人每天 3 次。 |
+| 参考图试画 | 经验证后设置 `PINIX_IMAGE_REFERENCE=true`。还需模型能力允许。单独开启文字试画时，界面不提供参考图入口。 |
+| 英文作画提示 | `PINIX_IMAGE_ENGLISH_PROMPT=true` 时，图文服务先处理所选文字，图片只发给绘图服务。一次试画只计一次试画额度。 |
+
+`PINIX_IMAGE_TYPE=sd_webui` 时填实例根地址。服务端按需追加 `/sdapi/v1/txt2img` 或 `/sdapi/v1/img2img`。常规请求使用 20 步，`PINIX_IMAGE_PRESET=lcm` 使用 LCM、6 步和 CFG 1.5。只有适配的模型使用此预设。
+
+`PINIX_IMAGE_TYPE=openai_dalle` 时填 API 基址，例如以 `/v1` 结尾。需支持 `/images/generations`，参考图还需 `/images/edits` 接受 multipart PNG。响应读取 `data[0].b64_json`。本地实测覆盖前一种协议，后一种需在目标供应商上联调。
+
+数据库自动执行 004、005。004 为新图片记录展示尺寸和缩略图。005 将候选保存在 `visual_jobs`，按私人草稿和账号读取，采用后图片进入 `images`。断网时请先从「私人候选」刷新。每名作者同时可运行一项图文任务，任务失败后退还社区额度。进程意外中断时，下次读取或提交会清理超过 7 分钟的未完成任务。外部供应商账单以其实际用量为准。
+
+## Android
+
+准备 JDK 21、SDK Platform 36 和 Android Build Tools，使用仓库 Gradle Wrapper。调试本机社区时先启动社区服务，连接一台已授权调试的 Android 设备，再执行以下命令。
+
+```bash
+VITE_PINIX_USB=true npm run mobile:sync
+(cd android && ./gradlew :app:assembleDebug)
+adb install -r android/app/build/outputs/apk/debug/app-debug.apk
+adb reverse tcp:5182 tcp:5182
+```
+
+打开「书架 → 设置 → 社区连接 → 连接本机开发服务 · USB」。设备重连后可能需要重新执行端口映射。离线试读只展示内置示例。外部社区在设置里填 HTTPS 根地址，应用使用内置网页资源。
+
+制作发布包前在不启用 USB 的环境重新同步，可按需设置 `VITE_PINAX_API_ORIGIN`。执行 `npm run mobile:sync` 后运行 `cd android && ./gradlew :app:assembleRelease`。当前产物为 `app/build/outputs/apk/release/app-release-unsigned.apk`，分发需要维护者签名。Kotlin 守护进程连接异常时可用 Gradle 参数 `-Pkotlin.compiler.execution.strategy=in-process`。
+
+## 验证
+
+| 命令 | 覆盖范围 |
+| --- | --- |
+| `npm run verify:full` | 既有合同、lint、Vite、依赖边界、产物体积、文档 |
+| `npm run community:verify` | 临时 PostgreSQL 库、邀请和身份、内容授权、版本与可见性、申诉、试读请求、交换文件 |
+| `npm run community:browser` | 上述场景及生产构建的 Chromium 操作、亮暗色、地图标记、选段试读、草稿恢复、发布、离线冷启动 |
+| `npm --prefix community run verify -- --desktop /path/to/pinax` | 使用本机另一份已安装依赖的 Pinax 源码，验证 F 版发布抽屉、进度解锁、采纳、单篇回流，核对正文、署名和图片字节 |
+| `npm --prefix community run verify -- --browser --desktop /path/to/pinax` | 先构建网页。分别启动临时数据库跑手机、桌面、服务场景，覆盖双圈投稿、离线稿、跨设备续读与清空、原句与图片定位、撤销授权和参考回流 |
+| `npm run verify:mobile` | 移动配置和 Capacitor 网页资源 |
+| `npm run smoke:collaboration-transport` | 共享传输合同 |
+
+社区验证使用有建库权限的本地测试角色。脚本创建随机命名的独立数据库，使用临时监听地址和固定模型响应，结束后只删除本次创建的库。首次浏览器验证先执行 `npx playwright install chromium`。跨端验证从所指定的可信 Pinax 仓库加载 `scripts/ci/pinix-exchange.mjs`，内存构建桌面组件，内核读写两份临时作品。设置 `PINIX_SCREENSHOTS` 为输出目录可保留截图。
+
+真实设备回归时记录系统版本、键盘、连接方式和网络。优先核对首次安装、从后台恢复、跨日进度、图片选取、文件分享、长按与返回键。

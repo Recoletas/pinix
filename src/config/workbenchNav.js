@@ -15,20 +15,6 @@ export const ACTIVITY_ITEMS = [
     icon: 'worldbook',
     defaultRouteName: 'settings-structured'
   },
-  {
-    key: 'materials',
-    label: '素材',
-    description: '灵感收集与素材整理',
-    icon: 'library',
-    defaultRouteName: 'materials'
-  },
-  {
-    key: 'storyboard',
-    label: '画布',
-    description: '关系编排与分镜规划',
-    icon: 'canvas',
-    defaultRouteName: 'prose-essay'
-  }
 ]
 
 export const SIDE_PANELS = {
@@ -50,11 +36,6 @@ export const SIDE_PANELS = {
         label: '当前冒险',
         description: '继续已进入的现场'
       },
-      {
-        routeName: 'online-experience',
-        label: '联机',
-        description: '创建或加入联机房间（兼容入口）'
-      }
     ]
   },
   worldbook: {
@@ -82,31 +63,6 @@ export const SIDE_PANELS = {
       }
     ]
   },
-  materials: {
-    title: '素材',
-    items: [
-      {
-        routeName: 'materials',
-        label: '素材库',
-        description: '灵感、速记与素材整理'
-      },
-      {
-        routeName: 'comics',
-        label: '漫画制作',
-        description: '按格选择素材并制作漫画页'
-      }
-    ]
-  },
-  storyboard: {
-    title: '卡片画布',
-    items: [
-      {
-        routeName: 'prose-essay',
-        label: '关系画布',
-        description: '素材关系与分镜编排'
-      }
-    ]
-  }
 }
 
 export function resolveActivityKey(route) {

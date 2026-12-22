@@ -1,5 +1,70 @@
 # Pinax 复用台账
 
+## 社区分支 · 2026-12-17
+
+- 本地工作树起点为 `origin/feat/core-0.52-mobile` 的 `d679ff9139f441ed993bef45e4f6b6753dd8459f`。Pinax 对照基点为 `f2ddd2ee5af1e80f9f20fa8448fec3df55a3eea5`。对照包含 Windows F 版的实际前端样式，与已提交树有差异。
+- 显式复用 `src/styles/main.css`、`themes/legacy.css`、`experience-reading.css`、`workbench-controls.css`，Vant 变量映射在 `src/community/mobile-vant-bridge.css`。复用 Capacitor、文件分享、Vue Router 和 OpenLayers。
+- 阅读、摘录与创作区沿用 F 版中文正文栈。在移动树的 `src/styles/main.css` 中为中文标点添加 [Noto Sans CJK SC](https://github.com/notofonts/noto-cjk/tree/main/Sans) 2.004 子集，SIL OFL 1.1，许可见 `public/third-party/NotoSansCJKsc-OFL.txt`。汉字继续用系统正文字体。相邻标点依靠 OpenType 排版，保留原文字符与段落指纹。
+- 独立 Core `1e6a963f5e62017975724c5ef0c060b1c8118d30` 提供公开作品、插图定位和角色卡契约。桌面、手机和社区服务锁定 `0.52.2-pinix.5`。完整性见 `vendor/core/pinax-core-0.52.2-pinix.5.provenance.json`。
+- 复用 F 版 `createAuthoringVisualBrief` 和稿件指纹。Pinix 的绘图能力判断抽到 `shared/imageProviderCapabilities.js` 供界面和服务共用。角色卡共用 `shared/readCommunityCard.js`。运行时不依赖桌面目录。
+- 图片以 Sharp 转为 WebP，阅读放大沿用 Vant ImagePreview，底图由 OpenLayers 显示。本地模型权重与推理程序保留在开发机，未随社区分发。
+- Android 会话经 [@aparajita/capacitor-secure-storage](https://github.com/aparajita/capacitor-secure-storage) 8.0.1（MIT）接入 Android Keystore。Capacitor 核心、CLI、Android 与插件依赖的 iOS 包统一锁定在 8.5.2。空行试读复用 `src/services/agents/authoring/authoringTextTransaction.js` 的文稿指纹。
+- 服务端新增 Express、PostgreSQL、Better Auth、Zod、Sharp 与 PNG 文本块读写。示例为独立 AI 试读文本与配图，未打包本机原稿、交互历史和作者工作区。
+
+### 夜读原型 N0
+
+- `prototype/reading/` 沿用本树的 F 版主题、中文标点、Vue Router、Lucide 和 `ReaderGallery.vue`。故事及配图选自 `community/sampler.mjs` 和已有的三张 WebP。新增《手套上的两只耗子》《达力的回信》《信封背面的地址》为本地 AI 试读稿，见 `letters.js`。署名为示例笔名。
+- `LXGWWenKai-Titles.ttf` 补足共用字体子集缺少的标题字。取自[霞鹜文楷 v1.522 Regular](https://github.com/lxgw/LxgwWenKai/releases/tag/v1.522)，原文件 SHA-256 为 `39ad71264b588165b469e35e6afb162a378dacd1f95348160240ba9038ac3009`。用 `pyftsubset LXGWWenKai-Regular.ttf --text=匠姥杯檐烛蜡袋袜铅 --no-hinting --output-file=LXGWWenKai-Titles.ttf` 生成。单文件内附字体与前端库许可。
+- 《织补店的橱窗》和《一道裂缝》由内置 imagegen 生成，1536 × 1024，Sharp 以质量 88 转为 `prototype/reading/window.webp` 和 `prototype/reading/marble.webp`。
+
+<details>
+<summary>两张试读配图的生成提示词</summary>
+
+《织补店的橱窗》
+
+```text
+Use case: illustration-story. A single finished, richly tactile horizontal editorial cover painting for a literary short story, landscape 3:2, full bleed. The viewer is on a small, winding cobbled British village lane at cobalt blue hour in late October. We are standing in light rain outside the bow window of a tiny old sock-mending shop, close enough to see a few individual drops on the window and the warm sewing light. The silent protagonist is ONE small, striking vermilion-orange, finely hand-knit wool sock with a tiny wing-shaped gold darn at its heel, actually hanging by a single wooden clothes peg from a linen string, against a luminous honey-gold window pane. Give the single sock a distinctive elegant side silhouette and lovingly observed knit stitches; it is the heart of the picture near center, approx 32% of image height. No other socks. Warm old wooden multi-pane bay window and deep bottle green weathered woodwork occupy the middle and right two thirds of the frame; shelves of thread, a wooden darning egg, baskets of yarn, soft amber light from a brass-shaded lamp INSIDE behind the glass. At left, a narrow glimpse down the winding, wet, uneven stone lane, old British stone cottages with crooked chimneys huddled close and a few tiny lamps disappearing around a bend into deep luminous blue mist. A streak of gold reflected on rain-slick cobbles. Oblique eye-level view with a strong near-far perspective, atmospheric silence and a very human sense of someone you miss. Keep important elements in the middle 65% of the height for wide crops. Specific clear shapes and vibrant pigment in opaque gouache and fine colored pencil on subtly toothy paper, hand-painted confident brushwork, lost and found edges, luminous natural light, intimate, melancholic and magical without overt effects. Premium illustrated short fiction book cover. No characters, no writing of any kind, no letters, no logos, no watermark, no border, no titles, no coins, no other garments, no snow or Christmas decorations, no sparkles, no castle, no photorealism, no 3D.
+```
+
+《一道裂缝》
+
+```text
+Use case: illustration-story. One original finished full-bleed 3:2 horizontal editorial painting for a literary anthology, edge to edge. A single small translucent bottle-green glass playing marble with a curled pale green ribbon inside and a hairline crack catches an intense blade of late afternoon sunlight on the honey pine floor of a cupboard under a staircase in a modest English house. Eye level with the marble. In a tiny gorgeous optical refraction within the glass, the suggestion of an ordinary red roof, a chimney, one glowing window. Its luminous caustic spills onto the worn floor. A long closed cream paper envelope with a folded flap lies behind, diagonally, and a dark strip of old oak skirting board and stair in the distance. Soft bands of leaf shadows cross the envelope and floor. Quiet, personal, mysterious, almost unbearably nostalgic. The marble is the only hero, center slightly right, about 31 percent of image height. Tactile painterly gouache with fine colored pencil hatching on textured cotton paper, clean edges and subtle drybrush, restrained celadon, forest green and dark indigo shadows, warm cream highlights. Beautiful negative spaces and deliberate strong areas of quiet dark shadow, a confident illustrator's hand. No people, no text, no typography, no signatures, no graphics, no lettering, no magic sparkles, no castle, no extra marbles, no book mockup or border.
+```
+
+</details>
+
+### 同人圈 · 2026-12-20
+
+- 同人圈、书架与创作沿用本树 Vue、Vant、Lucide、阅读器、草稿和版本接口。服务沿用现有 PostgreSQL、Zod 与图片权限。未增加运行时依赖。
+- `community/fandoms.mjs` 整理圈名、别名和写作题。`community/fanSamples.mjs` 收录 14 篇以「Pinix 选集」署名的 AI 同人短篇。试读库不含原著章节、影视截图、游戏素材或用户书稿。
+
+- 两幅画由内置 imagegen 工具生成。原始画幅均为 1536 × 1024，Sharp 以质量 88 转为 WebP。《三个纳特》使用 `public/three-coins.webp`，《檐下有匹马》使用 `public/horse-rain.webp`。在 `community/sampler.mjs` 中各自对应一篇试读故事。
+
+<details>
+<summary>《三个纳特》与《檐下有匹马》的生成提示词</summary>
+
+```text
+Use case: illustration-story. Original single full-bleed horizontal 3:2 painting, 1536x1024, finished fine art for a contemporary literary short story anthology on mobile. In the solitary magical Scottish highland village mending shop, a solitary burnt-orange hand-knitted wool sock lies diagonally over the front edge of an old walnut shop counter at blue hour. Every stitch is distinct, with a narrow muted yellow stripe at the folded top and tiny gold wing embroidery on the heel, freshly darned. Exactly THREE separate little copper coins and a single silver needle on the counter. A thread of red yarn curls down into a willow work basket below. A worn unoccupied wooden stool by a beautiful old leaded small-paned shop window, a hint of steep slate roofs, a chimney and the last cold blue glow of late October beyond. A desk lamp throws a single warm triangular pool of honey light over the sock. Subtle quiet absence, affectionate rueful melancholy. Close composition, tactile still life, heroic large sock and coins legible on a phone. Handcrafted narrative gouache and drybrush with precise lyrical colored pencil linework on rich toothy paper, painterly shapes and lost edges, European literary editorial illustration. Contrast ink indigo, muted spruce, warm amber, striking but restrained vermilion. The top and bottom 12% may be covered by app controls, keep essentials center. No humans, no creatures, no paired sock, no scattered clutter, no modern fashion photo, no 3D rendering, no words, letters, text, signage, logos, borders, watermark or signatures.
+```
+
+```text
+Use case: illustration-story. Paint a single exquisite horizontal 3:2 1536x1024 full-bleed Chinese literary illustration. A single luminous white horse, slender strong with realistic equine anatomy, wet mane and soft eye, stepping carefully up a rain-glossed stone lane to the timber door of a humble ancient Chinese roadside inn at dawn. In clear side profile, its head lowered a little, its lips gently hold the center of ONE thick rope handle connected naturally to the opposite sides of one small upright traditional round wooden water pail with iron hoops, hanging freely beneath its muzzle. This is the poetic point of the painting. The animal and bucket are in crisp silhouette against deep jade, pale mist and the mountain road. Horse facing right, body occupying the left and middle two thirds with legs visible, head, rope and pail central. Perspective from the shaded shelter of the eaves; on the far right a dark wooden post and a single faded persimmon lantern, a few individual drops falling into a puddle. Low houses, an ancient pine and blue mountains fade into a pearly mist behind the animal. Quiet wonder of a magical visitor returning a borrowed pail, the air after an early morning rain. Traditional Chinese fine brushwork for the expressive horse and pail, restrained ink wash and translucent mineral blue-green on textured mulberry paper, clean wet-on-wet washes and assured economical brush strokes, beautiful elegant negative space, softly lit. Original polished anthology art for adult readers legible on mobile. White horse is unadorned, no saddle or bridle, no rider or people, no extra horse, no cart, no extra bucket, no magical beam or wings. No typography, calligraphy, red seals, text, logo, border, watermark, mockup or panels.
+```
+
+</details>
+
+### 重建标点子集
+
+从上游 `Sans/OTF/SimplifiedChinese/NotoSansCJKsc-Regular.otf` 取文件，SHA-256 为 `2c76254f6fc379fddfce0a7e84fb5385bb135d3e399294f6eeb6680d0365b74b`。在临时目录用 [chws-tool](https://github.com/googlefonts/chws_tool) 1.4.5、FontTools 4.69.1 和 Brotli 1.2.0 生成，产物放入 `src/assets/fonts/`。需先在完整字体上生成定位表，再裁剪。
+
+```sh
+add-chws NotoSansCJKsc-Regular.otf -o Full.otf
+pyftsubset Full.otf --text='“‘”’。！？，、；：（）《》〈〉『』「」【】〔〕…—' \
+  --layout-features='halt,chws,locl,kern' --no-hinting --flavor=woff2 \
+  --output-file=PinixPunctuation.woff2 --name-IDs='0,1,2,3,4,5,6,13,14'
+```
+
 ## 来源
 
 - 选定源：[`Recoletas/Pinax`](https://github.com/Recoletas/Pinax)；本地 clone 路径不作为团队依赖

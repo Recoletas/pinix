@@ -29,7 +29,6 @@ const SURFACE_ICONS = {
   'settings-worldbook-create': 'sources',
   'settings-worldbook-advanced': 'list',
   'settings-world-map': 'compass',
-  'online-experience': 'collaboration',
   'collaboration-review': 'collaboration'
 }
 

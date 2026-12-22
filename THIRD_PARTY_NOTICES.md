@@ -118,7 +118,8 @@ Capacitor CLI 8.5.2 是开发依赖，不进入 Web 运行时。移动依赖版�
 | 资产 | 位置 | 分类 | 状态 |
 |---|---|---|---|
 | pinax-cover-fold.png | `public/` | 默认封面美术 | 2026-09-16 使用内置 imagegen 生成；非商业参考截图提取，提示词与用途见 `docs/engineering/home-workspace-design.md` |
-| LXGW WenKai（霞鹜文楷）子集 woff2 | `src/assets/fonts/LXGWWenKai-Regular.woff2` | 字体 | 已登记：SIL OFL 1.1，`src/assets/fonts/OFL.txt` 为完整许可文本 |
+| [Noto Sans CJK SC Regular 2.004](https://github.com/notofonts/noto-cjk/tree/main/Sans) 标点子集 | `src/assets/fonts/PinixPunctuation.woff2` | 字体 | © 2014–2021 Adobe，SIL OFL 1.1。使用 [chws-tool](https://github.com/googlefonts/chws_tool) 增加相邻标点间距规则。完整许可随包放在 `public/third-party/NotoSansCJKsc-OFL.txt`。 |
+| [LXGW WenKai（霞鹜文楷）v1.522](https://github.com/lxgw/LxgwWenKai/releases/tag/v1.522) 子集 | `src/assets/fonts/LXGWWenKai-Regular.woff2`、`prototype/reading/LXGWWenKai-Titles.ttf` | 字体 | 已登记：SIL OFL 1.1，`src/assets/fonts/OFL.txt` 为完整许可文本 |
 | authoring-image-style-presets.webp | `src/assets/media/` | 美术（随应用分发） | **unknown**：AI 生成图，生成工具与可授权性未登记 |
 | docs/demo/border-kingdom-adventure.md | `docs/demo/` | 演示手测稿 | 原创合成内容；含内部流程用语，公开前可做一次措辞清理（非阻断） |
 | docs/engineering/map-p1-assets、authoring-c1-assets | `docs/engineering/` | 引擎渲染/产品截图 | 本项目生成，无第三方权属 |

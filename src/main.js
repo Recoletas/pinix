@@ -30,7 +30,7 @@ async function bootstrap() {
   // 工作台标签会话与路由双向同步：AppShell 只消费 store，导航真源仍是 URL。
   installWorkspaceRouteAdapter(useWorkspaceTabsStore(pinia), router)
   await router.isReady()
-  await installMobileLifecycle(router)
+  await installMobileLifecycle(router, storageMirror)
   app.mount('#app')
 }
 

@@ -1,0 +1,114 @@
+export {
+  acl,
+  archiveAt,
+  splitParagraphs,
+  readKey,
+  publicPolicy,
+} from '@pinax/core/contracts/communityPublication'
+import { archiveAt } from '@pinax/core/contracts/communityPublication'
+
+// An original draft may use only entries revealed before this chapter.
+export function draftObjectsAt(draft, chapter) {
+  const index = draft.chapters.findIndex((c) => c.id === chapter)
+  const read = new Set(draft.chapters.slice(0, Math.max(0, index)).map((c) => c.id))
+  const objects = (draft.objects || []).filter((o) => o.name && o.id && typeof o.text === 'string')
+  return archiveAt({ objects, chapters: draft.chapters }, (_, id) => read.has(id)).objects
+}
+export const kinds = {
+  world: '原作',
+  fanfic_serial: '连载',
+  side_story: '番外',
+  illustration: '插画',
+  comic: '漫画',
+  analysis: '考据',
+  lore_entry: '设定',
+  discussion: '讨论',
+  prompt: '命题',
+  recommendation: '推荐',
+}
+export const roles = { person: '人物', place: '地点', event: '事件', concept: '设定' }
+export const authorship = { human: '真人创作', assisted: 'AI 辅助', generated: 'AI 创作' }
+export const policyLabels = {
+  fork: '允许继续创作',
+  ai: '允许 AI 辅助',
+  export: '允许导出作品',
+  tavern: '允许导出角色卡与世界书',
+}
+export const modes = {
+  alternative: '如果事情没有这样发生',
+  viewpoint: '换一个人的视角',
+  extra: '补写这里没有讲的故事',
+  free: '自己写',
+}
+export const tagList = (text) => [
+  ...new Set(
+    text
+      .split(/[,，、\s]+/u)
+      .map((t) => t.replace(/^#/, '').trim())
+      .filter(Boolean),
+  ),
+]
+export function summary(row, seen, read = seen) {
+  const {
+    id,
+    version,
+    world,
+    kind,
+    title,
+    excerpt,
+    author,
+    authorId,
+    ai,
+    cover,
+    tags,
+    characters,
+    complete,
+    date,
+    featured,
+    words,
+    mode,
+    parent,
+    recommend,
+    sample,
+    worldTitle,
+    policy,
+  } = row
+  return {
+    id,
+    version,
+    world,
+    kind,
+    title,
+    excerpt,
+    author,
+    authorId,
+    ai,
+    cover,
+    tags,
+    characters,
+    complete,
+    date,
+    featured,
+    words,
+    mode,
+    fandoms: row.fandoms || [],
+    parent: parent
+      ? {
+          id: parent.id,
+          version: parent.version,
+          chapter: parent.chapter,
+          paragraph: parent.paragraph,
+          ...(parent.placement && { placement: parent.placement }),
+        }
+      : null,
+    recommend,
+    sample,
+    worldTitle,
+    policy,
+    chapters: row.chapters.map((ch, i) => ({
+      id: ch.id,
+      title: i === 0 || seen(row, ch.id) || seen(row, row.chapters[i - 1].id) ? ch.title : '',
+      read: read(row, ch.id),
+    })),
+  }
+}

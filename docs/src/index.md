@@ -1,8 +1,6 @@
-# Pinix 内核文档
+# Pinix
 
-> 本站主要保留共享内核文档与继承资料。Android 当前状态以仓库 STATUS 为准；站内历史验证不能推导 Android 已通过。
-
-新组员先读 [上手指南（GitHub）](https://github.com/Recoletas/pinix/blob/main/docs/getting-started.md)，再看[移动状态](https://github.com/Recoletas/pinix/blob/main/docs/STATUS.md)、[移动计划](https://github.com/Recoletas/pinix/blob/main/docs/PLAN.md)和[团队流程](https://github.com/Recoletas/pinix/blob/main/docs/team-workflow.md)。新文档需合并推送后才会出现在这些 main 链接中。
+[阅读与创作](community.md) · [代码地图](code-map.md)
 
 ## 快速回答
 

@@ -1,5 +1,11 @@
 # 代码库地图
 
+## Pinix 社区
+
+- 应用入口与主题在 `src/community/main.js`。阅读流和书架在 `Home.vue`，世界与地图在 `World.vue`、`Atlas.vue`，正文与讨论在 `Reader.vue`、`Comments.vue`。
+- 创作入口为 `Write.vue`。草稿修订、选段试读、公开档案、上传配图分别在 `useDraft.js`、`Trial.vue`、`ArchiveEditor.vue` 和 `DraftMedia.vue`。
+- 服务见 `community/server/`，隔离验收见 `community/scripts/`，使用步骤见[阅读与创作](community.md)。
+
 > 目标是快速找到行为负责人，不在这里复述实现细节。
 
 数据所有权、依赖方向、代码放置规则与渐进拆分顺序见

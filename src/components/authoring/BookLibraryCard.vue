@@ -31,7 +31,7 @@ const modifiedLabel = computed(() => {
 
 <style scoped>
 .book-card { display: block; min-width: 0; color: var(--archive-ink); text-decoration: none; }
-.book-card__cover { aspect-ratio: 2 / 3; padding: 22px; display: flex; flex-direction: column; background: url('/pinax-cover-fold.png') center / cover; border-radius: 3px 6px 6px 3px; color: #f6f3ea; box-shadow: 0 3px 8px #10223720; }
+.book-card__cover { aspect-ratio: 2 / 3; padding: 22px; display: flex; flex-direction: column; background: url('../../assets/pinax-cover-fold.png') center / cover; border-radius: 3px 6px 6px 3px; color: #f6f3ea; box-shadow: 0 3px 8px #10223720; }
 .book-card__imprint { font-size: 10px; letter-spacing: .12em; margin-top: 10px; color: inherit; opacity: .75; }
 .book-card__cover strong { flex-shrink: 0; margin: 0; font: 600 25px/1.35 var(--font-serif); overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .book-card__details h3 { margin: 18px 0 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 20px; font-weight: 600; }

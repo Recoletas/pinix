@@ -26,6 +26,10 @@ async function writeAndShare({ data, filename, mimeType, encoding }) {
     await Share.share({ title: safeFilename(filename), url: uri.uri, dialogTitle: '导出作品' })
     return { ok: true, handled: true, path, mimeType }
   } catch (error) {
+    if (error.message === 'Share canceled') {
+      await Filesystem.deleteFile({ path, directory: Directory.Cache })
+      return { ok: false, handled: true, canceled: true, error }
+    }
     return { ok: false, handled: true, error }
   }
 }

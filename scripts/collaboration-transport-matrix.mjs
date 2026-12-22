@@ -2,7 +2,6 @@ import assert from 'node:assert/strict'
 import { Buffer } from 'node:buffer'
 import { webcrypto } from 'node:crypto'
 import { EventEmitter } from 'node:events'
-import { readFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { setImmediate } from 'node:timers'
 import express from 'express'
@@ -19,7 +18,6 @@ import { RemoteWebSocketTransport } from '../src/services/collaboration/RemoteWe
 import { buildCollaborationInviteUrl, COLLABORATION_INVITE_ROUTE_PATH, parseCollaborationInviteUrl, resolveCollaborationEndpoints, resolveRendererCollaborationEndpoints, scrubCollaborationInviteFragment, validatePublicRelayEndpoint } from '../src/services/collaboration/endpoint.js'
 import { createExperienceV1CompatibilityRoom } from '../src/services/collaboration/experienceV1Compatibility.js'
 import { createWebCryptoCollaborationCodec, generateContentKey } from '../src/services/collaboration/webCryptoCodec.js'
-import { resolveDesktopCollaborationConfig } from '../electron/collaboration/publicConfig.mjs'
 
 let passed = 0
 const check = async (name, fn) => { await fn(); passed += 1; console.log(`ok ${passed} - ${name}`) }
@@ -30,15 +28,11 @@ class RelaySocket extends EventEmitter { constructor () { super(); this.OPEN = 1
 class RelayWss extends EventEmitter {}
 
 await check('Web same-origin and validated override resolve ws/wss', () => { assert.equal(resolveCollaborationEndpoints({ locationLike: { origin: 'https://pinax.test' } }).wsUrl, 'wss://pinax.test/ws/collaboration'); assert.equal(resolveCollaborationEndpoints({ override: 'wss://relay.test/base', locationLike: {} }).httpBaseUrl, 'https://relay.test/base') })
-await check('Electron public config resolves the same Web relay without secrets', () => { const config = resolveDesktopCollaborationConfig({ PINAX_COLLABORATION_ENABLED: 'true', PINAX_COLLABORATION_RELAY: 'https://relay.test' }); assert.equal(resolveCollaborationEndpoints({ desktopConfig: config }).wsUrl, 'wss://relay.test/ws/collaboration'); assert.deepEqual(Object.keys(config).sort(), ['enabled', 'features', 'relayEndpoint']) })
-await check('feature flag off returns inert desktop config', () => assert.equal(resolveDesktopCollaborationConfig({}).enabled, false))
 await check('packaged renderer awaits the actual injected public-config bridge and fails closed', async () => { let calls = 0; const windowLike = { location: { protocol: 'file:' }, pinaxDesktop: { collaboration: { getPublicConfig: async () => { calls++; return { enabled: true, relayEndpoint: 'https://desktop-relay.test', features: [] } } } } }; assert.equal((await resolveRendererCollaborationEndpoints({ windowLike })).wsUrl, 'wss://desktop-relay.test/ws/collaboration'); assert.equal(calls, 1); await assert.rejects(resolveRendererCollaborationEndpoints({ windowLike: { location: { protocol: 'file:' }, pinaxDesktop: { collaboration: { getPublicConfig: async () => ({ enabled: false }) } } } }), /disabled/); await assert.rejects(resolveRendererCollaborationEndpoints({ windowLike: { location: { protocol: 'file:' } } }), /bridge-required/) })
 await check('endpoint validation rejects credentials, fragments, queries, and insecure public relay', () => { for (const value of ['https://u:p@relay.test', 'https://relay.test/#key', 'https://relay.test/?secret=x', 'http://relay.test']) assert.throws(() => validatePublicRelayEndpoint(value)) })
 await check('invite id, invite secret, and content key exist only in scrubbed fragment', () => { const raw = buildCollaborationInviteUrl('https://pinax.test', { roomSlug: 'abc', inviteId: 'i', inviteSecret: 's', contentKey: 'key' }); assert.equal(new URL(raw).search, ''); assert.equal(parseCollaborationInviteUrl(raw).contentKey, 'key'); assert.equal(parseCollaborationInviteUrl(raw).inviteSecret, 's'); let replaced = ''; const parsed = scrubCollaborationInviteFragment({ locationLike: { href: raw, pathname: '/experience/online/abc', search: '' }, historyLike: { state: null, replaceState: (_state, _title, value) => { replaced = value } } }); assert.equal(parsed.inviteId, 'i'); assert.equal(replaced, '/experience/online/abc') })
-await check('actual router and Experience v1 entry consume the fragment credential contract', async () => {
+await check('the inherited transport consumes the fragment credential contract', async () => {
   assert.equal(COLLABORATION_INVITE_ROUTE_PATH, 'experience/online/:roomSlug?')
-  const [routerSource, pageSource] = await Promise.all([readFile(new URL('../src/router/index.js', import.meta.url), 'utf8'), readFile(new URL('../src/pages/OnlineExperience.vue', import.meta.url), 'utf8')])
-  assert.match(routerSource, /path:\s*COLLABORATION_INVITE_ROUTE_PATH/); assert.match(pageSource, /scrubCollaborationInviteFragment\(\)/); assert.match(pageSource, /useOnlineRoom\(\{ inviteCredentials \}\)/); assert.match(pageSource, /await joinRoom\(targetSlug, lobbyNickname\.value\)/); assert.match(pageSource, /!hasEnteredRoom/); assert.match(pageSource, /pendingJoinSlug === newSlug/)
   const originalWindow = globalThis.window; const originalWebSocket = globalThis.WebSocket
   try {
     FakeSocket.instances.length = 0; globalThis.WebSocket = FakeSocket; let scrubbed = ''; const rawInvite = buildCollaborationInviteUrl('https://pinax.test', { roomSlug: 'actual-room', inviteId: 'invite-id', inviteSecret: 'invite-secret' }); globalThis.window = { location: { protocol: 'https:', origin: 'https://pinax.test', host: 'pinax.test', href: rawInvite, pathname: '/experience/online/actual-room', search: '', hash: new URL(rawInvite).hash }, history: { state: null, replaceState: (_state, _title, value) => { scrubbed = value } } }

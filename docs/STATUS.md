@@ -1,25 +1,23 @@
 # Pinax Mobile 状态
 
-2026-11-06：Core 0.16.0（e56a0bc）已抽取体验/跑团业务：共享运行时状态与动作、完整回合事务、会话/分支恢复、检定/骰点/回执、场景/资源/同伴、主持步骤、观察器及触发流程。gameStore只绑定共享运行时，原服务路径转发或注入Host端口。状态容器、浏览器存储/去抖、Web Locks、安全随机源、模型通道与页面事件留Host；保留原ID、存储键和版本，不迁作者数据。本轮Web/Pinix verify:full均exit0（30文件290例 / 20文件200例），两端跑团315项与会话故障矩阵20项通过；Core85例、245模块Node独立导入、静态检查和隔离npm消费通过。两端真实浏览器验证离线生成/重试、冻结骰点、刷新恢复、失败分支隔离与取消落盘；Pinix mobile:check/build/sync通过。未做APK/真机或真实模型质量验收。本批体验/跑团已不再保留Host业务副本；SQLite派生目录应用接线仍未启用，属于后续平台工作。Next未改，未推送/部署或重启用户服务。
-
-更新时间：2026-09-23
+更新时间 2026-12-20
 
 ## 当前基线
 
-- 本轮任务已实施：与 Web 相同的 `core:dev/restore/status/update` 命令已接，说明见[Core开发与更新](./engineering/core-development.md)。两端隔离工作流及Vite源码读取通过；实际Core0.16固定包更新/源码导入/恢复通过；本端verify:full exit0（20文件200例）、mobile:check 22/22、定向lint exit0。不改原生/业务存储，固定依赖仍0.16，未推送或重启服务。
+- Pinix 社区开发树 `feat/fandom-community`，起点 `d679ff9139f441ed993bef45e4f6b6753dd8459f`。移动生产入口为 `src/community/main.js`，PWA 与 Android 同用 Vue 页面。原写作回归入口只在开发环境下通过 `--mode authoring-smoke` 加载。
+- 桌面 F 版、移动端、独立社区服务均固定 `@pinax/core 0.52.2-pinix.5`，独立 Core 提交 `1e6a963f5e62017975724c5ef0c060b1c8118d30`。服务依赖在 `community/` 独立安装。
+- [试用手册](src/community.md) · [本地服务与构建](community-development.md) · [端侧与服务职责](architecture.md) · [上游来源](reuse-ledger.md)
+- 本机开发树 `~/pinix-community`。社区 5182，文字试读 5197，图文理解 5198，试画 5199。仅监听回环地址。可用 `~/.local/share/pinix-dev/start-community.sh` 手动启动。Pinix 的 origin 独立，pinax-upstream 只作对照。
 
-- 仓库：`/home/recoletas/Pinax`
-- 基线主线：`main`（Pinix 单根提交主线，不跟踪 Pinax 上游分支）
-- 当前工作分支：`chore/android-trim-tooling`（与 `origin` 同步；PR 尚未创建/合并）
-- 上游：`pinax-upstream` → `https://github.com/Recoletas/Pinax.git`
-- 推送远端：`origin` → `git@github.com:Recoletas/pinix.git`
-- 继承提交：`c70c3b4ae21ab4aa537227b73e2b20c2aa02824e`
-- 当前写锁：集成维护者；本轮文档整理只改当前状态、计划、架构/复用/验证和团队入口，不改业务代码与平台合同
-- 当前任务：集成维护者；上游优化同步、Android seam、桌面工具精简和文档收敛已提交为 `7d432b7` 并推送 `origin/chore/android-trim-tooling`；等待 PR review/合并。后续新工作从最新 `main` 单独开分支。
-- 禁止：向 `pinax-upstream` push；改写 `origin`、部署、付费调用、换许可证或商店发布均需维护者明确处理
 - 历史策略：按维护者决定，Pinix `main` 从单一根提交开始；上游来源通过固定 SHA、许可、通知和复用台账追踪
 
 ## 已实施
+
+- [N0 夜读](http://127.0.0.1:5183/) · [浅色首页](screenshots/pinix-night-home.png) · [深色文末](screenshots/pinix-night-ending.png)。三组故事独立试读。运行 `npm run build:reading` 后可离线打开 `out/reading/index.html`，常规社区与 Android 保持原入口。
+- 选章发布、版本血缘、事实和配图可见性、段评与治理、世界档案、多级二创、私人试读与交换包。登录与发布数据落在 PostgreSQL。试读样章与用户稿件分开。
+- M6–M16 已在本机启用。[同人圈界面](screenshots/pinix-fandom.png) · [本机试用](http://127.0.0.1:5182/#/worlds)。12 个预置圈、14 篇同人短篇与 2 幅插画。可从原句、人物、地点或插画起笔，按圈联动或单独发布，回 F 版查看段评、收入参考与采纳设定。
+- PostgreSQL 006–008 已应用。核对原有 6 部作品与 3 条游客进度，重放示例新增 0 篇。迁移前的数据库与页面备份在 `~/.local/share/pinix-dev/before-fandom.A8T7hL/`。仅回退页面可保留数据库，整库还原会覆盖迁移后新增的作品与进度。
+- 移除移动工作树中的 Electron 与四个停用页面。以下保留共享模块的既有工作记录。
 
 - 从固定 Pinax 基线导入完整源码树后压为独立根提交，无 Git alternates；源仓库未修改。
 - 继承业务源码、server/shared、测试、文档和 canonical skills；已移除 Electron 打包依赖及旧固定路径部署工具，保留有消费者的迁移/兼容模块。
@@ -35,29 +33,32 @@
 
 | 项目 | 状态 |
 |---|---|
+| 2026-12-20 夜读 · Web 分线验证 | `npm run verify:reading` 退出 0。断网阅读三组样篇、按段续读、关闭大图与初始搜索通过。真人试读待验证。 |
+| 2026-12-17 [《一封退信》第六段](screenshots/pinix-reader.png) | 5182 的新旧样图地址均返回 1536 像素宽原图。Windows Edge 旧缓存升级保留另一标签的草稿，断图重试不挪动正文。Android 16 模拟器放大后返回原位。两端 18 px 正文中句号和后引号合宽约 27.5 px。 |
+| 2026-12-20 组合验证 | 本工作树 `feat/fandom-community` 基于 `d679ff9139`，桌面 `main` 基于 `f2ddd2ee5a`，含两端未提交改动。两仓 `npm run verify:full` 均退出 0，Pinix 20 文件 200 项，桌面 30 文件 290 项，存量 lint 警告分别 2、4 条。 |
+| 2026-12-20 社区与桌面 | `npm --prefix community run verify -- --browser --desktop ../pinax` 退出 0。7 组网页、1 组跨端、13 组服务端场景通过。使用模拟桌面桥与固定模型响应，3 个隔离 PostgreSQL 库已清理。 |
+| 2026-12-20 发布页面 | 320、390 像素、横屏及亮暗主题。旧网页更新期间保留打开的页面，刷新后同人圈可用，离线重开可读两幅插画。 |
+| 2026-12-20 Android 构建 | `npm run verify:mobile`、`VITE_PINIX_USB=true npm run mobile:sync`、Android 目录下 `./gradlew --offline -Pkotlin.compiler.execution.strategy=in-process :app:assembleDebug` 和 `apksigner verify --verbose` 均退出 0。调试包为 `android/app/build/outputs/apk/debug/app-debug.apk`，使用 USB 回环，无新增系统权限。 |
+| 2026-12-20 Android 16 模拟器 | 亮暗主题、离线插画与回到关联故事、USB 连接社区、联动查找和游客起稿登录提示通过。未测实体机。 |
+| 2026-12-17 真实模型 | 本机 Qwen2.5-1.5B-Instruct，合成样章经 Android 调用。固定响应和密钥转发另在 HTTP 场景验证 |
+| 2026-12-17 插图与图文任务 | 320、390 像素和横屏、亮暗色、图像失败与重试、同段换图、长条切页、地图选点、旧版撤权及下架图址。模拟服务核对调用次数、402 退款和断网取回。F 版验证从公开包导入、移动配图、重开、再发布和原稿绑定。 |
+| 2026-12-17 Android 16 图文 | 系统相册、3 倍双指缩放、系统返回、模拟组合输入、切断 USB 端口后重试保存、导出与取消分享。首次选图曾遇连接失败，重试及后续选图通过。 |
+| 2026-12-17 本机模型 | Qwen3-VL-2B 图文对照与视角试读，DreamShaper8-LCM 文字、参考图试画。[Android 试画](screenshots/pinix-illustration.png) 用时 68 秒，采用后重开在所选段。 |
 | 2026-09-23 `npm run verify:full` | 通过；20/20 文件、200/200 用例，Web 与文档构建、架构体积/结构门禁通过 |
 | 2026-09-23 `mobile:check` / `mobile:sync` | 通过；22/22 检查，5 个原生插件同步 |
 | 原生快照合同 | 通过；双槽最新 revision 恢复断言并入既有测试（Vitest） |
 | 无 Key 作者 / 工作区备份 smoke | 通过；合成数据浏览器流程；不代表设备原生写盘 |
 | 上下文/流式/恢复 fixture | 合同通过；context 6/6，SSE/tool/error 与 abort/late-result |
 | UI 自动审计 | 历史记录：55 截图、0 console、0 scenario；20 个继承 a11y 告警未修 |
-| APK build | 未测：WSL 无 Java；Windows PATH 为 Java 8 JRE；已检查位置未发现可用 JDK 21 / Android SDK |
-| Android 真机、中文 IME、系统强杀 | 未测：无设备环境 |
-| 真实模型移动链 | 未测：本轮未读取 Key、未调用付费渠道 |
+| Android 实体机、中文输入法、系统回收 | 无实体机。已在 Android 16 模拟器通过强制停止进程和重新启动 |
 
 ## 最高风险
 
-1. 双槽快照已接正文关键确认点，但世界书和所有旧调用者尚未逐一提升为显式异步提交回执；大体量二进制媒体与密钥配置有意排除，不能宣传完整原生事务或全量媒体恢复。
-2. Capacitor WebView 对 Tiptap 的中文组合输入、长按、键盘和系统返回仍需真机验证。
-3. API origin 已统一主要调用面，仍需在后续新增 endpoint 时由 `mobile-platform-workflow` 门禁防止回流相对地址。
-4. Android 包名、品牌、JDK 21/SDK 工具链、签名和团队授权待落实；origin 已关联 Pinix。
-5. UI audit 的既有告警：散文页五档宽度各 1 个裁切；漫画、结构化设定、地图空态五档宽度键盘不可达。它们不是本轮新增，但属于移动打磨待办。
-6. 2026-09-16 全量验证首次出现世界书草稿切换断言失败（origin/geography），未改代码复跑通过；间歇原因待单独定位，详见 LOG。
+1. 真实设备输入法、系统强杀、照片和文件选择器仍需设备验收。显示「本地已存」的草稿仅限原设备和账号恢复，显示「已保存」后才适合跨设备继续。
+2. 稿件中的文字与图片由作者选择公开。图片中已绘出的秘密无法按地点单独裁切，发布前需核对底图和题图。
+3. 本机图文模型能分辨暖灯和天窗日光，追问燃料时有时把原文当成可见证据。试画保留建筑细节的能力有限。作者自行判断，结果不会写入世界档案。
 
 ## 下一步领取
 
-- M1 编辑体验：真实 Android 中文 IME、长章、前后台和焦点回位，修至少一个实测问题。
-- M2 资料联动：正文→人物/设定编辑→返回原选区；验证设定保存的 durable 状态。
-- M3 AI 呈现：手机本次参考/来源/候选审阅与迟到结果，不另造 loop。
-- M4 平台质量（下一优先）：在同一 OS 配好 JDK 21 + Android SDK 36 → 构建 debug APK → 安装一台设备 → 按验收模板测恢复、中文 IME、前后台及备份；逐级记录证据，不跳级宣称通过。
-- M5 产品横评：作家助手、纯纯写作、Novelist 使用同一合成稿件记录步骤和失败。
+- [夜读观察](community-development.md#夜读原型-n0)交给受邀读者自由选择第一篇。正式社区从 N1 可见范围开始，先回归《米花町的猫头鹰不送死信》的标签与搜索。
+- 实体机核对中文输入法、首次选图与后台恢复。安排受邀作者体验配图、分叉和回流，记录首次卡住的步骤。后续按试用反馈排序朗读、分镜和视频。

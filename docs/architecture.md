@@ -1,5 +1,29 @@
 # Pinax Mobile 架构
 
+## 社区运行边界
+
+| 入口 | 所有权和数据流 |
+| --- | --- |
+| `prototype/reading/main.js` | N0 单文件试读。构建时由 `issue.js` 选取公开样篇和本地接续片段。浏览器用 `pinix.reading.sample.v1` 存储字号、主题、收藏和停读段落。独立入口无登录、数据库、接口请求和 Service Worker。 |
+| `src/community/main.js` | Vue 路由、F 版样式、PWA 或 Capacitor 生命周期。页面和原生壳共用一套业务入口。 |
+| `state.js`、`useDraft.js`、`useDraftReferences.js` | 会话按服务隔离。服务确认版本后更新草稿，冲突时可另存。选择视角只缩小参考范围。 |
+| `src/platform/network/communitySession.js`、`community/server/auth.mjs` | 同源 PWA 使用 Better Auth 的 HttpOnly Cookie 和当前账号校验。Android 的令牌按社区地址存入系统密钥保护的存储。跨域网页预览的会话限于当前标签页。 |
+| `community/server/index.mjs` | Express 在 `/api/community` 挂载路由与身份识别。Better Auth 管理登录，PostgreSQL 持有用户公开资料、授权和作品。 |
+| `publish.mjs`、`catalog.mjs`、`reading.mjs` | 作品指向最新版本。每个版本绑定原作和直接父版本，正文按章节保存。精确到引句的锚点随版本冻结。按读者、原作进度与分支起点投影。 |
+| `community/fandoms.mjs`、`src/community/fandomDirectory.js` | 圈名、别名、分类及作品列表。一个版本可属于多个圈。圈内列表从读者可见的作品投影，故事版本、作者及授权仍按作品管理。 |
+| `writing.mjs`、`media.mjs` | 私有草稿和候选隔离。服务端组装已授权试读材料，个人密钥只交给当次上游。图像规范化后存储，投影下发有期限的文件链接。 |
+| `visualInputs.mjs`、`visualJobs.mjs`、`visualModels.mjs` | 根据草稿修订号、原句摘要和来源授权取材。对照、带图试读、试画分别装配请求。任务按账号和请求编号去重，采用时才生成可发布的图像。 |
+| `Reader.vue`、`ReadingBar.vue`、`useReaderPictures.js`、`Atlas.vue` | 正文和大图读取相同的可见次序。纯图页检查必要画面与页尾。地图只接收已公开的地点和底图。 |
+| `social.mjs`、`governance.mjs` | 关系、列表、评论、通知、审核、申诉、可选阅读观察。观察样本不参与推荐权重。 |
+| `adoption.mjs`、`exchange.mjs` | 桌面选择授权条目后写入作品，社区收到回执再通知作者。导出按最新权限和阅读范围裁切。 |
+| `@pinax/core/contracts/communityPublication`、`communityPictures`、`communityTavern` | 共享公开字段、身份揭示、署名清单、单作品交换和角色卡契约。桌面发起端自行读取本机作品，社区拿不到文件夹权限。 |
+
+数据库入口见 `community/server/database.mjs`。001 建立读者、版本、正文、草稿和社区关系，002 增加设定采纳记录，003 增加自愿提供的阅读样本，004 增加图片尺寸与缩略图，005 增加私人图文任务与分项额度，006 增加草稿写入标识、内容指纹和停读位置，007 记录插画位置并索引段评，008 登记同人圈的名称写法。浏览器缓存只预存应用静态资源与独立样章。社区请求走网络。草稿按服务和账号保留本地修改，服务确认相应写入后才清除待同步状态。章节完成和停读位置独立保存。作者可见性、临时阅读和正常阅读记录分开处理。
+
+示例短篇在 `community/fanSamples.mjs`，`community/sampler.mjs` 为独立插画记录对应短篇和版本。封面、底图、插画在 `community/sampleArt.mjs` 登记。网页与 Android 优先使用包内文件。尚未包含新样图的客户端可以从 `/api/community/files/:asset` 读取登记的公开样图。用户作品仍使用签名图址与版本可见性校验。PWA 更新会在预缓存完成后接管后续请求，已打开的编辑页面保留在原处。
+
+以下记录共享写作工作区及原生平台能力。生产路由清单以 `src/community/main.js` 为准。
+
 共享 Core 的日常开发与跨端更新见 [Core 开发与更新](./engineering/core-development.md)。
 
 ## 原则与边界

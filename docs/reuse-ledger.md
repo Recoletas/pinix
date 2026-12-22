@@ -2,6 +2,8 @@
 
 ## 随身写作 · 2026-12-22
 
+- P4 与 Pinax F 共用 `shared/privateRelay.js`、`shared/relayText.js` 及 `src/components/community/RelayPanel.vue`。章号解析沿用 F 版 `writingChapterLabels.js`。使用 [node-diff3](https://github.com/bhousel/node-diff3) 4.0.0 按行合并，jsdiff 展示选定结果，含 [MIT 原文](../public/third-party/node-diff3-LICENSE.md)。
+
 - P2 逐文件对齐 Pinax F `9c65b0184e74` 的 `shared/sceneAnchors.js` 和 `src/services/agents/authoring/authoringSceneAnchors.js`。复用 Core 世界书状态、三类本体映射、事实与见闻账本、故事时间、v24 备份。移动端只装配当前作品的事务、场景和切段动作。
 - P3 复用投稿端 `Trial.vue` 的试写请求和 `authoringTextTransaction` 的全文指纹。私稿选段单独校验，核对引用通过 `Intl.Segmenter` 回取原句。沿用现有 Pinia、Dexie、Vant、Zod，未增加模型执行器和运行时依赖。
 

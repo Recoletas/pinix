@@ -35,7 +35,7 @@ export async function exportBook(bookId) {
 
 export async function exportLibrary() {
   const entries = await library.inspectWorld(async (tx) => {
-    const heads = (await tx.list()).filter((item) => item.kind)
+    const heads = (await tx.list()).filter((item) => item.kind && item.kind !== 'relay')
     return Promise.all(
       heads.map(async (head) => ({
         ...(await tx.read(head.key)),

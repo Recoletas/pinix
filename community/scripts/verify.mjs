@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
 import { randomBytes } from 'node:crypto'
-import { readFile } from 'node:fs/promises'
+import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
 import { once } from 'node:events'
 import { execFileSync } from 'node:child_process'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -16,7 +17,7 @@ const desktop = process.argv.indexOf('--desktop')
 if (!journey) {
   const runs = []
   if (process.argv.includes('--browser') || process.env.PINIX_BROWSER === '1') runs.push('mobile')
-  if (desktop !== -1) runs.push('desktop')
+  if (desktop !== -1) runs.push('desktop', 'relay')
   for (const run of runs)
     execFileSync(process.execPath, [...process.argv.slice(1), '--journey=' + run], { stdio: 'inherit' })
 }
@@ -59,7 +60,9 @@ await once(site, 'listening')
 const port = String(site.address().port)
 await new Promise((done) => site.close(done))
 dbURL.pathname = '/' + database
+const privateDir = await mkdtemp(resolve(tmpdir(), 'pinix-relay-'))
 Object.assign(process.env, {
+  PINIX_PRIVATE_DIR: privateDir,
   DATABASE_URL: dbURL.href,
   COMMUNITY_ORIGIN: 'http://127.0.0.1:' + port,
   PORT: port,
@@ -131,17 +134,18 @@ try {
       const { checkMobile } = await import('./mobile.mjs')
       await checkMobile(fixture)
     } else {
-      assert.equal(journey, 'desktop')
+      assert(['desktop', 'relay'].includes(journey))
       const root = process.argv[desktop + 1]
       assert(root && desktop >= 0, '请在 --desktop 后提供本地 Pinax 仓库位置')
       const entry = pathToFileURL(resolve(root, 'scripts/ci/pinix-exchange.mjs'))
       const { verifyPinixDesktop } = await import(entry.href)
-      await verifyPinixDesktop(fixture)
+      await verifyPinixDesktop({ ...fixture, relay: journey === 'relay' })
     }
   }
 } finally {
   provider.close()
   if (server) await new Promise((done) => server.close(done))
+  await rm(privateDir, { recursive: true, force: true })
   if (db) await db.end()
   if (created) await admin.query('DROP DATABASE "' + database + '"')
   await admin.end()

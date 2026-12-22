@@ -1,6 +1,7 @@
 import { log, error as logError } from 'node:console'
 import { adoptionRoutes } from './adoption.mjs'
 import { writingRoutes } from './writing.mjs'
+import { privateRoutes, startPrivateExpiry } from './privateRelay.mjs'
 import { exchangeRoutes } from './exchange.mjs'
 import { socialRoutes } from './social.mjs'
 import { governanceRoutes } from './governance.mjs'
@@ -62,7 +63,7 @@ router.get('/health', async (_req, res) => {
   res.json({
     ok: true,
     inviteRequired: Boolean(env.PINIX_INVITE_CODE),
-    capabilities: ['fandoms', 'reader-anchors', 'creator-studio'],
+    capabilities: ['fandoms', 'reader-anchors', 'creator-studio', 'private-relay'],
   })
 })
 router.use(express.json({ limit: '8mb' }))
@@ -84,6 +85,7 @@ socialRoutes(router)
 governanceRoutes(router)
 fileRoutes(router)
 writingRoutes(router)
+privateRoutes(router)
 adoptionRoutes(router)
 exchangeRoutes(router)
 router.post('/publish', async (req, res) => res.json(await publish(req)))
@@ -113,6 +115,7 @@ app.use((error, req, res, _next) => {
   res.status(500).json({ error: '社区服务未能完成请求。' })
 })
 await migrate()
+await startPrivateExpiry()
 export const server = app.listen(Number(env.PORT || 5182), env.PINIX_HOST || '127.0.0.1', () =>
   log('Pinix community', env.COMMUNITY_ORIGIN),
 )

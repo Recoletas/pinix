@@ -4,7 +4,9 @@
 
 ## 当前基线
 
-- `feat/mobile-world-writing` · P2、P3 可从「写作 → 打开章节 → 设定 / 助手」试用。作品绑定、设定与见闻由本机写作库管理，核对默认离线，试写仅发送作者确认的材料。见[用法](src/community.md#写到一个人时查设定)和[回归](community-development.md#场景与选段)。双端接力待接入。
+- `feat/private-relay` · [私稿接力](src/community.md#从电脑接着写)已跑通 Android 16 模拟器和 Windows F 版隔离工程。初次从电脑选择末章发出。服务需要 009 迁移，见[验证与清理范围](community-development.md#私稿接力)。
+
+- `feat/mobile-world-writing` · P2、P3 可从「写作 → 打开章节 → 设定 / 助手」试用。作品绑定、设定与见闻由本机写作库管理，核对默认离线，试写仅发送作者确认的材料。见[用法](src/community.md#写到一个人时查设定)和[回归](community-development.md#场景与选段)。
 
 - `feat/offline-writing-p0` · 从 `c53bb1d` 开始。P0 已通过本地联调，P1 先用文本框试写，中文输入法仍待实体机验收。日常包和输入对照包可分开安装，见[构建与实测](community-development.md)。
 
@@ -72,4 +74,4 @@
 ## 下一步领取
 
 - P1 用实体机对比系统拼音和第三方拼音在文本框、Tiptap 上的连打、引号、合段、撤销和后台恢复。记录 WebView 与输入法版本，另验系统强停、相册和文件选择器。
-- P2 接本机设定速查和轻设定卡，见 Pinax 的 `docs/plan/pinix-mobile-writing-plan-20261222.md`。[夜读观察](community-development.md#夜读原型-n0)独立安排。
+- P5 从[夜读样篇](community-development.md#夜读原型-n0)进入正式阅读入口。选章发布继续排除未选内容。

@@ -115,7 +115,7 @@ function services(tx) {
 
 export function createPrivateLibrary(options = {}) {
   const storage = createWritingStorage({ ...options, summarize })
-  const list = () => storage.snapshot(async (tx) => (await tx.list()).filter((h) => h.kind))
+  const list = () => storage.snapshot(async (tx) => (await tx.list()).filter((h) => h.kind && h.kind !== 'relay'))
   const read = (key) => storage.snapshot((tx) => current(tx, key))
 
   function createBook(title, chapterTitle = defaultWritingTitle('chapter', 'zh')) {
@@ -149,6 +149,60 @@ export function createPrivateLibrary(options = {}) {
 
   function rename(bookId, title) {
     return storage.write((tx) => valueOf(services(tx).books.rename(bookId, title)))
+  }
+
+  function receiveChapter({ bookId, local, desired, stamp, asNew, after, order }, buildDocument) {
+    return storage.write(async (tx) => {
+      const { books, chapters } = services(tx)
+      const book = await tx.read(keyFor('book', bookId))
+      const old = await tx.read(chapterKey(bookId, local))
+      if (asNew) {
+        if (old || book?.value?.revision !== order || book?.value?.chapterIds.at(-1) !== after)
+          throw conflict()
+        if (!book) {
+          await valueOf(
+            books.create({
+              id: bookId,
+              title: desired.bookTitle,
+              extra: { chapterIds: [local], revision: 1 },
+            }),
+          )
+        } else {
+          const b = book.value
+          await tx.save(
+            {
+              ...book,
+              value: {
+                ...b,
+                chapterIds: [...b.chapterIds, local],
+                revision: b.revision + 1,
+                updatedAt: time(),
+              },
+            },
+            book,
+          )
+        }
+        await valueOf(
+          chapters.create(bookId, {
+            id: local,
+            title: desired.title,
+            content: desired.body,
+            editorDocument: buildDocument(),
+          }),
+        )
+      } else {
+        if (!book?.value?.chapterIds.includes(local) || old?.value?.revision !== stamp) throw conflict()
+        if (old.value.content === desired.body && old.value.title === desired.title) return
+        await valueOf(
+          chapters.save(bookId, local, {
+            title: desired.title,
+            content: desired.body,
+            editorDocument: buildDocument(old.value.editorDocument),
+            expectedRevision: stamp,
+          }),
+        )
+      }
+    })
   }
 
   function fileNote(head, bookId) {
@@ -323,6 +377,8 @@ export function createPrivateLibrary(options = {}) {
   return {
     list,
     read,
+    receiveChapter,
+    saveDeviceState: (change) => storage.write(change),
     createBook,
     append,
     rename,

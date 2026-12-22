@@ -7,6 +7,7 @@ import {
   Download,
   Ellipsis,
   Images,
+  MonitorSmartphone,
   BookOpen,
   Sparkles,
   List,
@@ -19,6 +20,7 @@ import {
 } from 'lucide-vue-next'
 import { showConfirmDialog } from 'vant'
 import { defaultWritingTitle } from '../../../shared/writingLanguage'
+import { chapterTitleOrdinal, chineseChapterNumber } from '../../services/writing/writingChapterLabels'
 import { library } from '../../services/writing/privateLibrary'
 import { notice, options } from '../state'
 import { displayDate, locationFor, recent } from './locations'
@@ -156,7 +158,13 @@ async function show(name) {
     selection.value = { start: el.selectionStart, end: el.selectionEnd }
     if (!(await flush())) return
     if (name === 'chapters' || name === 'notes') heads.value = await library.list()
-    if (name === 'new') draftTitle.value = defaultWritingTitle('chapter', 'zh', chapters.value.length + 1)
+    if (name === 'new') {
+      const last = chapters.value.at(-1)?.title || ''
+      const number = chapterTitleOrdinal(last)
+      draftTitle.value = number && !/^第\s*\d/u.test(last)
+        ? '第' + chineseChapterNumber(number + 1) + '章'
+        : defaultWritingTitle('chapter', 'zh', (number || chapters.value.length) + 1)
+    }
     if (name === 'rename') draftTitle.value = title.value
     problem.value = ''
     panel.value = name
@@ -301,6 +309,7 @@ async function deleteChapter() {
       <textarea
         class="writing-input"
         ref="input"
+        :readonly="panel === 'new'"
         :aria-label="isNote ? '速记内容' : '章节正文'"
         :placeholder="isNote ? '写下刚刚想到的那句话…' : '从这里落笔…'"
         spellcheck="false"
@@ -399,6 +408,7 @@ async function deleteChapter() {
           <button @click="historyCommand('redo')"><Redo2 />重做</button>
         </div>
         <button v-if="!isNote" @click="show('rename')"><PenLine />修改章名</button>
+        <button v-if="!isNote" @click="router.push({ path: '/writing/relay', query: { book: bookId } })"><MonitorSmartphone />电脑接力</button>
         <button :disabled="!text" @click="copyText">
           <Download />导出{{ isNote ? '速记' : '本章' }} TXT
         </button>

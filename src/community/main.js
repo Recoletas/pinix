@@ -41,6 +41,7 @@ const routes = [
   ['/settings', () => import('./Settings.vue')],
   ['/messages', () => import('./Messages.vue')],
   ['/writing', () => import('./writing/Library.vue')],
+  ['/writing/relay', () => import('./writing/Relay.vue')],
   ['/writing/notes/:noteId', () => import('./writing/Manuscript.vue')],
   ['/writing/:bookId/:chapterId', () => import('./writing/Manuscript.vue')],
   ['/write', () => import('./Write.vue')],
@@ -58,7 +59,7 @@ if (resume === '/writing' || resume?.startsWith('/writing/')) {
 router.afterEach((to, from, failure) => {
   if (failure) return
   if (to.path.startsWith('/writing')) {
-    localStorage.setItem(lastWritingRoute, to.params.noteId && to.query.new ? '/writing' : to.path)
+    localStorage.setItem(lastWritingRoute, to.path === '/writing/relay' || (to.params.noteId && to.query.new) ? '/writing' : to.path)
   } else localStorage.removeItem(lastWritingRoute)
 })
 bindRouter(router)

@@ -67,6 +67,19 @@ function androidBack(e) {
 function esc(e) {
   if (e.key === 'Escape' && ui.panel) ui.panel = ''
 }
+// A close requested offline must also finish if the writer goes back to
+// reading. Only a signed-in session can delete its own pending transfers.
+async function clearPendingRelays() {
+  if (!me.value || preview.value || route.path === '/writing/relay') return
+  const accountId = me.value.id
+  try {
+    const { clearPendingRelays: clear } = await import('./writing/relayConnection')
+    await clear(accountId)
+  } catch (e) {
+    notice('电脑接力清除未完成，可在写作选项中重试。' + e.message)
+  }
+}
+watch(() => me.value?.id, clearPendingRelays)
 watch(
   () => route.matched.length > 0 && !local.value,
   (active) => {
@@ -77,10 +90,12 @@ watch(
 onMounted(() => {
   window.addEventListener('pinax:mobile-back', androidBack, true)
   window.addEventListener('keydown', esc)
+  window.addEventListener('online', clearPendingRelays)
 })
 onBeforeUnmount(() => {
   window.removeEventListener('pinax:mobile-back', androidBack, true)
   window.removeEventListener('keydown', esc)
+  window.removeEventListener('online', clearPendingRelays)
 })
 async function authenticate() {
   busy.value = true

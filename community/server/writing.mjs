@@ -387,6 +387,7 @@ export function writingRoutes(router) {
       [user.id],
     )
     res.json({
+      id: user.id,
       name: user.name,
       worlds,
       fandoms: [...new Set([...circles.map((c) => c.name), ...worlds.flatMap((w) => w.fandoms || [])])],

@@ -81,6 +81,7 @@ export async function runScenarios({ api, base, db, invocations }) {
   const owner = await join('春山', 'spring')
   const writer = await join('林深', 'forest')
   const judge = await join('校者', 'editor')
+  await privateRelay(api, db, await join('接力作者', 'relay'), writer)
   await db.query('UPDATE readers SET moderator=true WHERE name=$1', [judge.name])
   await api(writer, 'moderation', undefined, 403)
   await api(null, 'publish', document, 401)
@@ -1134,4 +1135,81 @@ async function fanPublishing(api, owner, writer, reader, invocations, png) {
   await api(writer, 'visual', { ...draw, id: randomUUID() }, 403)
   await api(writer, 'drafts/remove', draft)
   log('✓ 章首插画起稿、无原句试画、换图保留原出处与撤回跨版参考')
+}
+
+async function privateRelay(api, db, author, other) {
+  const binding = randomUUID(),
+    chapter = randomUUID()
+  const path = 'private/' + binding + '/'
+  const send = (item, status) => api(author, path + 'send', item, status)
+  const receive = (item, side, status) => api(author, path + 'accept', { id: item.id, side }, status)
+  const payload = (body) => ({
+    bookTitle: '接力私稿',
+    title: '第七章',
+    body,
+    units: [{ id: 'unit', nodes: [['node', body.length]] }],
+  })
+  const draft = {
+    id: randomUUID(),
+    chapter,
+    side: 'desktop',
+    base: null,
+    after: null,
+    open: true,
+    payload: payload('钟停了。'),
+  }
+  await api(null, 'private', undefined, 401)
+  const original = await send(draft)
+  assert.deepEqual(await send(draft), original)
+  assert.equal((await api(author, 'private')).used, original.bytes)
+  await send({ ...draft, payload: payload('另一个末尾') }, 409)
+  await send({ ...draft, payload: { ...draft.payload, notes: '不能进入队列' } }, 422)
+  await api(other, path + 'content/' + draft.id, undefined, 404)
+  await api(other, path + 'close', {}, 404)
+  assert.deepEqual(await api(author, path + 'content/' + draft.id), draft.payload)
+  await receive(draft, 'desktop', 409)
+  await receive(draft, 'phone')
+  assert.equal((await receive(draft, 'phone')).status, 'received')
+  await api(author, path + 'content/' + draft.id, undefined, 410)
+  const edit = {
+    id: randomUUID(),
+    chapter,
+    side: 'phone',
+    base: draft.id,
+    after: null,
+    payload: payload('摆锤停了。'),
+  }
+  const next = {
+    ...edit,
+    id: randomUUID(),
+    chapter: randomUUID(),
+    base: null,
+    after: chapter,
+    payload: { ...payload('钟楼里亮着灯。'), title: '第八章' },
+  }
+  await send(edit)
+  await send(next)
+  await receive(next, 'desktop', 409)
+  await receive(edit, 'desktop')
+  assert.equal((await send(edit)).status, 'received')
+  await receive(next, 'desktop')
+  const another = { ...edit, id: randomUUID(), base: edit.id }
+  await send(another)
+  await db.query('UPDATE private_transfers SET bytes=$1 WHERE id=$2', [100 * 1024 * 1024, another.id])
+  await send({ ...next, id: randomUUID(), base: next.id, after: null }, 413)
+  await db.query("UPDATE private_transfers SET expires_at=now()-interval '1 day' WHERE id=$1", [another.id])
+  assert.equal((await api(author, 'private')).used, 0)
+  await send(another, 410)
+  const last = { ...another, id: randomUUID() }
+  await send(last)
+  const before = (await db.query('SELECT * FROM private_transfers WHERE binding=$1', [binding])).rows
+  assert.doesNotMatch(JSON.stringify(before), /钟楼|摆锤|私稿/)
+  assert((await api(author, path + 'close', {})).cleared)
+  assert.equal((await db.query('SELECT * FROM private_transfers WHERE binding=$1', [binding])).rowCount, 0)
+  assert.equal((await api(author, 'private')).bindings.length, 0)
+  await send(draft, 410)
+  await send(last, 410)
+  const { loadTransfer } = await import('../server/privateFiles.mjs')
+  await assert.rejects(loadTransfer(before.find((r) => r.id === last.id)), { httpStatus: 410 })
+  log('✓ 私稿双端接力、拒绝跨账号、续章顺序、配额、重试、到期及关闭后旧回执不可取稿')
 }

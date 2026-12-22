@@ -56,6 +56,7 @@ export async function migrate() {
       '006-m8-continuity.sql',
       '007-reader-anchors.sql',
       '008-fandom-names.sql',
+      '009-private-relay.sql',
     ]) {
       if ((await db.query('SELECT 1 FROM pinix_migrations WHERE id=$1', [script])).rowCount) continue
       await db.query(await readFile(new URL(script, import.meta.url), 'utf8'))

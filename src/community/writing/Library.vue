@@ -11,6 +11,7 @@ import {
   Ellipsis,
   FileInput,
   Images,
+  MonitorSmartphone,
   NotebookPen,
   PenLine,
   Send,
@@ -227,12 +228,13 @@ function importDraft(id) {
         </p>
       </template>
       <button class="quiet local-status" @click="panel = 'more'">
-        仅在本机 · 备份与恢复<ChevronRight />
+        备份、恢复与电脑接力<ChevronRight />
       </button>
     </template>
     <p v-else-if="!problem" class="muted">正在打开本机稿件…</p>
     <Sheet :title="sheetTitle" :show="!!panel" @close="panel = ''">
       <div class="writing-actions" v-if="panel === 'more'">
+        <button @click="router.push('/writing/relay')"><MonitorSmartphone />电脑接力</button>
         <button @click="openImport('file')"><FileInput />导入书稿或备份</button>
         <button :disabled="empty || busy" @click="exportData()"><Download />备份私稿和参考图</button>
         <button v-if="hasLegacy" @click="openImport('legacy')"><NotebookPen />导入旧版本机作品</button>
@@ -240,11 +242,12 @@ function importDraft(id) {
           <NotebookPen />复制待传草稿「{{ d.title || '未命名' }}」
         </button>
         <button @click="router.push('/shelf?tab=草稿')"><Send />社区投稿与草稿</button>
-        <small>私稿只存放在这台设备，切换账号不会上传。卸载或清除数据前，请先把备份保存到应用外。</small>
+        <small>私稿默认只存本机。卸载或清除数据前，请先把备份保存到应用外。</small>
       </div>
       <div class="writing-actions" v-else-if="panel === 'options'">
         <template v-if="selected.kind === 'book'">
           <button @click="editName(false)"><PenLine />修改书名</button>
+          <button @click="router.push({ path: '/writing/relay', query: { book: selected.id } })"><MonitorSmartphone />电脑接力</button>
           <button @click="exportData(selected.id)"><Download />导出全文 TXT</button>
         </template>
         <button v-else-if="books.length" @click="panel = 'file'"><BookOpen />归入作品</button>

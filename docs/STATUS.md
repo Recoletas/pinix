@@ -1,8 +1,10 @@
 # Pinax Mobile 状态
 
-更新时间 2026-12-22
+更新时间 2026-12-23
 
 ## 当前基线
+
+- `feat/private-illustration` · 在章节「参考图」中选择段落并[预览图文](screenshots/pinix-placement.png)。有段后插图的备份使用 v3。「选章发布」单独选图，按公开稿重定位，可在预览中切换读者进度。
 
 - `feat/reader-continuity` · [选读](screenshots/pinix-selection.png)和[接读](screenshots/pinix-continuation.png)进入正式阅读页。探索可按人物、关系、主题找文。写作时从「更多 → [选章发布](screenshots/pinix-release.png)」核对[公开预览](screenshots/pinix-proof.png)。社区端需要 010，样篇库另执行 seed。
 

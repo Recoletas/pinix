@@ -1,6 +1,13 @@
 import { readImageBinaryDimensions } from '../media/browserMediaBinaryStore'
 import { fileFingerprint } from '../storage/backupHash'
 
+// A copy in a note or world card is only a reference to the original.
+export function photoReference(photo) {
+  const reference = { ...photo }
+  delete reference.placements
+  return reference
+}
+
 export async function preparePhoto(blob) {
   if (!/^image\/(jpeg|png|webp|avif|gif)$/i.test(blob.type))
     throw Error('请选择照片或 PNG、WebP、AVIF、GIF 图片。')

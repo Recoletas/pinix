@@ -1,7 +1,10 @@
 <script setup>
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { authorship, roles, policyLabels } from '../../../community/content.mjs'
-import { splitParagraphs } from '@pinax/core/contracts/communityPublication'
+import { archiveAt, splitParagraphs } from '@pinax/core/contracts/communityPublication'
+import { visiblePictures } from '@pinax/core/contracts/communityPictures'
+import ConnectionChoice from '../../components/community/ConnectionChoice.vue'
+import Passage from '../Passage.vue'
 import PublicationLinks from '../../components/community/PublicationLinks.vue'
 import { changes } from '../../services/writing/chapterPublication'
 import { countWritingText } from '../../../shared/writingTextMetrics'
@@ -14,6 +17,36 @@ const rights = computed(() =>
 )
 function when(id) {
   return id ? '读完《' + props.edition.chapters.find((c) => c.id === id)?.title + '》后' : '发布即公开'
+}
+const readThrough = ref('')
+const schedule = computed(() => ({
+  '': '第一次打开',
+  ...Object.fromEntries(props.edition.chapters.map((c) => [c.id, '读完 · ' + c.title])),
+}))
+const illustrated = computed(() => {
+  const work = props.edition
+  const ids = work.chapters.map((c) => c.id)
+  const finished = new Set(ids.slice(0, ids.indexOf(readThrough.value) + 1))
+  const seen = (_, chapter) => finished.has(chapter)
+  const { objects } = archiveAt(work, seen)
+  const slots = new Map()
+  for (const id of new Set(work.images.map((p) => p.chapter || ids[0]))) {
+    for (const pic of visiblePictures(work, id, seen, objects)) {
+      const key = id + ':' + (pic.after ?? -1)
+      if (!slots.has(key)) slots.set(key, [])
+      slots.get(key).push(pic)
+    }
+  }
+  return slots
+})
+function disclosure(pic) {
+  if (!pic.conceal) return when(pic.at)
+  const requirements = new Set([
+    pic.at,
+    ...props.edition.objects.filter((o) => pic.links.includes(o.id)).map((o) => o.at),
+  ])
+  const last = props.edition.chapters.filter((c) => requirements.has(c.id)).at(-1)
+  return when(last?.id) + ' · 随关联档案公开'
 }
 </script>
 <template>
@@ -40,11 +73,21 @@ function when(id) {
     </div>
     <div>
       <h3>正文 · {{ edition.chapters.length }} 章</h3>
-      <details v-for="c in edition.chapters" :key="c.id">
+      <div v-if="edition.images.length" class="row">
+        <small>读者可见的插图</small>
+        <ConnectionChoice v-model="readThrough" label="模拟阅读进度" :items="schedule" />
+      </div>
+      <details v-for="c in edition.chapters" :key="c.id" class="chapter-sample">
         <summary>
           {{ c.title }}<small>{{ countWritingText(c.body).toLocaleString() }} 字</small>
         </summary>
-        <p class="prose-preview" v-for="(line, i) in splitParagraphs(c.body)" :key="i">{{ line }}</p>
+        <template v-for="(line, i) in ['', ...splitParagraphs(c.body)]" :key="i">
+          <p v-if="line" class="prose-preview"><Passage :text="line" /></p>
+          <figure v-for="pic in illustrated.get(c.id + ':' + (i - 1))" :key="pic.placement">
+            <img :src="urls[pic.id]" alt="章节插图" />
+            <figcaption v-if="pic.caption">{{ pic.caption }}</figcaption>
+          </figure>
+        </template>
       </details>
     </div>
     <div>
@@ -86,7 +129,7 @@ function when(id) {
           {{ edition.chapters.find((c) => c.id === pic.chapter)?.title || '第一章' }} ·
           {{ pic.anchor ? '「' + pic.anchor.quote + '」之后' : '章首' }}
           <p>{{ pic.caption }}</p>
-          <small>{{ when(pic.at) }} · {{ pic.reference ? '可作试画参考' : '未开放试画参考' }}</small>
+          <small>{{ disclosure(pic) }} · {{ pic.reference ? '可作试画参考' : '未开放试画参考' }}</small>
         </figcaption>
       </figure>
     </div>
@@ -124,5 +167,10 @@ function when(id) {
 }
 .proof figcaption {
   margin-top: 8px;
+}
+.chapter-sample figcaption {
+  text-align: center;
+  font-size: 14px;
+  color: var(--text-secondary);
 }
 </style>

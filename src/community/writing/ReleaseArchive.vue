@@ -19,6 +19,19 @@ function remove(key) {
   form.value[key] = ''
   if (key === 'map') form.value.mapAt = ''
 }
+function missing(pic) {
+  return pic.links
+    .filter((id) => !assigned.value.some((o) => o.id === id))
+    .map((id) => form.value.archive.find((o) => o.id === id)?.name || '缺失档案')
+}
+function useLayout(pic) {
+  const index = form.value.images.findIndex((p) => p.placement === pic.placement)
+  if (index < 0) form.value.images.push({ ...pic })
+  else {
+    const { at, reference } = form.value.images[index]
+    form.value.images[index] = { ...pic, at, reference }
+  }
+}
 function add(id) {
   form.value.images.push({
     id,
@@ -79,16 +92,43 @@ function add(id) {
       </div>
       <small v-if="pic.anchor">{{ pic.anchor.quote }}</small>
       <ConnectionChoice v-else v-model="pic.chapter" label="插图章节" :items="chapterLabels" />
+      <small v-if="pic.conceal"
+        >需先解锁 · {{ pic.links.map((id) => form.archive.find((o) => o.id === id)?.name).join('、') }}</small
+      >
       <input placeholder="公开图注" aria-label="公开图注" maxlength="300" v-model.trim="pic.caption" />
-      <ConnectionChoice v-model="pic.at" label="插图公开时间" :items="schedule" />
+      <ConnectionChoice
+        v-model="pic.at"
+        label="插图公开时间"
+        :items="pic.conceal ? { ...schedule, '': '跟随档案' } : schedule"
+      />
       <label class="pick"><input type="checkbox" v-model="pic.reference" />允许读者用作试画参考</label>
     </div>
     <small v-if="choices.length">从所选章节的私密参考图中挑选</small>
-    <div class="row pick-art" v-for="{ id } in choices" :key="id">
-      <img :src="urls[id]" alt="" />
-      <button :aria-pressed="form.cover === id" @click="form.cover = id">封面</button>
-      <button @click="add(id)" :disabled="!chapters.length">插图</button>
-      <button :aria-pressed="form.map === id" @click="form.map = id">底图</button>
+    <div v-for="{ id, placements } in choices" :key="id" class="local-art">
+      <div class="row pick-art">
+        <img :src="urls[id]" alt="" />
+        <button :aria-pressed="form.cover === id" @click="form.cover = id">封面</button>
+        <button @click="add(id)" :disabled="!chapters.length">
+          {{ placements.length ? '章首' : '插图' }}
+        </button>
+        <button :aria-pressed="form.map === id" @click="form.map = id">底图</button>
+      </div>
+      <template v-for="pic in placements" :key="pic.placement">
+        <small v-if="!pic.anchor">{{ chapterLabels[pic.chapter] }} · 请回原稿核对插图原句</small>
+        <small v-else-if="missing(pic).length"
+          >按原位置配图需先选择公开档案 · {{ missing(pic).join('、') }}</small
+        >
+        <button
+          v-else-if="!form.images.some((p) => p.placement === pic.placement && p.id === id)"
+          class="place"
+          @click="useLayout(pic)"
+        >
+          <small>{{ chapterLabels[pic.chapter] }} · 第 {{ pic.after + 1 }} 段后</small>
+          <span>{{
+            form.images.some((p) => p.placement === pic.placement) ? '更新为本机配图' : '按原位置配图'
+          }}</span>
+        </button>
+      </template>
     </div>
   </details>
 </template>
@@ -121,5 +161,23 @@ img {
 .pick-art button[aria-pressed='true'] {
   color: var(--accent);
   font-weight: 600;
+}
+.place {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  width: 100%;
+  gap: 12px;
+  padding: 6px 0;
+}
+.place span {
+  color: var(--accent);
+  flex: none;
+}
+.place small {
+  text-align: left;
+}
+.local-art {
+  padding-bottom: 6px;
 }
 </style>

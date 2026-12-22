@@ -1,4 +1,5 @@
 import JSZip from 'jszip'
+import { readPlacement } from './chapterPictures'
 import { normalizeChapterRecord } from '@pinax/core/domain/chapter'
 import { normalizeBookRecord } from '@pinax/core/domain/book'
 import { normalizeNote } from '@pinax/core/domain/note'
@@ -49,16 +50,32 @@ export async function exportLibrary() {
   const assets = new Map()
   const items = entries.map(({ kind, bookId, value, cursor, opened, photos, ledger }) => {
     for (const photo of photos) assets.set(photo.hash, photo)
-    return { kind, bookId, value, cursor, opened, photos: photos.map(rawPhoto), ledger }
+    return {
+      kind,
+      bookId,
+      value,
+      cursor,
+      opened,
+      photos: photos.map((photo) => ({
+        ...rawPhoto(photo),
+        ...(kind === 'chapter' &&
+          photo.placements?.length && {
+            placements: photo.placements.map((p) => readPlacement(p, value.id)),
+          }),
+      })),
+      ledger,
+    }
   })
   for (const [hash, photo] of assets) {
     const blob = await checkedPhoto(await library.readPhoto(photo), photo)
     zip.file('images/' + hash, await blob.arrayBuffer())
   }
-  zip.file(
-    manifest,
-    JSON.stringify({ format: 'pinix-writing', version: items.some((i) => i.ledger) ? 2 : 1, items }),
-  )
+  const version = items.some((i) => i.photos.some((p) => p.placements))
+    ? 3
+    : items.some((i) => i.ledger)
+      ? 2
+      : 1
+  zip.file(manifest, JSON.stringify({ format: 'pinix-writing', version, items }))
   const bytes = await zip.generateAsync({ type: 'uint8array' })
   return exported(
     await downloadBinaryFile(
@@ -189,7 +206,7 @@ async function openArchive(file) {
   const payload = JSON.parse(await zip.file(manifest).async('string'))
   if (
     payload.format !== 'pinix-writing' ||
-    ![1, 2].includes(payload.version) ||
+    ![1, 2, 3].includes(payload.version) ||
     !Array.isArray(payload.items)
   )
     invalid()
@@ -198,7 +215,7 @@ async function openArchive(file) {
     if (!value || !Number.isSafeInteger(value.revision) || value.revision < 0 || !Array.isArray(photos))
       invalid()
     if (kind === 'chapter') row = chapter(value, bookId)
-    else if (kind === 'worldbook' && payload.version === 2 && ledger) row = worldRow(value, bookId, ledger)
+    else if (kind === 'worldbook' && payload.version >= 2 && ledger) row = worldRow(value, bookId, ledger)
     else if (
       kind === 'book' &&
       Array.isArray(value.chapterIds) &&
@@ -213,7 +230,20 @@ async function openArchive(file) {
       if (!/^[a-f0-9]{64}$/.test(photo.hash) || !/^image\/(jpeg|png|webp|avif|gif)$/i.test(photo.type))
         invalid()
     }
-    return { ...row, cursor, opened, photos: photos.map(rawPhoto) }
+    const ids = new Set()
+    const references = photos.map((photo) => {
+      const ref = rawPhoto(photo)
+      if (!photo.placements) return ref
+      if (kind !== 'chapter' || payload.version !== 3 || !Array.isArray(photo.placements)) invalid()
+      ref.placements = photo.placements.map((item) => {
+        const image = readPlacement(item, value.id)
+        if (ids.has(image.placement)) invalid('同一章的插图位置重复。')
+        ids.add(image.placement)
+        return image
+      })
+      return ref
+    })
+    return { ...row, cursor, opened, photos: references }
   })
   return { rows, zip }
 }

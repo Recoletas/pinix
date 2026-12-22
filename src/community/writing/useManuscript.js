@@ -2,6 +2,7 @@ import { computed, nextTick, onMounted, onBeforeUnmount, ref, shallowRef } from 
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
 import { countWritingText } from '../../../shared/writingTextMetrics'
 import { library, blankNote, keyFor, chapterKey } from '../../services/writing/privateLibrary'
+import { photoReference } from '../../services/writing/privatePictures'
 import { downloadTextFile } from '../../utils/download'
 import { notice } from '../state'
 import { locationFor, lastWritingRoute } from './locations'
@@ -303,7 +304,7 @@ export function useManuscript() {
       const saved = await library.save(blankNote(), {
         content: text.value,
         title: '',
-        photos: photos.value,
+        photos: photos.value.map(photoReference),
         originals,
         cursor: position(),
       })

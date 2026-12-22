@@ -1,7 +1,9 @@
 import { ref, onBeforeUnmount, watch } from 'vue'
 import { library, chapterKey } from '../../services/writing/privateLibrary'
 import { api } from '../state'
-import { manuscript } from '../../../shared/publicManuscript'
+import { identity, manuscript } from '../../../shared/publicManuscript'
+import { splitParagraphs } from '@pinax/core/contracts/communityPublication'
+import { pictureIndex, placePicture } from '@pinax/core/contracts/communityPictures'
 import { countWritingText } from '../../../shared/writingTextMetrics'
 
 export const imageKeys = (body) => [
@@ -41,9 +43,26 @@ export function useReleaseImages(book, form, error) {
           rows.map((r) => [r.id, countWritingText(manuscript(r.value, r.value.content))]),
         )
         for (const row of rows) {
+          const lines = splitParagraphs(manuscript(row.value, row.value.content))
           for (const photo of row.photos) {
             const id = 'local-' + photo.hash
-            if (!candidates.has(id)) candidates.set(id, { id, photo })
+            if (!candidates.has(id)) candidates.set(id, { id, photo, placements: [] })
+            for (const source of photo.placements || []) {
+              const links = source.links.map((k) => identity(book.value, k))
+              const pic = {
+                id,
+                placement: identity(book.value, source.placement),
+                chapter: identity(book.value, row.id),
+                caption: source.caption,
+                links,
+                at: '',
+                reference: false,
+                conceal: links.length > 0,
+              }
+              const after = pictureIndex(lines, source)
+              if (after >= 0) placePicture(pic, lines, after)
+              candidates.get(id).placements.push(pic)
+            }
           }
         }
         for (const id of local.keys()) if (!candidates.has(id)) release(id)

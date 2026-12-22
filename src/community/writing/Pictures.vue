@@ -16,6 +16,7 @@ const picker = ref(null),
   error = ref(''),
   index = ref(0)
 const urls = ref({})
+defineExpose({ urls, showPhoto })
 let alive = true
 function showPhoto(i) {
   index.value = i
@@ -71,7 +72,9 @@ async function remove(item) {
   try {
     await showConfirmDialog({
       title: '移除这张图？',
-      message: '其他位置引用的图片会保留。',
+      message: item.placements?.length
+        ? '同时撤下本章 ' + item.placements.length + ' 处配图。其他章节的引用会保留。'
+        : '其他位置引用的图片会保留。',
       confirmButtonText: '移除',
     })
   } catch {
@@ -89,23 +92,26 @@ async function remove(item) {
 <template>
   <template v-if="apply">
     <input ref="picker" type="file" hidden accept="image/*" aria-label="选择私密参考图" @change="selected" />
-    <p class="muted">只存本机，正文和投稿不会附带这些图片。</p>
+    <p class="muted">只存本机，发布时另选公开图片。</p>
   </template>
   <p v-if="error" role="alert">{{ error }}</p>
-  <div v-for="(photo, i) in photos" :key="photo.id" class="row photo">
-    <button
-      class="open-photo"
-      :aria-label="'预览参考图 ' + (i + 1)"
-      :disabled="!urls[photo.hash]"
-      @click="showPhoto(i)"
-    >
-      <img v-if="urls[photo.hash]" :src="urls[photo.hash]" alt="" />
-      <small>{{ photo.width }} × {{ photo.height }}</small>
-    </button>
-    <button v-if="apply" :aria-label="'移除参考图 ' + (i + 1)" @click="remove(photo)" :disabled="busy">
-      <Trash2 />
-    </button>
-    <slot v-else :photo="photo" :index="i" />
+  <div v-for="(photo, i) in photos" :key="photo.id" class="photo">
+    <div class="row">
+      <button
+        class="open-photo"
+        :aria-label="'预览参考图 ' + (i + 1)"
+        :disabled="!urls[photo.hash]"
+        @click="showPhoto(i)"
+      >
+        <img v-if="urls[photo.hash]" :src="urls[photo.hash]" alt="" />
+        <small v-if="!$slots.layout">{{ photo.width }} × {{ photo.height }}</small>
+      </button>
+      <slot :photo="photo" :index="i" :url="urls[photo.hash]" :busy="busy" />
+      <button v-if="apply" :aria-label="'移除参考图 ' + (i + 1)" @click="remove(photo)" :disabled="busy">
+        <Trash2 />
+      </button>
+    </div>
+    <slot name="layout" :photo="photo" :url="urls[photo.hash]" />
   </div>
   <button v-if="apply" class="action" :disabled="busy" @click="picker.click()">
     <ImagePlus />{{ busy ? '正在保存' : '从相册添加' }}

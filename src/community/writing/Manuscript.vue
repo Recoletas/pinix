@@ -34,6 +34,7 @@ import './writing.css'
 const router = useRouter()
 const WorldLookup = defineAsyncComponent(() => import('./WorldLookup.vue'))
 const ManuscriptTrial = defineAsyncComponent(() => import('./ManuscriptTrial.vue'))
+const ChapterPictures = defineAsyncComponent(() => import('./ChapterPictures.vue'))
 const tool = ref(null)
 const selection = shallowRef(null)
 const {
@@ -94,7 +95,7 @@ const panelTitle = computed(
       new: '新建章节',
       notes: '插入速记',
       more: isNote ? '速记' : '本章',
-      pictures: '私密参考图',
+      pictures: tool.value?.title || '私密参考图',
       world: tool.value?.title || '本书设定',
       trial: tool.value?.title || '助手',
     })[panel.value],
@@ -162,9 +163,10 @@ async function show(name) {
     if (name === 'new') {
       const last = chapters.value.at(-1)?.title || ''
       const number = chapterTitleOrdinal(last)
-      draftTitle.value = number && !/^第\s*\d/u.test(last)
-        ? '第' + chineseChapterNumber(number + 1) + '章'
-        : defaultWritingTitle('chapter', 'zh', (number || chapters.value.length) + 1)
+      draftTitle.value =
+        number && !/^第\s*\d/u.test(last)
+          ? '第' + chineseChapterNumber(number + 1) + '章'
+          : defaultWritingTitle('chapter', 'zh', (number || chapters.value.length) + 1)
     }
     if (name === 'rename') draftTitle.value = title.value
     problem.value = ''
@@ -401,6 +403,13 @@ async function deleteChapter() {
           </button>
         </div>
       </template>
+      <ChapterPictures
+        v-else-if="panel === 'pictures' && !isNote"
+        ref="tool"
+        :chapter="entry"
+        :selection="selection"
+        :apply="updatePhotos"
+      />
       <Pictures v-else-if="panel === 'pictures'" :photos="photos" :apply="updatePhotos" />
       <div v-else-if="panel === 'more'" class="writing-actions">
         <small>{{ count.toLocaleString() }} 字</small>
@@ -409,8 +418,20 @@ async function deleteChapter() {
           <button @click="historyCommand('redo')"><Redo2 />重做</button>
         </div>
         <button v-if="!isNote" @click="show('rename')"><PenLine />修改章名</button>
-        <button v-if="!isNote" @click="router.push({ path: '/writing/relay', query: { book: bookId } })"><MonitorSmartphone />电脑接力</button>
-        <button v-if="!isNote" @click="router.push({path:'/writing/release/'+encodeURIComponent(bookId),query:{chapter:chapterId}})"><Send/>选章发布</button>
+        <button v-if="!isNote" @click="router.push({ path: '/writing/relay', query: { book: bookId } })">
+          <MonitorSmartphone />电脑接力
+        </button>
+        <button
+          v-if="!isNote"
+          @click="
+            router.push({
+              path: '/writing/release/' + encodeURIComponent(bookId),
+              query: { chapter: chapterId },
+            })
+          "
+        >
+          <Send />选章发布
+        </button>
         <button :disabled="!text" @click="copyText">
           <Download />导出{{ isNote ? '速记' : '本章' }} TXT
         </button>

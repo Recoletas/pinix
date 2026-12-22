@@ -3,6 +3,7 @@ import { createWorldbookStateModule } from '@pinax/core/worldbook/worldbookState
 import { WORLD_ENTRY_TYPES } from '@pinax/core/domain/worldObjectTypes'
 import { upsertSceneAnchor } from '../agents/authoring/authoringSceneAnchors'
 import { library, chapterKey, worldKey, keyFor } from './privateLibrary'
+import { photoReference } from './privatePictures'
 import { locatePassage, worldPosition, scopeFor } from './worldPassages'
 import { MAX_AUTHORING_PRESENT_CHARACTERS, sceneStoryAt } from '../../../shared/sceneAnchors'
 import { effectiveEvents, eventClock } from '@pinax/core/memory/ledger/knowledgeReplay'
@@ -157,7 +158,7 @@ export function setReference({ target }, entry, hash) {
     if (hash && !photos.has(hash)) throw Error('参考图已移除。')
     await mutate(row, entry.id, { referenceHash: hash })
     const used = new Set(row.value.entries.map((e) => e.referenceHash).filter(Boolean))
-    row.photos = [...photos.values()].filter((photo) => used.has(photo.hash))
+    row.photos = [...photos.values()].filter((photo) => used.has(photo.hash)).map(photoReference)
   })
 }
 

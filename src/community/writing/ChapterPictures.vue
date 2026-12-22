@@ -1,0 +1,319 @@
+<script setup>
+import { computed, nextTick, ref, shallowRef, watch } from 'vue'
+import { ArrowDownToLine, ArrowLeftRight, BookOpen, ChevronRight, Undo2 } from 'lucide-vue-next'
+import { atParagraph, layoutOf, positioned, withPlacement } from '../../services/writing/chapterPictures'
+import Pictures from './Pictures.vue'
+import Passage from '../Passage.vue'
+
+const props = defineProps({ chapter: Object, selection: Object, apply: Function })
+const tab = ref(''),
+  focus = ref(null),
+  gallery = ref(),
+  busy = ref(false),
+  error = ref('')
+const panel = ref(),
+  previous = shallowRef(),
+  draft = ref(),
+  entries = shallowRef([]),
+  search = ref('')
+const layout = computed(() => layoutOf(props.chapter.value, props.selection))
+const photos = computed(() => props.chapter.photos)
+const all = computed(() => positioned(layout.value, photos.value))
+const pages = computed(() => {
+  const result = layout.value.lines.map((line, index) => ({ index, line, images: [] }))
+  for (const p of all.value) if (p.index >= 0) result[p.index].images.push(p)
+  return result
+})
+const active = computed(() => all.value.find((p) => p.image.placement === focus.value))
+const recent = computed(() => photos.value.find((p) => p.id === previous.value?.id))
+const atCaret = (photo) =>
+  layout.value.selected >= 0 &&
+  all.value.find((p) => p.index === layout.value.selected && p.photo.id === photo.id)
+const unresolved = (photo) => all.value.find((p) => p.index < 0 && p.photo.id === photo.id)
+const current = computed(() => layout.value.lines[layout.value.selected])
+const title = computed(
+  () => ({ read: '图文预览', edit: '编辑配图', move: '选择新的位置' })[tab.value] || '参考图与配图',
+)
+const back = computed(() =>
+  tab.value
+    ? () => {
+        tab.value = ''
+      }
+    : undefined,
+)
+defineExpose({ title, back })
+watch(tab, async () => {
+  search.value = ''
+  await nextTick()
+  const el = panel.value
+  if (el) el.closest('.scroll').scrollTop = 0
+})
+function zoom(photo) {
+  gallery.value.showPhoto(photos.value.findIndex((p) => p.id === photo.id))
+}
+function url(photo) {
+  return gallery.value?.urls[photo.hash]
+}
+async function save(photo, items, undo = false) {
+  if (busy.value) return
+  busy.value = true
+  error.value = ''
+  try {
+    if (!(await props.apply(withPlacement(photos.value, photo, items))))
+      throw Error('未能保存配图。请先回到正文核对。')
+    previous.value = undo ? null : { id: photo.id, items: photo.placements || [] }
+    tab.value = ''
+  } catch (e) {
+    error.value = e.message
+  } finally {
+    busy.value = false
+  }
+}
+function insert(photo) {
+  const image = atParagraph(layout.value, layout.value.selected)
+  return save(photo, [...(photo.placements || []), image])
+}
+async function open(p, mode) {
+  focus.value = p.image.placement
+  draft.value = { caption: p.image.caption, links: [...p.image.links] }
+  tab.value = mode
+  error.value = ''
+  if (mode !== 'edit') return
+  try {
+    const { openWorld } = await import('../../services/writing/manuscriptWorld')
+    const world = await openWorld(props.chapter, props.selection)
+    entries.value = world.entries.filter((e) => e.type === 'character' || e.type === 'location')
+  } catch (e) {
+    error.value = e.message
+  }
+}
+function revise(p, image) {
+  return save(
+    p.photo,
+    p.photo.placements.flatMap((pic) =>
+      pic.placement === p.image.placement ? (image ? [image] : []) : [pic],
+    ),
+  )
+}
+function move(index) {
+  return revise(active.value, atParagraph(layout.value, index, active.value.image))
+}
+function confirm() {
+  return revise(active.value, {
+    ...active.value.image,
+    caption: draft.value.caption.trim(),
+    links: [...draft.value.links],
+  })
+}
+const cards = computed(() => {
+  const keys = new Map(entries.value.map((e) => [e.id, e.name]))
+  for (const id of draft.value?.links || []) if (!keys.has(id)) keys.set(id, '已移除的档案')
+  return [...keys].filter(([, name]) => name.includes(search.value))
+})
+</script>
+<template>
+  <section ref="panel" class="layouts">
+    <p v-if="error" role="alert">{{ error }}</p>
+    <section v-show="!tab">
+      <div class="row" v-if="all.length || recent">
+        <button v-if="all.length" class="link" @click="tab = 'read'"><BookOpen /> 预览本章</button>
+        <span class="spacer" />
+        <button class="quiet" v-if="recent" :disabled="busy" @click="save(recent, previous.items, true)">
+          <Undo2 />撤销排版
+        </button>
+      </div>
+      <p class="quote" v-if="current && (!photos.length || photos.some((photo) => !atCaret(photo)))">
+        {{ current }}
+      </p>
+      <small v-if="!current">把光标放到正文段落里，即可在段后配图。</small>
+      <Pictures ref="gallery" :photos="photos" :apply="apply">
+        <template #default="{ photo, busy: picking, url: src }">
+          <button v-if="unresolved(photo)" class="link put" @click="open(unresolved(photo), 'move')">
+            核对原句 <ChevronRight :size="16" />
+          </button>
+          <button
+            v-else-if="current && !atCaret(photo)"
+            class="link put"
+            :disabled="busy || picking || !src"
+            @click="insert(photo)"
+          >
+            <ArrowDownToLine />放到这段后
+          </button>
+          <button v-else-if="atCaret(photo)" class="link put" @click="open(atCaret(photo), 'edit')">
+            编辑配图 <ChevronRight :size="16" />
+          </button>
+          <small v-else class="spacer">{{ photo.width }} × {{ photo.height }}</small>
+        </template>
+        <template #layout="{ photo }">
+          <div
+            class="layout-row"
+            v-for="p in all.filter((item) => item.photo.id === photo.id)"
+            :key="p.image.placement"
+          >
+            <button class="edit" @click="open(p, 'edit')">
+              <small v-if="p.index < 0" class="lost">待定位 · 原句已改或有重复</small>
+              <small v-else
+                ><span>第 {{ p.index + 1 }} 段后</span> · {{ p.image.caption ? '编辑' : '添加图注' }}</small
+              >
+              <span>{{ p.image.caption || p.image.anchor.quote }}</span>
+            </button>
+            <button class="quiet" @click="open(p, 'move')">
+              <ArrowLeftRight /> {{ p.index < 0 ? '定位' : '移动' }}
+            </button>
+          </div>
+        </template>
+      </Pictures>
+    </section>
+    <template v-if="tab === 'read'">
+      <small v-if="all.some((p) => p.index < 0)" class="lost">待定位的插图暂不排入正文</small>
+      <article>
+        <h2>{{ chapter.value.title }}</h2>
+        <template v-for="part in pages" :key="part.index">
+          <p><Passage :text="part.line" /></p>
+          <figure v-for="p in part.images" :key="p.image.placement">
+            <button v-if="url(p.photo)" @click="zoom(p.photo)" aria-label="查看原图">
+              <img :src="url(p.photo)" alt="" />
+            </button>
+            <small class="lost" v-else>原图尚未载入</small>
+            <figcaption v-if="p.image.caption">{{ p.image.caption }}</figcaption>
+          </figure>
+        </template>
+      </article>
+    </template>
+    <template v-else-if="tab === 'edit' && active">
+      <div class="stack">
+        <img class="still" v-if="url(active.photo)" :src="url(active.photo)" alt="当前插图" />
+        <p class="quote">{{ active.image.anchor.quote }}</p>
+        <input v-model="draft.caption" placeholder="添加图注" maxlength="300" aria-label="插图图注" />
+        <details v-if="entries.length || draft.links.length">
+          <summary>
+            关联人物与地点 <small>{{ draft.links.length || '' }}</small>
+          </summary>
+          <input v-if="entries.length > 6" type="search" placeholder="找人物或地点" v-model.trim="search" />
+          <label v-for="[id, name] of cards" :key="id" class="row">
+            <input
+              type="checkbox"
+              v-model="draft.links"
+              :value="id"
+              :disabled="!draft.links.includes(id) && draft.links.length >= 8"
+            />{{ name }}
+          </label>
+        </details>
+        <button class="action" :disabled="busy" @click="confirm">保存配图</button>
+        <button class="quiet" :disabled="busy" @click="revise(active, null)">撤下配图，保留原图</button>
+      </div>
+    </template>
+    <template v-else-if="tab === 'move' && active">
+      <small>原位置</small>
+      <p class="quote">{{ active.image.anchor.quote }}</p>
+      <button class="link" v-if="current && active.index !== layout.selected" @click="move(layout.selected)">
+        移到光标所在段后
+      </button>
+      <p v-if="!pages.length" class="empty">写好正文后再来定位</p>
+      <input v-if="pages.length > 6" type="search" placeholder="查找正文" v-model.trim="search" />
+      <button
+        class="target"
+        v-for="part in pages.filter((line) => line.line.includes(search))"
+        :key="part.index"
+        @click="move(part.index)"
+        :disabled="busy || part.index === active.index"
+      >
+        <small>{{ part.index + 1 }}<span v-if="part.index === active.proposal"> · 改后</span></small>
+        <span>{{ part.line }}</span>
+        <ChevronRight :size="16" />
+      </button>
+    </template>
+  </section>
+</template>
+<style scoped>
+.quote {
+  font: 16px/1.7 var(--font-body);
+  border-left: 2px solid var(--hairline);
+  margin: 10px 0 16px;
+  padding-left: 12px;
+  text-wrap: pretty;
+}
+.quote,
+.edit > span,
+.target > span {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.layout-row,
+.target {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  gap: 12px;
+  padding: 0 0 10px;
+}
+.target {
+  padding-top: 10px;
+  border-bottom: 1px solid var(--hairline-soft);
+}
+.edit,
+.target span {
+  min-width: 0;
+  flex: 1;
+  text-align: left;
+}
+.edit {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  align-items: stretch;
+  padding: 4px 0;
+}
+.target {
+  line-height: 1.75;
+  min-height: 52px;
+}
+.lost {
+  color: var(--accent);
+}
+.put {
+  font-size: 14px;
+  padding-inline: 3px;
+  flex: 1;
+}
+.still {
+  width: 100%;
+  height: 19dvh;
+  object-fit: contain;
+}
+article {
+  overflow-wrap: anywhere;
+  font: var(--writing-size, 18px)/1.9 var(--font-body);
+  padding: 14px 0 32px;
+}
+article p {
+  margin-top: 0.94em;
+  text-indent: 2em;
+  white-space: pre-wrap;
+  line-break: strict;
+  text-wrap: pretty;
+}
+article figure {
+  margin: 16px 0;
+  text-align: center;
+}
+article button,
+article img {
+  display: block;
+  width: 100%;
+  padding: 0;
+}
+article img {
+  max-height: 40dvh;
+  object-fit: contain;
+  border-radius: 7px;
+}
+figcaption {
+  color: var(--text-secondary);
+  margin-top: 7px;
+  font: 14px/1.65 var(--font-body);
+}
+</style>

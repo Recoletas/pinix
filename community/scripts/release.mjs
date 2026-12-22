@@ -3,7 +3,7 @@ import { log } from 'node:console'
 import { readFile } from 'node:fs/promises'
 import { chromium } from 'playwright'
 
-export async function verifyRelease({ base, api, writer }) {
+export async function verifyRelease({ base, api, owner, writer }) {
   const browser = await chromium.launch()
   const context = await browser.newContext({
     viewport: { width: 390, height: 844 },
@@ -109,12 +109,24 @@ export async function verifyRelease({ base, api, writer }) {
     await label('作者私注').fill('最后一页的谜底')
     await click('建卡')
     await click('关闭')
+    await area.evaluate((el) => el.setSelectionRange(10, 10))
     await click('参考图')
     await label('选择私密参考图').setInputFiles({
-      name: '灯下.png',
-      mimeType: 'image/png',
-      buffer: await readFile(new URL('../../public/pinax-icon-192.png', import.meta.url)),
+      name: '灯下.webp',
+      mimeType: 'image/webp',
+      buffer: await readFile(new URL('../../public/winter.webp', import.meta.url)),
     })
+    await click('放到这段后')
+    await click('编辑配图')
+    await label('插图图注').fill('第一盏灯')
+    await page.locator('summary').filter({ hasText: '关联人物与地点' }).click()
+    await page.getByRole('checkbox', { name: /叶舟/ }).check()
+    await click('保存配图')
+    await click('预览本章')
+    const plate = page.locator('.layouts article figure')
+    await plate.locator('img').evaluate((img) => img.decode())
+    assert.equal(await plate.evaluate((e) => e.previousElementSibling.innerText.trim()), '“有人来过。”')
+    await shot('phone-illustrated')
     await wait('已存本机')
     await click('关闭')
     await click('更多')
@@ -124,6 +136,8 @@ export async function verifyRelease({ base, api, writer }) {
     await page.locator('summary').filter({ hasText: '公开档案' }).click()
     await page.getByRole('checkbox', { name: /叶舟/ }).check()
     await label('叶舟的公开简介').fill('江边挑灯人。')
+    await label('档案公开时间').click()
+    await click('读完 · 灯下')
     await page.locator('summary').filter({ hasText: '摘录与标签' }).click()
     await label('标签').fill('IF线')
     await page.locator('summary').filter({ hasText: '标签公开时间' }).click()
@@ -134,11 +148,18 @@ export async function verifyRelease({ base, api, writer }) {
     await label('添加主题').fill('灯船')
     await click('确认添加主题')
     await page.locator('summary').filter({ hasText: '封面、插图' }).click()
-    await click('插图')
-    await label('公开图注').fill('第一盏灯')
+    await page.getByRole('button', { name: /灯下 · 第 2 段后.*按原位置配图/ }).click()
+    assert.equal(await label('公开图注').inputValue(), '第一盏灯')
     await label('素材署名').fill('江上画室')
     await click('预览公开版')
     await wait('公开预览')
+    await page.locator('.chapter-sample summary').click()
+    const preview = page.locator('.chapter-sample figure')
+    assert.equal(await preview.count(), 0)
+    await label('模拟阅读进度').click()
+    await click('读完 · 灯下')
+    await preview.locator('img').evaluate((img) => img.decode())
+    assert.equal(await preview.evaluate((e) => e.previousElementSibling.innerText.trim()), '“有人来过。”')
     await shot('phone-proof')
     assert.equal(requests.length, 0)
     await page.route(
@@ -157,7 +178,7 @@ export async function verifyRelease({ base, api, writer }) {
     const sent = requests.at(-1).postDataJSON()
     assert.doesNotMatch(
       JSON.stringify(sent),
-      /未选中的序言|最后一页的谜底|私下记的一笔|作者私注|editorDocument|sourceKey/u,
+      /未选中的序言|最后一页的谜底|私下记的一笔|作者私注|editorDocument|sourceKey|nodeId|revision|local-/u,
     )
     const [posted] = (await api(writer, 'published')).worlds
     assert.equal((await api(writer, 'published')).worlds.filter((w) => w.title === sent.title).length, 1)
@@ -166,15 +187,23 @@ export async function verifyRelease({ base, api, writer }) {
     const published = await api(null, 'read/' + posted.id)
     assert.equal(published.chapters.length, 1)
     assert.deepEqual(published.tags, [])
-    assert.equal(published.media[0].caption, '第一盏灯')
-    assert.equal(published.credit, '江上画室')
+    assert.equal(published.media.length, 0)
     assert.deepEqual(
       published.entities.map((e) => e.name),
+      ['灯船'],
+    )
+    await api(owner, 'progress', { id: posted.id, version: posted.version, chapter: sent.chapters[0].id })
+    const unlocked = await api(owner, 'read/' + posted.id)
+    assert.equal(unlocked.media[0].caption, '第一盏灯')
+    assert.equal(unlocked.media[0].after, 1)
+    assert.equal(published.credit, '江上画室')
+    assert.deepEqual(
+      unlocked.entities.map((e) => e.name),
       ['叶舟', '灯船'],
     )
     assert.equal(published.paragraphs.join('\n'), first)
     await click('继续写作')
-    const revision = '**叶舟吹熄了灯。**\n“留在原地。”'
+    const revision = '**叶舟吹熄了灯。**\n“留在原地。”\n“有人来过。”'
     await area.fill(revision)
     await click('更多')
     await click('选章发布')
@@ -185,17 +214,18 @@ export async function verifyRelease({ base, api, writer }) {
     await click('确认发布新版')
     await wait('发布成功')
     assert.deepEqual(requests.at(-1).postDataJSON().tagAt, sent.tagAt)
-    assert.equal((await api(null, 'read/' + posted.id)).paragraphs.join('\n'),revision)
+    assert.equal((await api(null, 'read/' + posted.id)).paragraphs.join('\n'), revision)
     assert.equal(
       (await api(null, 'read/' + posted.id + '?version=' + posted.version)).paragraphs.join('\n'),
       first,
     )
     await click('继续写作')
     await area.waitFor()
-    assert.equal(await area.inputValue(),revision)
-    await page.goto(base+'/#/read/'+posted.id)
+    assert.equal(await area.inputValue(), revision)
+    assert.equal((await api(writer, 'read/' + posted.id)).media[0].after, 2)
+    await page.goto(base + '/#/read/' + posted.id)
     await page.locator('.prose .entity-mention.md-strong').first().waitFor()
-    assert.equal((await page.locator('.prose').first().innerText()).trim(),'叶舟吹熄了灯。')
+    assert.equal((await page.locator('.prose').first().innerText()).trim(), '叶舟吹熄了灯。')
     log('✓ 手机私稿按章发布、选图选人、确认前零上传、私有字段排除与两版独立回读')
   } catch (e) {
     log(

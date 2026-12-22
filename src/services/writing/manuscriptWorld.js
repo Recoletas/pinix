@@ -99,7 +99,14 @@ export function openWorld(row, selection) {
       worldRevision: world?.value?.revision || 0,
       bookRevision: book.revision,
     }
-    return { ctx, target, entries, photos: world?.photos || [], title: book.title }
+    return {
+      ctx,
+      target,
+      entries,
+      photos: world?.photos || [],
+      title: book.title,
+      visualSource: book.visualSource,
+    }
   })
 }
 
@@ -120,13 +127,14 @@ export function jumpToSource(target, anchor) {
   })
 }
 
-export function saveCard({ target, ctx, entries }, { id, type, name, aliases, notes }) {
+export function saveCard({ target, ctx, entries }, { id, type, name, aliases, notes, appearance }) {
   if (!Object.hasOwn(types, type) || !name.trim()) throw Error('请填写名称和类型。')
   const keys = [...new Set([name.trim(), ...aliases.map((s) => s.trim()).filter(Boolean)])]
   const fields = {
     name: keys[0],
     keys,
     aliases: keys.slice(1),
+    ...(appearance !== undefined && { appearance: appearance.trim() }),
     kernelSections: { ...entries.find((e) => e.id === id)?.kernelSections, author_notes: notes.trim() },
   }
   if (!id)

@@ -3,10 +3,11 @@ import { sha256HexOfText } from '@pinax/core/domain/contentHash'
 import { api, notice } from './state'
 
 // One job per request. The private draft owns it even when its sheet is closed.
-export function useVisualJobs({ record, ready, wrongAccount, saveForVisual }) {
+export function useVisualJobs({ record, ready, wrongAccount, saveForVisual, scene = false }) {
   const tasks = shallowRef({ jobs: [] })
   const sending = ref(''),
-    error = ref('')
+    error = ref(''),
+    requestId = ref('')
   const active = computed(() => (ready.value && !wrongAccount.value ? record.value : ''))
   const busy = computed(() => sending.value || tasks.value.jobs.find((j) => j.state === 'running')?.kind)
   const pending = computed(() => tasks.value.jobs.filter((j) => j.kind !== 'write' || j.state !== 'ready'))
@@ -29,7 +30,7 @@ export function useVisualJobs({ record, ready, wrongAccount, saveForVisual }) {
     if (!id) return
     const token = ++version
     try {
-      const result = await api('/visual/' + id)
+      const result = await api((scene ? '/visual/scene/' : '/visual/') + id)
       if (token === version) {
         tasks.value = result
         error.value = ''
@@ -44,6 +45,7 @@ export function useVisualJobs({ record, ready, wrongAccount, saveForVisual }) {
       version++
       tasks.value = { jobs: [] }
       sending.value = ''
+      requestId.value = ''
       error.value = ''
       void refresh()
     },
@@ -66,36 +68,57 @@ export function useVisualJobs({ record, ready, wrongAccount, saveForVisual }) {
     const draft = active.value
     const id = crypto.randomUUID()
     sending.value = input.kind
+    requestId.value = id
     try {
       const saved = await saveForVisual()
-      if (!live || !draft || draft !== active.value) return
+      if (!live || !draft || draft !== active.value || requestId.value !== id) return
       const request = { ...input, ...saved, id, hash: sha256HexOfText(text) }
       let result
       try {
         result = await api('/visual', request, AbortSignal.timeout(410000))
       } catch (e) {
-        if (!live || active.value !== draft) return
+        if (!live || active.value !== draft || requestId.value !== id) return
         await refresh()
         result = tasks.value.jobs.find((j) => j.id === id)
         if (!result) throw e.status ? e : Error('连接中断，请重连后先查看原任务。')
       }
-      if (!live || active.value !== draft) return
+      if (!live || active.value !== draft || requestId.value !== id || result.state === 'dismissed') return
       version++
       tasks.value = { ...tasks.value, jobs: [result, ...tasks.value.jobs.filter((j) => j.id !== id)] }
       void refresh()
       return result
     } finally {
-      if (active.value === draft) sending.value = ''
+      if (requestId.value === id) {
+        requestId.value = ''
+        sending.value = ''
+      }
     }
   }
   async function dismiss(id) {
     try {
       await api('/visual/' + id + '/dismiss', {})
+      if (requestId.value === id) {
+        requestId.value = ''
+        sending.value = ''
+      }
       version++
       tasks.value = { ...tasks.value, jobs: tasks.value.jobs.filter((j) => j.id !== id) }
+      if (scene && live) void refresh()
+      return true
     } catch (e) {
       notice(e.message)
     }
   }
-  return reactive({ tasks, variants, pending, busy, error, submit, dismiss, refresh, saveForVisual })
+  return reactive({
+    tasks,
+    variants,
+    pending,
+    busy,
+    requestId,
+    error,
+    submit,
+    dismiss,
+    refresh,
+    saveForVisual,
+  })
 }

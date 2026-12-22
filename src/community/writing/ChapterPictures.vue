@@ -1,11 +1,32 @@
 <script setup>
-import { computed, nextTick, ref, shallowRef, watch } from 'vue'
-import { ArrowDownToLine, ArrowLeftRight, BookOpen, ChevronRight, Undo2 } from 'lucide-vue-next'
+import { computed, nextTick, ref, shallowRef, watch, defineAsyncComponent } from 'vue'
+import { ArrowDownToLine, ArrowLeftRight, BookOpen, ChevronRight, Undo2, Sparkles } from 'lucide-vue-next'
 import { atParagraph, layoutOf, positioned, withPlacement } from '../../services/writing/chapterPictures'
 import Pictures from './Pictures.vue'
 import Passage from '../Passage.vue'
 
-const props = defineProps({ chapter: Object, selection: Object, apply: Function })
+const SceneSketch = defineAsyncComponent(() => import('./SceneSketch.vue'))
+const props = defineProps({
+  chapter: Object,
+  selection: Object,
+  apply: Function,
+  matches: Function,
+  applyTrial: Function,
+})
+const sketch = shallowRef()
+function startSketch(kind, item) {
+  sketch.value = {
+    kind,
+    photo: item?.photo,
+    selection: item ? layout.value.ranges[item.index] : props.selection,
+    origin: tab.value,
+  }
+  tab.value = 'sketch'
+}
+function finishSketch(next) {
+  previous.value = null
+  tab.value = next
+}
 const tab = ref(''),
   focus = ref(null),
   gallery = ref(),
@@ -32,16 +53,18 @@ const atCaret = (photo) =>
 const unresolved = (photo) => all.value.find((p) => p.index < 0 && p.photo.id === photo.id)
 const current = computed(() => layout.value.lines[layout.value.selected])
 const title = computed(
-  () => ({ read: '图文预览', edit: '编辑配图', move: '选择新的位置' })[tab.value] || '参考图与配图',
+  () =>
+    ({ read: '图文预览', edit: '编辑配图', move: '选择新的位置', sketch: '图文助手' })[tab.value] ||
+    '参考图与配图',
 )
 const back = computed(() =>
   tab.value
     ? () => {
-        tab.value = ''
+        tab.value = tab.value === 'sketch' ? sketch.value.origin : ''
       }
     : undefined,
 )
-defineExpose({ title, back })
+defineExpose({ title, back, stretch: computed(() => tab.value === 'sketch') })
 watch(tab, async () => {
   search.value = ''
   await nextTick()
@@ -115,8 +138,11 @@ const cards = computed(() => {
   <section ref="panel" class="layouts">
     <p v-if="error" role="alert">{{ error }}</p>
     <section v-show="!tab">
-      <div class="row" v-if="all.length || recent">
-        <button v-if="all.length" class="link" @click="tab = 'read'"><BookOpen /> 预览本章</button>
+      <div class="row sketch-row" v-if="all.length || current || recent">
+        <button v-if="current" class="link" :disabled="busy" @click="startSketch('draw')">
+          <Sparkles />画这一场
+        </button>
+        <button v-if="all.length" class="quiet" @click="tab = 'read'"><BookOpen /> 预览本章</button>
         <span class="spacer" />
         <button class="quiet" v-if="recent" :disabled="busy" @click="save(recent, previous.items, true)">
           <Undo2 />撤销排版
@@ -164,7 +190,17 @@ const cards = computed(() => {
         </template>
       </Pictures>
     </section>
-    <template v-if="tab === 'read'">
+    <SceneSketch
+      v-if="tab === 'sketch'"
+      :initial="sketch"
+      :thumbnails="gallery.urls"
+      :chapter="chapter"
+      :matches="matches"
+      :apply="apply"
+      :apply-trial="applyTrial"
+      @done="finishSketch"
+    />
+    <template v-else-if="tab === 'read'">
       <small v-if="all.some((p) => p.index < 0)" class="lost">待定位的插图暂不排入正文</small>
       <article>
         <h2>{{ chapter.value.title }}</h2>
@@ -176,6 +212,10 @@ const cards = computed(() => {
             </button>
             <small class="lost" v-else>原图尚未载入</small>
             <figcaption v-if="p.image.caption">{{ p.image.caption }}</figcaption>
+            <div class="plate-tools">
+              <button @click="startSketch('compare', p)">对照原文</button>
+              <button @click="startSketch('write', p)">看图试写</button>
+            </div>
           </figure>
         </template>
       </article>
@@ -226,6 +266,25 @@ const cards = computed(() => {
   </section>
 </template>
 <style scoped>
+.sketch-row {
+  flex-wrap: wrap;
+  column-gap: 5px;
+}
+.sketch-row button {
+  padding-inline: 3px;
+  font-size: 14px;
+}
+.plate-tools {
+  display: flex;
+  justify-content: center;
+  gap: 24px;
+  margin-top: 5px;
+}
+.plate-tools button {
+  width: auto;
+  color: var(--text-secondary);
+  font: 14px/1.5 var(--font-body);
+}
 .quote {
   font: 16px/1.7 var(--font-body);
   border-left: 2px solid var(--hairline);

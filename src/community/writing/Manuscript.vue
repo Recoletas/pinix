@@ -233,7 +233,7 @@ function matches() {
   const el = input.value
   const { start, end } = selection.value
   return (
-    panel.value === 'trial' &&
+    ['trial', 'pictures'].includes(panel.value) &&
     el &&
     !composing.value &&
     el.value === entry.value.value.content &&
@@ -349,7 +349,7 @@ async function deleteChapter() {
       :show="!!panel"
       :title="panelTitle"
       :return-focus="resumeTyping ? input : null"
-      :stretch="['chapters', 'notes', 'world', 'trial'].includes(panel)"
+      :stretch="['chapters', 'notes', 'world', 'trial'].includes(panel) || tool?.stretch"
       :go-back="tool?.back"
       @close="close"
     >
@@ -409,6 +409,8 @@ async function deleteChapter() {
         :chapter="entry"
         :selection="selection"
         :apply="updatePhotos"
+        :matches="matches"
+        :apply-trial="applyTrial"
       />
       <Pictures v-else-if="panel === 'pictures'" :photos="photos" :apply="updatePhotos" />
       <div v-else-if="panel === 'more'" class="writing-actions">

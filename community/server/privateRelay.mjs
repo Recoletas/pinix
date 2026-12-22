@@ -68,7 +68,7 @@ function serialized(fn) {
 }
 let wake,
   scheduled = Infinity
-function arm(when) {
+export function armPrivateExpiry(when) {
   const at = +new Date(when)
   if (!when || at >= scheduled) return
   clearTimeout(wake)
@@ -76,7 +76,7 @@ function arm(when) {
   wake = setTimeout(
     () => {
       scheduled = Infinity
-      startPrivateExpiry(false).catch(() => arm(Date.now() + 60000))
+      startPrivateExpiry(false).catch(() => armPrivateExpiry(Date.now() + 60000))
     },
     Math.max(1, Math.min(2_147_000_000, at - Date.now())),
   )
@@ -97,15 +97,24 @@ async function expire(db) {
 export async function startPrivateExpiry(start = true) {
   const next = await serialized(async (db) => {
     await expire(db)
+    await db.query(
+      "DELETE FROM visual_jobs WHERE scene IS NOT NULL AND created_at <= now()-interval '24 hours'",
+    )
     if (start) {
       await clearOrphans(db)
       await db.query(
         'DELETE FROM private_transfers t USING private_relays b WHERE b.id=t.binding AND b.closed_at IS NOT NULL',
       )
     }
-    return one(db, "SELECT min(expires_at) AS at FROM private_transfers WHERE status='pending'")
+    return one(
+      db,
+      `SELECT least(
+      (SELECT min(expires_at) FROM private_transfers WHERE status='pending'),
+      (SELECT min(created_at) + interval '24 hours' FROM visual_jobs WHERE scene IS NOT NULL)
+    ) AS at`,
+    )
   })
-  arm(next.at)
+  armPrivateExpiry(next.at)
 }
 async function usage(db, user) {
   const row = await one(
@@ -200,7 +209,7 @@ async function deliver(db, user, binding, input) {
     else if (e.code !== 'EEXIST') await clearTransfer({ binding, id })
     throw e
   }
-  arm(item.expiresAt)
+  armPrivateExpiry(item.expiresAt)
   return item
 }
 async function acknowledge(db, binding, { id, side }) {

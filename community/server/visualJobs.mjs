@@ -4,10 +4,13 @@ import { participant, login } from './auth.mjs'
 import { pool, one, rows, check, transaction } from './database.mjs'
 import { insertImage } from './media.mjs'
 import { visualInput, visualMaterial } from './visualInputs.mjs'
+import { sceneInput, sceneKey, sceneMaterial } from './sceneVisual.mjs'
+import { armPrivateExpiry } from './privateRelay.mjs'
 import { availableModels, visualLimits, visionAnswer, drawArt, compareArt } from './visualModels.mjs'
 import sharp from 'sharp'
 
 const columns = 'id,kind,state,draft,details,result,asset,created_at'
+const controllers = new Map()
 const field = (kind) => (kind === 'draw' ? 'drawings' : 'vision')
 async function models(owner) {
   return availableModels(
@@ -47,8 +50,8 @@ async function recover(owner) {
 }
 async function start(req, services) {
   const owner = participant(req).id
-  const input = visualInput.parse(req.body)
-  const { id, draft, kind, reference } = input
+  const input = (req.body?.scene != null ? sceneInput : visualInput).parse(req.body)
+  const { id, draft, kind, reference, scene } = input
   const fingerprint = createHash('sha256').update(JSON.stringify(input)).digest('hex')
   const previous = async (db) => {
     const result = await one(db, `SELECT fingerprint,${columns} FROM visual_jobs WHERE id=$1 AND owner=$2`, [
@@ -65,11 +68,18 @@ async function start(req, services) {
   const prior = await previous(pool)
   if (prior) return prior
   const config = availableModels()
-  check(kind === 'draw' ? config.drawing : config.vision, '本社区尚未提供该模型能力。', 503)
+  const engine = kind === 'draw' ? config.drawing : config.vision
+  check(engine, '本社区尚未提供该模型能力。', 503)
+  if (scene) check(engine.model === input.model, '模型已变更，请刷新后重新确认。', 409)
   if (kind === 'draw' && reference)
     check(config.drawing.reference, '当前试画模型只接受文字，请移除参考图。', 422)
-  const { text, bytes, details, background, messages } = await visualMaterial(req, input, services)
+  const { text, bytes, details, background, messages } = await (scene ? sceneMaterial : visualMaterial)(
+    req,
+    input,
+    services,
+  )
   const counter = field(kind)
+  let expires
   const duplicate = await transaction(async (db) => {
     await db.query('SELECT id FROM readers WHERE id=$1 FOR UPDATE', [owner])
     const saved = await previous(db)
@@ -87,6 +97,16 @@ async function start(req, services) {
       [owner, visualLimits[counter]],
     )
     check(usage, kind === 'draw' ? '今天的试画额度已用完，仍可手动配图。' : '今天的看图额度已用完。', 429)
+    if (scene) {
+      const row = await one(
+        db,
+        `INSERT INTO visual_jobs(id,owner,scene,kind,state,fingerprint,details)
+        VALUES($1,$2,$3,$4,'running',$5,$6) RETURNING created_at + interval '24 hours' AS expiry`,
+        [id, owner, scene, kind, fingerprint, details],
+      )
+      expires = row.expiry
+      return
+    }
     const inserted = await one(
       db,
       `INSERT INTO visual_jobs(id,owner,draft,kind,state,fingerprint,details)
@@ -96,15 +116,27 @@ async function start(req, services) {
     check(inserted, '草稿已变化，请核对原句。', 409)
   })
   if (duplicate) return duplicate
+  const controller = new AbortController()
+  const { signal } = controller
+  if (scene) {
+    armPrivateExpiry(expires)
+    controllers.set(id, controller)
+  }
   const startTime = Date.now()
   try {
     const { data, ...result } =
       kind === 'draw'
-        ? await drawArt({ ...input, text }, bytes, background)
+        ? await drawArt(
+            { ...input, draft: draft || scene, chapter: input.chapter || scene, text },
+            bytes,
+            background,
+            signal,
+          )
         : kind === 'compare'
-          ? await compareArt(text, bytes, background, input.instruction)
-          : await visionAnswer(messages, bytes, 'write')
-    if (kind === 'write') result.text = services.trialText(result.text, input.selection.mode, text)
+          ? await compareArt(text, bytes, background, input.instruction, signal)
+          : await visionAnswer(messages, bytes, 'write', signal)
+    if (kind === 'write')
+      result.text = services.trialText(result.text, scene ? 'rewrite' : input.selection.mode, text)
     result.ms = Date.now() - startTime
     const saved = await one(
       pool,
@@ -115,14 +147,28 @@ async function start(req, services) {
     check(saved, '原草稿已移除或本次任务已过期。', 409)
     return saved
   } catch (error) {
+    if (signal.aborted) return { id, kind, state: 'dismissed' }
     if (error.severity) throw error
     const message = error.httpStatus ? error.message : '模型未能完成，草稿保持原样，已退还额度。'
     const failed = await transaction((db) => release(db, input, message))
     if (!failed) throw error
     return failed
+  } finally {
+    if (scene) controllers.delete(id)
   }
 }
 export function visualRoutes(router, services) {
+  router.get('/visual/scene/:scene', async (req, res) => {
+    const owner = login(req).id
+    await recover(owner)
+    const jobs = await rows(
+      pool,
+      `SELECT ${columns} FROM visual_jobs WHERE owner=$1 AND scene=$2
+      AND created_at > now()-interval '24 hours' AND state<>'dismissed' ORDER BY created_at DESC`,
+      [owner, sceneKey.parse(req.params.scene)],
+    )
+    res.json({ jobs, ...(await models(owner)) })
+  })
   router.get('/visual/:draft', async (req, res) => {
     const owner = login(req).id
     await recover(owner)
@@ -150,7 +196,7 @@ export function visualRoutes(router, services) {
     const result = await transaction(async (db) => {
       const job = await one(
         db,
-        "SELECT data,result,asset FROM visual_jobs WHERE owner=$1 AND id=$2 AND kind='draw' AND state='ready' FOR UPDATE",
+        "SELECT data,result,asset FROM visual_jobs WHERE owner=$1 AND id=$2 AND draft IS NOT NULL AND kind='draw' AND state='ready' FOR UPDATE",
         [owner, id],
       )
       check(job)
@@ -168,12 +214,26 @@ export function visualRoutes(router, services) {
   })
   router.post('/visual/:id/dismiss', async (req, res) => {
     const owner = login(req).id
-    const result = await one(
-      pool,
-      "UPDATE visual_jobs SET state='dismissed',details='{}',result=null,data=null WHERE owner=$1 AND id=$2 AND state<>'running' RETURNING id",
-      [owner, z.uuid().parse(req.params.id)],
-    )
-    check(result)
+    const id = z.uuid().parse(req.params.id)
+    const stopped = await transaction(async (db) => {
+      const job = await one(
+        db,
+        'SELECT id,scene,kind,state FROM visual_jobs WHERE owner=$1 AND id=$2 FOR UPDATE',
+        [owner, id],
+      )
+      check(job)
+      const running = job.state === 'running'
+      if (running) {
+        check(job.scene, '投稿任务尚未完成。', 409)
+        await release(db, job, '已取消')
+      }
+      await db.query(
+        "UPDATE visual_jobs SET state='dismissed',details='{}',result=null,data=null WHERE id=$1",
+        [id],
+      )
+      return running
+    })
+    if (stopped) controllers.get(id)?.abort()
     res.json({ ok: true })
   })
 }

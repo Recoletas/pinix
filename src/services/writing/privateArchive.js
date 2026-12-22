@@ -18,7 +18,15 @@ const uuid = () => crypto.randomUUID()
 const invalid = (message) => {
   throw Error(message || '备份内容不完整，未导入。')
 }
-const rawPhoto = ({ id, hash, type, width, height, size }) => ({ id, hash, type, width, height, size })
+const rawPhoto = ({ id, hash, type, width, height, size, generated }) => ({
+  id,
+  hash,
+  type,
+  width,
+  height,
+  size,
+  ...(generated === true && { generated: true }),
+})
 function exported(result) {
   if (!result.ok && !result.canceled) throw result.error || Error('无法导出文件。')
   return result.ok
@@ -173,6 +181,7 @@ export async function onDeviceLegacy() {
 }
 export function fromSubmission(draft, scope) {
   const { content, id } = draft
+  const origin = content.from
   const sourceKey = sha256HexOfText(JSON.stringify([scope, id]))
   return {
     rows: fromBook({
@@ -180,9 +189,20 @@ export function fromSubmission(draft, scope) {
       title: content.title || '未命名作品',
       sourceKey,
       sourceRevision: draft.revision || 0,
+      ...(origin?.chapter && {
+        visualSource: {
+          id: origin.id,
+          version: origin.version,
+          chapter: origin.chapter,
+          at: content.at || '',
+          actor: content.mode === 'viewpoint' ? content.characters?.[0] || '' : '',
+        },
+      }),
       chapters: content.chapters.map((c) => ({ id: c.id || uuid(), title: c.title, content: c.body })),
     }),
-    warning: '仅复制投稿正文。原草稿、图片、来源和发布授权仍保留在原账号。',
+    warning: origin?.chapter
+      ? '复制正文和原作章节标识。试画时按原作授权取图，原草稿与图片留在原账号。'
+      : '仅复制投稿正文，原草稿与图片留在原账号。',
   }
 }
 

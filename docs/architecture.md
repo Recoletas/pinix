@@ -48,7 +48,7 @@
 | `publish.mjs`、`catalog.mjs`、`reading.mjs` | 作品指向最新版本。每个版本绑定原作和直接父版本，正文按章节保存。精确到引句的锚点随版本冻结。按读者、原作进度与分支起点投影。 |
 | `community/fandoms.mjs`、`src/community/fandomDirectory.js` | 圈名、别名、分类及作品列表。一个版本可属于多个圈。圈内列表从读者可见的作品投影，故事版本、作者及授权仍按作品管理。 |
 | `writing.mjs`、`media.mjs` | 私有草稿和候选隔离。服务端组装已授权试读材料，个人密钥只交给当次上游。图像规范化后存储，投影下发有期限的文件链接。 |
-| `visualInputs.mjs`、`visualJobs.mjs`、`visualModels.mjs` | 根据草稿修订号、原句摘要和来源授权取材。对照、带图试读、试画分别装配请求。任务按账号和请求编号去重，采用时才生成可发布的图像。 |
+| `visualInputs.mjs`、`sceneVisual.mjs`、`visualJobs.mjs`、`visualModels.mjs` | 投稿任务按草稿版本取材。私稿走选段请求，按原句、场景摘要和版本复核。两者共用图文模型、额度、来源授权和请求去重。私稿候选采用到本机，显式选图发布才生成公共素材。 |
 | `Reader.vue`、`ReadingBar.vue`、`useReaderPictures.js`、`Atlas.vue` | 正文和大图读取相同的可见次序。纯图页检查必要画面与页尾。地图只接收已公开的地点和底图。 |
 | `social.mjs`、`governance.mjs` | 关系、列表、评论、通知、审核、申诉、可选阅读观察。观察样本不参与推荐权重。 |
 | `adoption.mjs`、`exchange.mjs` | 桌面选择授权条目后写入作品，社区收到回执再通知作者。导出按最新权限和阅读范围裁切。 |

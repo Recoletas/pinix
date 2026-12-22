@@ -107,6 +107,7 @@ export async function verifyRelease({ base, api, owner, writer }) {
     await click('设定')
     await click('新建')
     await label('作者私注').fill('最后一页的谜底')
+    await label('外观').fill('穿一件褪色的蓝布短袄')
     await click('建卡')
     await click('关闭')
     await area.evaluate((el) => el.setSelectionRange(10, 10))
@@ -223,11 +224,13 @@ export async function verifyRelease({ base, api, owner, writer }) {
     await area.waitFor()
     assert.equal(await area.inputValue(), revision)
     assert.equal((await api(writer, 'read/' + posted.id)).media[0].after, 2)
+    await checkSketch({ page, click, wait, label, requests, area, shot, api, owner, writer })
     await page.goto(base + '/#/read/' + posted.id)
     await page.locator('.prose .entity-mention.md-strong').first().waitFor()
     assert.equal((await page.locator('.prose').first().innerText()).trim(), '叶舟吹熄了灯。')
     log('✓ 手机私稿按章发布、选图选人、确认前零上传、私有字段排除与两版独立回读')
   } catch (e) {
+    await shot('release-issue')
     log(
       await page
         .locator('body')
@@ -238,4 +241,85 @@ export async function verifyRelease({ base, api, owner, writer }) {
   } finally {
     await browser.close()
   }
+}
+
+async function checkSketch({ page, click, wait, label, requests, area, shot, api, owner, writer }) {
+  requests.length = 0
+  const scene = '拱顶下的煤气灯亮了。叶舟把灯芯挑亮，玻璃上蒙着一层霜。'
+  const privacy = '不在选段里的旧码头'
+  const chapter = privacy + '\n' + scene + '\n这时他才想起那张船票。'
+  await area.fill(chapter)
+  await wait('已存本机')
+  const open = async () => {
+    await area.evaluate((el, start) => el.setSelectionRange(start, start), privacy.length + 3)
+    await click('参考图')
+    await click('画这一场')
+  }
+  await open()
+  await page.locator('.sketch summary').filter({ hasText: '外观' }).click()
+  await click('叶舟')
+  await label('本次要求').fill('从桥头看早市')
+  assert.match(await label('发送的外观与场景').inputValue(), /蓝布短袄/u)
+  await shot('phone-scene')
+  assert.equal(requests.length, 0)
+  const send = async (action) => {
+    await page.getByRole('button', { name: new RegExp('确认' + action) }).click()
+    await page.locator('.sketch .discard').waitFor()
+    const req = requests
+      .filter((r) => r.url().endsWith('/visual'))
+      .at(-1)
+      .postDataJSON()
+    assert.equal(req.text, scene)
+    assert.doesNotMatch(JSON.stringify(req), /旧码头|那张船票|私注|谜底|editorDocument|sourceKey|chapterId/u)
+    return req
+  }
+  await page.route(
+    '**/api/community/visual',
+    async (route) => {
+      const response = await route.fetch()
+      assert(response.ok())
+      await route.abort()
+    },
+    { times: 1 },
+  )
+  const draw = await send('试画')
+  assert.equal(requests.filter((r) => r.url().endsWith('/visual')).length, 1)
+  assert.match(draw.appearance, /蓝布短袄/u)
+  assert(!draw.reference)
+  const record = await api(writer, 'visual/scene/' + draw.scene)
+  assert.equal(record.jobs[0].state, 'ready')
+  assert.equal((await api(owner, 'visual/scene/' + draw.scene)).jobs.length, 0)
+  await api(owner, 'visual/' + draw.id + '/image', undefined, 404)
+  await api(writer, 'visual/' + draw.id + '/adopt', {}, 404)
+  assert(!JSON.stringify(record).includes('玻璃上'))
+  await click('采用到段后')
+  const figure = page.locator('.layouts article figure').first()
+  await figure.locator('img').evaluate((img) => img.decode())
+  assert.equal(await figure.evaluate((el) => el.previousElementSibling.innerText.trim()), scene)
+  assert.equal((await api(writer, 'visual/scene/' + draw.scene)).jobs.length, 0)
+  await figure.getByRole('button', { name: '对照原文' }).click()
+  await page.getByAltText('将发送的参考画面').evaluate((e) => e.decode())
+  const compare = await send('对照')
+  assert(compare.reference.preview && !compare.reference.id)
+  assert.equal(await area.inputValue(), chapter)
+  await click('上一级')
+  await figure.getByRole('button', { name: '看图试写' }).click()
+  await send('试写')
+  const candidate = await page.locator('.sketch .answer').innerText()
+  await shot('phone-scene-trial')
+  assert.equal(await area.inputValue(), chapter)
+  await click('替换选段')
+  await page.locator('.sketch').waitFor({ state: 'hidden' })
+  await wait('已存本机')
+  assert.equal(await area.inputValue(), chapter.replace(scene, candidate))
+  await click('更多')
+  await click('撤销')
+  await page.waitForFunction(
+    (value) => document.querySelector('[aria-label="章节正文"]').value === value,
+    chapter,
+  )
+  await wait('已存本机')
+  assert.equal(await area.inputValue(), chapter)
+  assert(!requests.some((r) => /\/(images|drafts|publish)$/.test(r.url())))
+  log('✓ 私稿选段试画、跨账号隔离、手动放图、图文对照、确认替换与原生撤销')
 }

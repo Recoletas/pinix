@@ -122,6 +122,7 @@ function edit() {
           .filter((n) => n !== entry.name)
           .join('、'),
         notes: entry.author_notes || '',
+        appearance: entry.appearance || '',
       }
     : { type: filter.value || 'character', name: search.value.trim() || seed.value, aliases: '', notes: '' }
   page.value = 'edit'
@@ -254,6 +255,14 @@ async function retry() {
       </div>
       <input required maxlength="120" aria-label="设定名称" placeholder="名称" v-model="form.name" />
       <input aria-label="别名" placeholder="别名，用顿号隔开" v-model="form.aliases" />
+      <textarea
+        v-if="['character', 'location'].includes(form.type)"
+        rows="2"
+        maxlength="500"
+        aria-label="外观"
+        v-model="form.appearance"
+        placeholder="外观，可在试画时选用"
+      />
       <textarea
         rows="3"
         placeholder="作者私注，只有自己能看"

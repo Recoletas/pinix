@@ -32,7 +32,7 @@ export const visualInput = z.strictObject({
   selection: z.strictObject({ start: offset, end: offset, mode: z.enum(['rewrite', 'continue']) }).optional(),
 })
 
-async function attachment(owner, ref, view, origin, scope, draft) {
+export async function attachment(owner, ref, view, origin, scope, draft) {
   if (!ref) return
   if (ref.candidate) {
     const candidate = await one(
@@ -57,6 +57,11 @@ async function attachment(owner, ref, view, origin, scope, draft) {
   const data = await publishedImage(pool, origin, pic.id)
   check(data, '参考图已不可用。', 409)
   return data
+}
+export function requirePictureWriting(messages) {
+  messages[0].content +=
+    ' 固定原文视点，只取一个原文视角能看见的画面细节。保留原句的人称、动作和确定事实。原段没有人物时，不能添入一个观察者。不要解释配图，不猜测画外人物、身份或因果。最多三句。'
+  return messages
 }
 export async function visualMaterial(req, input, { context, trialMessages }) {
   const saved = await one(pool, 'SELECT content,revision FROM drafts WHERE id=$1 AND owner=$2', [
@@ -133,12 +138,10 @@ export async function visualMaterial(req, input, { context, trialMessages }) {
       source || { objects: viewpoint ? [viewpoint] : [], facts: [] },
       req.user.preferences.creating,
     )
-    messages[0].content +=
-      ' 视点固定在当前人物所在的位置。挑一处图片中他能看见的具体细节，融进动作。不要复述选段，不写画面分析或心理总结，不猜测画外人物、身份或因果。最多三句。'
     details.selection = range
     details.original = text
     if (!text) details.anchor = fingerprintDocument(chapter.body)
-    return { text, bytes, details, messages }
+    return { text, bytes, details, messages: requirePictureWriting(messages) }
   }
   if (input.kind === 'compare')
     check(bytes && input.selected.length <= 1, '请选择一张插图，最多补充一份档案。', 422)

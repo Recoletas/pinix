@@ -90,6 +90,8 @@ export function useReleaseImages(book, form, error) {
   }
   function checkAssets(body) {
     for (const id of imageKeys(body)) {
+      if (body.ai === 'human' && choices.value.some((c) => c.id === id && c.photo.generated))
+        throw Error('所选图片含 AI 试画，请在「署名与授权」中选择 AI 辅助或 AI 创作。')
       if (!urls.value[id]) throw Error('图片未就绪，或来自未选择的章节。请重新选择或移除。')
       const file = local.get(id)
       if (file && (!allowedTypes.includes(file.type) || file.size > 8 * 1024 * 1024))

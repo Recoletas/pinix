@@ -23,6 +23,7 @@ const images = computed(() => props.world.photos.filter((p) => p.hash === props.
 const location = computed(() => props.entry.type === 'location' && mapPoint(props.entry.mapBinding))
 const parts = computed(() =>
   [
+    { label: '外观', text: props.entry.appearance },
     {
       label: '作者私注',
       text: [props.entry.author_notes, props.entry.kernelStatus === 'provisional' && props.entry.content]

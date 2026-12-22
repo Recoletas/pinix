@@ -10,7 +10,7 @@ import {
   releasePreview,
   selectedChapters,
 } from '../../services/writing/chapterPublication'
-import { useReleaseImages } from './useReleaseImages'
+import { imageKeys, useReleaseImages } from './useReleaseImages'
 import PublicationOptions from '../PublicationOptions.vue'
 import ReleaseArchive from './ReleaseArchive.vue'
 import ReleasePreview from './ReleasePreview.vue'
@@ -28,6 +28,11 @@ const error = ref(''),
   account = ref(''),
   list = ref([])
 const origin = server.value || location.origin
+const usesSketch = computed(
+  () =>
+    form.value &&
+    choices.value.some(({ id, photo }) => photo.generated && imageKeys(form.value).includes(id)),
+)
 const { choices, urls, loadExisting, uploadImages, checkAssets, counts, resetUploads } = useReleaseImages(
   book,
   form,
@@ -205,6 +210,7 @@ function previous() {
       <section class="stack">
         <h3>署名与授权</h3>
         <small>{{ me?.name || '登录后显示署名' }}</small>
+        <small v-if="usesSketch">已选图片含 AI 试画，请核对创作方式。</small>
         <div class="switch">
           <button
             v-for="(label, k) in authorship"

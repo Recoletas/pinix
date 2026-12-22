@@ -31,11 +31,11 @@ function cleanHeading(value, fallback = '未命名章节') {
     .slice(0, 120) || fallback
 }
 
-function meaningfulBody(lines) {
+function meaningfulBody(lines, preserveIndent) {
   const copy = [...lines]
   while (copy.length && (!copy[0].trim() || DIVIDER.test(copy[0]))) copy.shift()
   while (copy.length && (!copy.at(-1).trim() || DIVIDER.test(copy.at(-1)))) copy.pop()
-  return copy.join('\n').trim()
+  return preserveIndent ? copy.join('\n') : copy.join('\n').trim()
 }
 
 function collectMarkers(lines) {
@@ -65,23 +65,23 @@ function collectMarkers(lines) {
   return { markers: [], documentTitle: '', documentHeadingIndex: -1 }
 }
 
-function splitByMarkers(lines, markers, language) {
+function splitByMarkers(lines, markers, language, preserveIndent) {
   if (!markers.length) return []
   const chapters = []
-  const preface = meaningfulBody(lines.slice(0, markers[0].index))
+  const preface = meaningfulBody(lines.slice(0, markers[0].index), preserveIndent)
   if (preface) chapters.push({ title: defaultWritingTitle('preface', language), content: preface })
 
   markers.forEach((marker, markerIndex) => {
     const nextIndex = markers[markerIndex + 1]?.index ?? lines.length
     chapters.push({
       title: marker.title,
-      content: meaningfulBody(lines.slice(marker.index + 1, nextIndex))
+      content: meaningfulBody(lines.slice(marker.index + 1, nextIndex), preserveIndent)
     })
   })
   return chapters
 }
 
-export function parseManuscriptText({ text, filename = '', manuscriptLanguage = '' } = {}) {
+export function parseManuscriptText({ text, filename = '', manuscriptLanguage = '', preserveIndent = false } = {}) {
   const normalized = normalizeText(text)
   if (!normalized.trim()) return { ok: false, reason: 'empty', message: '文件里没有可导入的正文。' }
   if (normalized.length > MAX_MANUSCRIPT_CHARS) {
@@ -94,10 +94,10 @@ export function parseManuscriptText({ text, filename = '', manuscriptLanguage = 
     ? lines.map((line, index) => index === documentHeadingIndex ? '' : line)
     : lines
   const fallbackTitle = filenameStem(filename) || documentTitle || defaultWritingTitle('imported', manuscriptLanguage)
-  const autoChapters = splitByMarkers(chapterLines, markers, manuscriptLanguage)
+  const autoChapters = splitByMarkers(chapterLines, markers, manuscriptLanguage, preserveIndent)
   const chapters = autoChapters.length
     ? autoChapters
-    : [{ title: defaultWritingTitle('body', manuscriptLanguage), content: meaningfulBody(lines) }]
+    : [{ title: defaultWritingTitle('body', manuscriptLanguage), content: preserveIndent ? normalized : meaningfulBody(lines) }]
 
   if (chapters.length > MAX_MANUSCRIPT_CHAPTERS) {
     return { ok: false, reason: 'too-many-chapters', message: `识别到 ${chapters.length} 章，超过单次导入上限 ${MAX_MANUSCRIPT_CHAPTERS} 章。` }

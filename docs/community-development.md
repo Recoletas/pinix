@@ -84,6 +84,27 @@ adb reverse tcp:5182 tcp:5182
 
 制作发布包前在不启用 USB 的环境重新同步，可按需设置 `VITE_PINAX_API_ORIGIN`。执行 `npm run mobile:sync` 后运行 `cd android && ./gradlew :app:assembleRelease`。当前产物为 `app/build/outputs/apk/release/app-release-unsigned.apk`，分发需要维护者签名。Kotlin 守护进程连接异常时可用 Gradle 参数 `-Pkotlin.compiler.execution.strategy=in-process`。
 
+## 本机私稿
+
+普通包在仓库根目录执行 `npm run mobile:android:debug`，产物为 `android/app/build/outputs/apk/debug/app-debug.apk`。无需开启 USB 社区服务。Web 在构建后打开 `/#/writing`，等 Service Worker 首次完成缓存，再关闭所有标签并断网重开。
+
+1. 使用合成稿。飞行模式下记一句对白并选一张图，建书、写入第七章，查看第六章再回来。记下选区和最后一行，等「已存本机」后强停再打开。
+2. 在第七章附 5 MiB 图片，保存 20 次。检查应用私有目录中原件一份，其他章节文件保持原状。清空附件前后都核对正文。Android 系统返回依次关闭大图、附件页、章节。
+3. 「写作 → … → 备份私稿和参考图」另存 ZIP，在独立的空白安装里导入。比对章序、正文、修订号、引用、光标与图片指纹。重复导入应提示已有。PWA 另用全新浏览器环境验证。
+
+## 中文输入对照
+
+运行 `npm run mobile:ime`，安装 `android/app/build/outputs/apk/imeProbe/app-imeProbe.apk`。应用 ID 为 `dev.pinix.mobile.imeprobe`，与日常使用的 `dev.pinix.mobile` 分开存储。只使用合成稿，重置前先导出本轮事件。
+
+| 操作 | 记录与判据 |
+| --- | --- |
+| 分别打开「文本框」和「Tiptap」 | 记录机型、系统、WebView、当前键盘及版本。两边第一章起始文字、场景和段落 ID 一致。 |
+| 每种键盘各连打 500 字 | 测翻页选词、纠错、中英切换、成对引号及相邻标点。逐字比对，未确认拼音不进存档，确认前后光标和引号间距稳定。 |
+| 段首退格、跨段删改、撤销、重做、切章、返回和重启 | 核对文字、选区、场景与修订。分别在组合期间和确认后退出，记录最后一次已确认的文字。 |
+| 点「导出事件」 | JSON 包含 WebView、事件顺序、长度、位置和结构编号。正文与拼音不写入报告。重置后更换键盘重复。 |
+
+至少覆盖一款系统拼音和一款第三方拼音，按[设备模板](templates/android-acceptance.md)分别记录。自动化组合事件和模拟器结果单列。
+
 ## 验证
 
 | 命令 | 覆盖范围 |

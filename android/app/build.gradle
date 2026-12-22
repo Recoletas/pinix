@@ -18,11 +18,17 @@ android {
         }
     }
     buildTypes {
+        imeProbe {
+            initWith debug
+            matchingFallbacks = ['debug']
+            applicationIdSuffix '.imeprobe'
+        }
         release {
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }
     }
+    sourceSets.imeProbe.assets.srcDir '../../out/ime-probe'
 }
 
 repositories {

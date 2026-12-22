@@ -26,6 +26,7 @@ import Home from './Home.vue'
 import World from './World.vue'
 import Reader from './Reader.vue'
 import { bindRouter, applyTheme, restoreScroll } from './state'
+import { lastWritingRoute } from './writing/locations'
 
 const routes = [
   ['/', Home],
@@ -39,10 +40,27 @@ const routes = [
   ['/read/:id/:chapter?', Reader],
   ['/settings', () => import('./Settings.vue')],
   ['/messages', () => import('./Messages.vue')],
+  ['/writing', () => import('./writing/Library.vue')],
+  ['/writing/notes/:noteId', () => import('./writing/Manuscript.vue')],
+  ['/writing/:bookId/:chapterId', () => import('./writing/Manuscript.vue')],
   ['/write', () => import('./Write.vue')],
   ['/:pathMatch(.*)*', Home],
 ].map(([path, component]) => ({ path, component, ...(path==='/fandom/:name'?{name:'fandom'}:{}) }))
+// Read before hash history initializes an empty app launch to #/.
+const resume = location.hash ? null : localStorage.getItem(lastWritingRoute)
 const router = createRouter({ history: createWebHashHistory(), routes, scrollBehavior: restoreScroll })
+if (resume === '/writing' || resume?.startsWith('/writing/')) {
+  const unbind = router.beforeEach((to) => {
+    unbind()
+    if (to.path === '/') return resume
+  })
+}
+router.afterEach((to, from, failure) => {
+  if (failure) return
+  if (to.path.startsWith('/writing')) {
+    localStorage.setItem(lastWritingRoute, to.params.noteId && to.query.new ? '/writing' : to.path)
+  } else localStorage.removeItem(lastWritingRoute)
+})
 bindRouter(router)
 applyTheme()
 createApp(Community).use(router).mount('#app')

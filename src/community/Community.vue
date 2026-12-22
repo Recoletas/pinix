@@ -2,7 +2,7 @@
 import { computed, ref, watch, onMounted, onBeforeUnmount, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Popup, Loading } from 'vant'
-import { BookOpen, LibraryBig, Orbit, Search, Bell, Settings, ChevronLeft, X, SquarePen } from 'lucide-vue-next'
+import { BookOpen, LibraryBig, Compass, Search, Bell, Settings, ChevronLeft, X, SquarePen, CircleUserRound } from 'lucide-vue-next'
 import {
   ui,
   data,
@@ -23,12 +23,14 @@ const route = useRoute(),
   router = useRouter()
 const tabs = [
   ['/', '阅读', BookOpen],
-  ['/worlds', '世界', Orbit],
+  ['/worlds', '探索', Compass],
+  ['/writing', '写作', SquarePen],
   ['/shelf', '书架', LibraryBig],
 ]
 const titles = { '/settings': '偏好与账号', '/search': '搜索', '/messages': '消息', '/write': '创作' }
 const top = computed(() => tabs.find(([path]) => route.path === path))
-const standalone = computed(() => ['/read/', '/world/'].some((p) => route.path.startsWith(p)))
+const local = computed(() => route.path === '/writing' || route.path.startsWith('/writing/'))
+const standalone = computed(() => local.value || ['/read/', '/world/'].some((p) => route.path.startsWith(p)))
 const account = ref({ name: '', email: '', password: '', invite: '' })
 const error = ref(''),
   busy = ref(false)
@@ -55,21 +57,29 @@ watch(
   },
 )
 function androidBack(e) {
-  if (ui.panel) {
-    ui.panel = ''
-    e.preventDefault()
-  }
+  const dialog = document.activeElement?.closest('.van-dialog')
+  if (!dialog && !ui.panel) return
+  e.preventDefault()
+  e.stopImmediatePropagation()
+  if (dialog) dialog.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+  else ui.panel = ''
 }
 function esc(e) {
   if (e.key === 'Escape' && ui.panel) ui.panel = ''
 }
+watch(
+  () => route.matched.length > 0 && !local.value,
+  (active) => {
+    if (active && !ui.ready) void refresh()
+  },
+  { immediate: true },
+)
 onMounted(() => {
-  void refresh()
-  window.addEventListener('pinax:mobile-back', androidBack)
+  window.addEventListener('pinax:mobile-back', androidBack, true)
   window.addEventListener('keydown', esc)
 })
 onBeforeUnmount(() => {
-  window.removeEventListener('pinax:mobile-back', androidBack)
+  window.removeEventListener('pinax:mobile-back', androidBack, true)
   window.removeEventListener('keydown', esc)
 })
 async function authenticate() {
@@ -108,7 +118,7 @@ function messages() {
         <button v-if="route.path === '/shelf'" aria-label="设置" @click="router.push('/settings')">
           <Settings />
         </button>
-        <button v-else aria-label="创作" @click="write()"><SquarePen /></button>
+        <button v-else aria-label="偏好与账号" @click="router.push('/settings')"><CircleUserRound /></button>
       </template>
       <template v-else>
         <button aria-label="返回" @click="back()"><ChevronLeft /></button>
@@ -120,9 +130,9 @@ function messages() {
         </button>
       </template>
     </header>
-    <div v-if="!ui.ready" class="empty"><Loading /></div>
+    <div v-if="!local && !ui.ready" class="empty"><Loading /></div>
     <section
-      v-else-if="ui.problem && !data.feed.length && route.path !== '/settings' && route.path !== '/write'"
+      v-else-if="!local && ui.problem && !data.feed.length && route.path !== '/settings' && route.path !== '/write'"
       class="empty"
     >
       <p>社区连接暂时不可用</p>
@@ -134,7 +144,7 @@ function messages() {
     <router-view v-else v-slot="{ Component }">
       <component :is="Component" :key="route.path + String(route.query.v || '')" />
     </router-view>
-    <button v-if="ui.problem && data.feed.length" class="connection-warning" @click="refresh">
+    <button v-if="!local && ui.problem && data.feed.length" class="connection-warning" @click="refresh">
       连接中断，点此重新连接
     </button>
     <nav v-if="top" class="dock" aria-label="主导航">

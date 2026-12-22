@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Pinix 输入对照</string>
+    <string name="title_activity_main">Pinix 输入对照</string>
+    <string name="package_name">dev.pinix.mobile.imeprobe</string>
+    <string name="custom_url_scheme">dev.pinix.mobile.imeprobe</string>
+</resources>

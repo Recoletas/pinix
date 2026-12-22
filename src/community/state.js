@@ -311,7 +311,7 @@ export async function api(path, body, signal, keepalive = false) {
         await clearSession()
         void refresh()
       }
-      ui.panel = 'account'
+      if (path !== '/home' && !router.currentRoute.value.path.startsWith('/writing')) ui.panel = 'account'
     }
     throw Object.assign(Error(value.error || '请求未完成'), { status: result.status })
   }
@@ -331,7 +331,7 @@ export async function refresh() {
   } catch (e) {
     if (request !== serial) return
     ui.problem = e.message
-    if (ui.ready) notice(e.message)
+    if (ui.ready && !router.currentRoute.value.path.startsWith('/writing')) notice(e.message)
   } finally {
     if (request === serial) ui.ready = true
   }

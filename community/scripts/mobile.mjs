@@ -1,4 +1,5 @@
 import { chromium } from 'playwright'
+import { verifyOfflineWriting } from './offlineWriting.mjs'
 import assert from 'node:assert/strict'
 import { log, error } from 'node:console'
 import { mkdir, readFile } from 'node:fs/promises'
@@ -373,6 +374,9 @@ export async function checkMobile({ base, owner, writer, api }) {
     assert.match(page.url(), /#\/read\/horse-at-dawn/)
     assert.deepEqual(errors, [])
     log('✓ 320/390/landscape, dark mode, offline cold reload, sample isolation, public-only asset cache')
+    await verifyOfflineWriting({ browser, page, base, capture })
+    assert.deepEqual(errors, [])
+    log('✓ offline private note, chapter switch, undo, restart, reference photo, clean-device restore and duplicate import')
   } catch (e) {
     error(
       errors,

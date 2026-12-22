@@ -4,7 +4,7 @@ import { Popup } from 'vant'
 import { X } from 'lucide-vue-next'
 import { ui } from './state'
 
-const props = defineProps({ show: Boolean, title: String, stretch: Boolean })
+const props = defineProps({ show: Boolean, title: String, stretch: Boolean, returnFocus: Object })
 const emit = defineEmits(['close', 'closed'])
 const previewOpen = ref(false)
 provide('pinixSheetPreview', previewOpen)
@@ -25,7 +25,8 @@ function end(e) {
   else tall.value = dy < 0
 }
 function back(e) {
-  if (!props.show || ui.panel || (e.type === 'keydown' && e.key !== 'Escape')) return
+  if (!props.show || ui.panel) return
+  if (e.type === 'keydown' && (e.key !== 'Escape' || e.target.closest?.('.van-dialog'))) return
   e.preventDefault()
   e.stopImmediatePropagation()
   if (previewOpen.value) previewOpen.value = false
@@ -57,7 +58,7 @@ function opened() {
 function closed() {
   emit('closed')
   nextTick(() => {
-    if (!ui.panel) source?.focus?.({ preventScroll: true })
+    if (!ui.panel && !props.show) (props.returnFocus || source)?.focus?.({ preventScroll: true })
   })
 }
 </script>

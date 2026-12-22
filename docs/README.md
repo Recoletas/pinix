@@ -1,6 +1,8 @@
 # Pinix 文档导航
 
-社区入口见 [阅读与创作](src/community.md)、[运行与验证](community-development.md)、[社区界面](screenshots/pinix-community.png) 和 [Android 试画实测](screenshots/pinix-illustration.png)。
+从[阅读与创作](src/community.md)查看[离线私稿](src/community.md#在手机上写私稿)、导入和投稿。开发与设备验收见[运行与验证](community-development.md)。
+
+界面预览　[写作页](screenshots/pinix-library-android.png) · [键盘展开](screenshots/pinix-writing-keyboard.png) · [社区](screenshots/pinix-community.png) · [试画](screenshots/pinix-illustration.png)
 
 > Android 当前计划以 PLAN.md 为准，验证以 STATUS.md 为准。继承的上游计划与 agent run 只作背景，不能据此宣称 Android 通过。
 

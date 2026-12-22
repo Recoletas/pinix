@@ -1,5 +1,20 @@
 # Pinax Mobile 架构
 
+## 本机写作
+
+`src/community/main.js` 按需加载 `#/writing`。写作页无需等待社区会话。正文和速记分别使用 `#/writing/:bookId/:chapterId`、`#/writing/notes/:noteId`。启动时只从 `pinix.lastWritingRoute` 读取上次写作位置。投稿仍由 `#/write` 和 `useDraft.js` 管理，按服务和账号区分。
+
+| 边界 | 读写职责 |
+| --- | --- |
+| `src/community/writing/Library.vue`、`Manuscript.vue` | 列表从摘要读取书、章、速记。打开后仅读当前项。输入法组合完成后提交，切章、返回和进入后台主动保存。 |
+| `src/services/writing/privateLibrary.js` | 为 Core 的书、章和速记服务提供同一事务。章节带 `expectedRevision`。冲突时允许把当前文字另存为速记。章序保存在作品上，单纯改稿不重写作品和邻章。 |
+| `src/services/writing/manuscriptText.js` | 用编辑前的选区、相邻段落和 jsdiff 对齐文本。保留可确定的段落、单元和场景身份。失去位置的关联留在 `editorDocument.meta.detachedReferences`，速记来源留在章节 `noteOrigins`。 |
+| `src/platform/storage/writingStorage.js` | Dexie 库 `pinix-writing` 的 `items` 和 `heads` 同事务写入。正文修订号与存储序号 `seq` 独立，移动光标只增加后者。删除保留带序号的删除记录。 |
+| `src/platform/storage/nativeWritingFiles.js` | Android 在私有目录 `writing/` 按项写临时文件，改名后清除旧版。启动比较文件名中的序号和数据库摘要，只恢复较新的项。数据库与恢复文件都写完才确认保存。 |
+| `privatePictures.js`、`privateArchive.js` | 图片按 SHA-256 去重，最后一个引用移除时回收。Android 原件只在 `Directory.Data`，PWA 只在 `photos` 表存 Blob。ZIP 清单 `pinix-writing.json` 版本 1，原件为 `images/<SHA-256>`，恢复前核对长度和指纹。 |
+
+私稿在设备或浏览器站点内共享，切换社区账号不迁移、不上传。旧作品键、旧工作区 ZIP、同账号待传投稿由作者确认导入。当前数据与旧工作区并行保留，回退旧包前先将私稿 ZIP 存到应用外。
+
 ## 社区运行边界
 
 | 入口 | 所有权和数据流 |
@@ -56,14 +71,14 @@ nativeStorageMirror durable ack        frozen run / orchestrator / stream
 | 会话与工具 | `src/services/agents/authoring/`, `narrativeAgentOrchestrator.js`, `narrativeToolRegistry.js` | 冻结目标、版本依赖、取消/迟到结果、工具身份不由移动 UI 绕过 |
 | 候选采用 | `useAuthoringGhostAdoptionWorkflow.js` 及写作事务 | 候选不等于正文；显式采用、保护点、幂等重试、durable ack 后清候选 |
 | 平台差异 | `src/platform/` | 不拥有 book/worldbook/candidate，只提供 capability adapter |
-| Android 宿主 | `android/`, `capacitor.config.json` | 只加载 `dist` 本地资源；不配置远程 `server.url` |
+| Android 宿主 | `android/`, `capacitor.config.json` | 加载 `out/mobile` 同步的本地资源，未配置远程 `server.url` |
 | provider 服务 | `server/` | 共享 Key 和 provider 代理留服务端；移动 bundle 不引用 Node/Electron 实现 |
 
 2026-11-06：Core0.11.0提供双槽快照状态机、版本/恢复仓储及冻结任务逻辑；本机平台文件只装配Filesystem、目录和排除键。设备确认按发起时编辑/章节更新状态，晚到成功不清新恢复稿，失败或异常保留输入。Android同步已验，APK与真机未验。
 
 2026-11-06 Core0.12.0接续：worldStore只绑定共享state/getters/actions与平台端口；记忆候选、历史outbox与事实/知情账本共享Core。Dexie仍由平台创建，历史读取统一用已存在的v4账本装载器。移动localmirror能力为关闭，JSON原生快照和恢复路径继续使用；未迁移作者数据到另一套数据库。
 
-## 持久化决策 ADR-M001
+## 持久化决策 ADR-M001（旧工作区）
 
 现有 repository 依赖同步 `localStorage` 成功布尔值，直接替换为异步插件会让 Promise 被误判为成功并波及大量 owner。本轮采用渐进桥接：
 
@@ -88,7 +103,7 @@ nativeStorageMirror durable ack        frozen run / orchestrator / stream
 - App 进入后台与系统返回先 flush；自定义 `pinax:mobile-back` 可由上层抽屉/对话框拦截。
 - Keyboard 事件只提供根 class 和高度变量，不在输入组合态重建编辑器。
 - pagehide/visibilitychange 继续保留，但不宣称系统强杀必有回调。
-- Android 文件导出写 Cache 后调用系统 Share；Web 保留 Blob 下载。
+- Android 的私稿、TXT 和输入对照报告通过 `PinixDocuments` 调用[系统文件选择器](https://developer.android.com/training/data-storage/shared/documents-files)另存，操作完成或取消后删除临时文件。社区卡片保留系统分享。Web 使用 Blob 下载。
 
 ## Harness 不变量
 

@@ -24,7 +24,7 @@ const nativeConfig = JSON.parse(readFileSync(resolve(__dirname, 'capacitor.confi
 const buildInfo = resolveBuildInfo({ version: pkgInfo.version, root: __dirname })
 
 export default defineConfig(({ mode }) => ({
-  base: mode === 'mobile' ? './' : '/',
+  base: mode === 'mobile' || mode === 'ime-probe' ? './' : '/',
   optimizeDeps: { entries: [mode === 'authoring-smoke' ? 'src/main.js' : 'src/community/main.js'] },
   cacheDir: mode === 'authoring-smoke' ? 'node_modules/.vite-authoring' : 'node_modules/.vite',
   plugins: [
@@ -37,7 +37,14 @@ export default defineConfig(({ mode }) => ({
         handler: (html) => html.replace('/src/community/main.js', '/src/main.js'),
       },
     },
-    mode !== 'mobile' &&
+    mode === 'ime-probe' && {
+      name: 'android-ime-comparison',
+      transformIndexHtml: {
+        order: 'pre',
+        handler: (html) => html.replace('/src/community/main.js', '/scripts/ime-probe/main.js'),
+      },
+    },
+    mode !== 'mobile' && mode !== 'ime-probe' &&
       VitePWA({
         injectRegister: false,
         manifest: false,
@@ -80,7 +87,7 @@ export default defineConfig(({ mode }) => ({
     },
   },
   build: {
-    outDir: mode === 'mobile' ? nativeConfig.webDir : 'dist',
+    outDir: mode === 'ime-probe' ? 'out/ime-probe/public' : mode === 'mobile' ? nativeConfig.webDir : 'dist',
     rollupOptions: {
       output: {
         manualChunks: {

@@ -11,11 +11,13 @@ export async function installMobileLifecycle(router, storageMirror) {
 
   const listeners = await Promise.all([
     CapacitorApp.addListener('appStateChange', async ({ isActive }) => {
+      if (!isActive) window.dispatchEvent(new Event('pinix:pause'))
       if (!isActive && storageMirror) await storageMirror.flush()
     }),
     CapacitorApp.addListener('backButton', async () => {
-      const event = new CustomEvent('pinax:mobile-back', { cancelable: true })
-      if (!window.dispatchEvent(event)) return
+      // Give overlay listeners on window a capture phase before page-level navigation.
+      const event = new CustomEvent('pinax:mobile-back', { cancelable: true, bubbles: true })
+      if (!document.dispatchEvent(event)) return
       if (storageMirror && !(await storageMirror.flush()).ok) return
       if (window.history.state?.back) router.back()
       else if (router.currentRoute.value.path !== '/') await router.replace('/')

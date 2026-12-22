@@ -8,6 +8,7 @@ import { validateWritingLockedSegments, normalizeWritingCandidates } from '../..
 import { normalizeWritingTypography } from '../stores/writingTypographyStore.js'
 import { useAuthoringFirstRun } from '../composables/useAuthoringFirstRun.js'
 import { generateWritingNames } from '../services/writing/writingNameGenerator.js'
+import { documentForText } from '../services/writing/manuscriptText.js'
 import {
   createWritingDocument,
   editorContentToWritingDocument,
@@ -733,6 +734,25 @@ expect(uiAudit).toContain("element.closest('[aria-hidden=\"true\"], [inert]')")
     )
     expect(validateWritingDocument(roundTripped)).toMatchObject({ valid: true })
     expect(getWritingDocumentMarkdown(roundTripped)).toContain('![雾港](pinax-media://media-1)')
+    const revised = documentForText('新的一段。\n\n![雾港](pinax-media://media-1)\n', roundTripped)
+    expect(validateWritingDocument(revised).valid).toBe(true)
+    expect(revised.content.flatMap(u => u.content).at(-1).attrs.nodeId).toBe(mediaNode.attrs.nodeId)
+    const media = revised.content.flatMap(u => u.content).at(-1)
+    media.attrs.sourceRefs = ['chapter:chapter-1']
+    const renamed = documentForText('新的一段。\n\n![入夜](pinax-media://media-1)\n', revised)
+    expect(renamed.content.flatMap(u => u.content).at(-1).attrs).toMatchObject({
+      nodeId: media.attrs.nodeId, sourceRefs: ['chapter:chapter-1']
+    })
+    const repeated = documentForText('“好。”\n“好。”\n河上起了雾。')
+    const unit = repeated.content[0]
+    unit.attrs.sceneId = 'river'
+    const next = documentForText('“好。”\n河上起了雾。', repeated, 0)
+    expect(next.content[0].attrs).toMatchObject({ unitId: unit.attrs.unitId, sceneId: 'river' })
+    expect(next.content[0].content[0].attrs.nodeId).toBe(unit.content[1].attrs.nodeId)
+    const joined = documentForText('“好。”河上起了雾。', next, 4)
+    expect(joined.content[0].content[0].attrs.nodeId).toBe(unit.content[1].attrs.nodeId)
+    expect(joined.meta.detachedReferences[0].nodeId).toBe(unit.content[0].attrs.nodeId)
+    expect(getWritingDocumentMarkdown(joined)).toBe('“好。”河上起了雾。')
     expect(getWritingDocumentMarkdown(roundTripped)).not.toContain('data:image')
     expect(writingDocumentSchema).toContain("const MEDIA_REFERENCE_PATTERN")
     expect(getAuthoringIllustrationSourceRefs({

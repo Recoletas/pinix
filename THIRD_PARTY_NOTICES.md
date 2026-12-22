@@ -8,6 +8,7 @@ Algorithm reference / Visual reference only 四级）。
 
 | 组件 | 版本 | 许可证 | 用途 | 上游 |
 |---|---|---|---|---|
+| jsdiff (`diff`) | 9.0.0 | [BSD-3-Clause](public/third-party/jsdiff-LICENSE.txt) | 逐段对齐手机编辑前后的正文，保留未修改段落的身份和来源 | https://github.com/kpdecker/jsdiff |
 | Autosize (`autosize`) | 6.0.1 | MIT | 设定正文自适应高度，保留原生文本选择与输入；许可证随 npm 包分发 | https://github.com/jackmoore/autosize |
 | Dexie (`dexie`) | 以 package-lock.json 为准 | Apache-2.0 | 记忆历史 IndexedDB schema、查询、批量操作及事务；复用上游数据库封装 | https://github.com/dexie/Dexie.js |
 | OpenLayers (`ol`) | 10.10.0（锁定） | BSD-2-Clause | 地图视口、矢量图层、标签 declutter、选择/绘制/修改/吸附。只进入地图懒加载 chunk | https://github.com/openlayers/openlayers |

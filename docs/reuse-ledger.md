@@ -1,5 +1,11 @@
 # Pinax 复用台账
 
+## 随身写作 · 2026-12-22
+
+- 对照 Pinax F 基线 `fd7af06228cc`。从固定的 `@pinax/core 0.52.2-pinix.5` 装配 `createBookService`、`createChapterService`、`createNoteService` 与 `applyChapterPatch`。输入对照包直接使用仓库内 `WritingNotebookEditor.vue`。
+- 沿用 F 版 `src/services/agents/authoring/assistantChangeDiff.js` 使用的 [jsdiff](https://github.com/kpdecker/jsdiff) 9.0.0，使用 `diffArrays` 对齐段落。许可为 BSD-3-Clause，见[随包原文](../public/third-party/jsdiff-LICENSE.txt)。移动端负责编辑前位置、场景和引用归属。
+- 复用 Dexie、Capacitor Filesystem、Vant、`writingManuscriptImport.js`、`inspectWorkspaceBackup`、图片尺寸与备份指纹函数。原生另存由 [Capacitor 本地插件](https://capacitorjs.com/docs/android/custom-code)对接 Android 文档选择器，无新增存储权限。正式包和输入对照包使用不同应用 ID。
+
 ## 社区分支 · 2026-12-17
 
 - 本地工作树起点为 `origin/feat/core-0.52-mobile` 的 `d679ff9139f441ed993bef45e4f6b6753dd8459f`。Pinax 对照基点为 `f2ddd2ee5af1e80f9f20fa8448fec3df55a3eea5`。对照包含 Windows F 版的实际前端样式，与已提交树有差异。

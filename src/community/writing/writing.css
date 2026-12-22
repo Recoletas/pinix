@@ -1,0 +1,68 @@
+.pinix .writing-actions button {
+  display: flex;
+  padding: 0;
+  min-height: 50px;
+  text-align: left;
+  width: 100%;
+  justify-content: flex-start;
+  gap: 12px;
+}
+.writing-actions small {
+  padding: 10px 0;
+  line-height: 1.75;
+}
+.writing-actions svg {
+  color: var(--text-secondary);
+}
+.writing-actions button.danger svg {
+  color: inherit;
+}
+.pinix .writing-item {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  border-top: 1px solid var(--hairline-soft);
+}
+.pinix .writing-item .pick {
+  flex: 1;
+  text-align: left;
+  align-items: flex-start;
+  flex-direction: column;
+  min-width: 0;
+  padding: 14px 0;
+  font-size: 16px;
+  gap: 4px;
+}
+.writing-item .pick span {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+.writing-item small svg {
+  width: 15px;
+  height: 15px;
+  vertical-align: middle;
+}
+.writing-item > button:not(.pick) {
+  color: var(--text-secondary);
+  margin-right: -10px;
+}
+.writing-error {
+  display: flex;
+  align-items: center;
+  font-size: 14px;
+  gap: 10px;
+}
+.writing-error span {
+  flex: 1;
+  padding: 6px 0;
+}
+.writing-error button {
+  color: var(--accent);
+  flex-shrink: 0;
+}
+.pinix .writing-item .pick:disabled {
+  opacity: 1;
+  color: var(--accent);
+}

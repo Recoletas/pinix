@@ -83,3 +83,9 @@ export function utf8Bytes(text) {
 export function sha256HexOfText(text) {
   return sha256HexOfBytes(utf8Bytes(text))
 }
+
+// Large local attachments use the asynchronous WebView implementation.
+export async function fileFingerprint(blob) {
+  const digest = await crypto.subtle.digest('SHA-256', await blob.arrayBuffer())
+  return bytesToHex(new Uint8Array(digest))
+}

@@ -47,13 +47,13 @@ function parseSource(source) {
   return doc
 }
 
-function entries(document) {
+export function manuscriptParagraphs(document) {
   let end = 0
   return getWritingDocumentNodes(document).map(({ unit, node }) => {
     const raw = getWritingDocumentMarkdown({ content: [{ content: [node] }] })
     end += raw.length
     const source = raw.slice((node.attrs.leadingMarkdown || '').length).replace(/\n+$/, '')
-    return { unit, node, source, end }
+    return { unit, node, source, start: end - raw.length + (node.attrs.leadingMarkdown || '').length, end }
   })
 }
 
@@ -122,8 +122,8 @@ export function documentForText(text, previous, offset) {
   const next = parseSource(text)
   if (!previous) return next
   if (previous.meta?.indentedTxt) keepIndentation(next)
-  const before = entries(previous)
-  const after = entries(next)
+  const before = manuscriptParagraphs(previous)
+  const after = manuscriptParagraphs(next)
   const pairs = pairNodes(before, after, offset)
   const units = new Map(previous.content.map((unit) => [unit.attrs.unitId, unit]))
   const content = []

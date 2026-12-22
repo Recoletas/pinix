@@ -41,9 +41,12 @@ const provider = createServer(async (req, res) => {
     setTimeout(() => res.end(JSON.stringify({ images: [page] })), 150)
     return
   }
+  const content = body.includes('逐句判断')
+    ? JSON.stringify({ items: [{ result: '矛盾', sentence: 2, basis: 1, reason: '与手里的船票相反。' }] })
+    : '窗外，钟声迟了一拍。'
   res.end(
     JSON.stringify({
-      choices: [{ finish_reason: 'stop', message: { content: '窗外，钟声迟了一拍。' } }],
+      choices: [{ finish_reason: 'stop', message: { content } }],
       usage: { total_tokens: 172 },
     }),
   )

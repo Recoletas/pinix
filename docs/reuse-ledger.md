@@ -2,6 +2,9 @@
 
 ## 随身写作 · 2026-12-22
 
+- P2 逐文件对齐 Pinax F `9c65b0184e74` 的 `shared/sceneAnchors.js` 和 `src/services/agents/authoring/authoringSceneAnchors.js`。复用 Core 世界书状态、三类本体映射、事实与见闻账本、故事时间、v24 备份。移动端只装配当前作品的事务、场景和切段动作。
+- P3 复用投稿端 `Trial.vue` 的试写请求和 `authoringTextTransaction` 的全文指纹。私稿选段单独校验，核对引用通过 `Intl.Segmenter` 回取原句。沿用现有 Pinia、Dexie、Vant、Zod，未增加模型执行器和运行时依赖。
+
 - 对照 Pinax F 基线 `fd7af06228cc`。从固定的 `@pinax/core 0.52.2-pinix.5` 装配 `createBookService`、`createChapterService`、`createNoteService` 与 `applyChapterPatch`。输入对照包直接使用仓库内 `WritingNotebookEditor.vue`。
 - 沿用 F 版 `src/services/agents/authoring/assistantChangeDiff.js` 使用的 [jsdiff](https://github.com/kpdecker/jsdiff) 9.0.0，使用 `diffArrays` 对齐段落。许可为 BSD-3-Clause，见[随包原文](../public/third-party/jsdiff-LICENSE.txt)。移动端负责编辑前位置、场景和引用归属。
 - 复用 Dexie、Capacitor Filesystem、Vant、`writingManuscriptImport.js`、`inspectWorkspaceBackup`、图片尺寸与备份指纹函数。原生另存由 [Capacitor 本地插件](https://capacitorjs.com/docs/android/custom-code)对接 Android 文档选择器，无新增存储权限。正式包和输入对照包使用不同应用 ID。

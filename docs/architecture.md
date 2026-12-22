@@ -11,7 +11,10 @@
 | `src/services/writing/manuscriptText.js` | 用编辑前的选区、相邻段落和 jsdiff 对齐文本。保留可确定的段落、单元和场景身份。失去位置的关联留在 `editorDocument.meta.detachedReferences`，速记来源留在章节 `noteOrigins`。 |
 | `src/platform/storage/writingStorage.js` | Dexie 库 `pinix-writing` 的 `items` 和 `heads` 同事务写入。正文修订号与存储序号 `seq` 独立，移动光标只增加后者。删除保留带序号的删除记录。 |
 | `src/platform/storage/nativeWritingFiles.js` | Android 在私有目录 `writing/` 按项写临时文件，改名后清除旧版。启动比较文件名中的序号和数据库摘要，只恢复较新的项。数据库与恢复文件都写完才确认保存。 |
-| `privatePictures.js`、`privateArchive.js` | 图片按 SHA-256 去重，最后一个引用移除时回收。Android 原件只在 `Directory.Data`，PWA 只在 `photos` 表存 Blob。ZIP 清单 `pinix-writing.json` 版本 1，原件为 `images/<SHA-256>`，恢复前核对长度和指纹。 |
+| `privatePictures.js`、`privateArchive.js` | 图片按 SHA-256 去重，最后一个引用移除时回收。Android 原件只在 `Directory.Data`，PWA 只在 `photos` 表存 Blob。ZIP 清单 `pinix-writing.json` 有设定时写 v2，纯稿件仍写 v1。原件为 `images/<SHA-256>`，恢复前核对长度和指纹。 |
+| `src/platform/storage/writingLedger.js` | Dexie v2 加入 Core 账本表。升级时一次补齐书章摘要，保留原记录版本和停笔位置。设定、见闻和场景在同一事务提交。Android 将该书账本随设定文件恢复，ZIP 按书和所属分支收录 v24 账本，排除全局偏好和对话回执。 |
+| `manuscriptWorld.js`、`worldPassages.js`、`worldEvidence.js` | 用作品和世界书 ID 定位设定，装配 Core 世界书动作。按单元、段落身份、原句指纹和分支核对出处。人物所知通过 Core 见闻重放和当前稿件位置共同裁剪。改场景时间用更正事件保留原始见闻。 |
+| `selectedEvidence.js`、`useManuscriptTrial.js` | 依据在本机筛选。发送、返回和采用时复核书章、选区、设定与引用版本。私稿请求复用 `/trial` 的身份与额度，`community/server/manuscriptTrial.mjs` 限制字段及核对结果中的原句编号和材料编号。核对没有写入动作。 |
 
 私稿在设备或浏览器站点内共享，切换社区账号不迁移、不上传。旧作品键、旧工作区 ZIP、同账号待传投稿由作者确认导入。当前数据与旧工作区并行保留，回退旧包前先将私稿 ZIP 存到应用外。
 

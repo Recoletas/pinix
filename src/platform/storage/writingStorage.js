@@ -1,6 +1,13 @@
 import Dexie from 'dexie'
 import { isNativePlatform } from '../runtime'
 import { nativeWritingFiles } from './nativeWritingFiles'
+import {
+  writingLedgerSchema,
+  ledgerTables,
+  collectBookLedger,
+  restoreBookLedger,
+  clearBookLedger,
+} from './writingLedger'
 
 // The reading account and network origin have no access to this device's private manuscripts.
 export function createWritingStorage({
@@ -14,9 +21,33 @@ export function createWritingStorage({
     heads: 'key, kind, bookId, *images',
     photos: '',
   })
+  db.version(2)
+    .stores(writingLedgerSchema)
+    .upgrade(async (tx) => {
+      // Index the old chapter structure once. Preserve last-opened positions and the
+      // exact revision in Android's recovery files, without rewriting any manuscript.
+      const heads = tx.table('heads')
+      for (const head of await heads.where('kind').anyOf('book', 'chapter').toArray()) {
+        const row = await tx.table('items').get(head.key)
+        await heads.put({ ...summarize(row), opened: head.opened })
+      }
+    })
+  const worldTables = [db.items, db.heads, ...ledgerTables]
   const read = (key) => db.items.get(key)
   const list = () => db.heads.toArray()
   const put = (row) => Promise.all([db.items.put(row), db.heads.put(summarize(row))])
+  // Android keeps the ledger in the same atomic recovery file as its worldbook.
+  // Dexie holds only the indexed Core tables, never a duplicate JSON ledger.
+  const recovery = async (row) =>
+    row?.kind === 'worldbook' ? { ...row, ledger: await collectBookLedger(db, row.bookId) } : row
+  async function restore({ ledger, ...row }) {
+    if (row.removedWorld) await clearBookLedger(db, row.removedWorld)
+    if (row.kind === 'worldbook') {
+      await clearBookLedger(db, row.bookId)
+      await restoreBookLedger(db, row.bookId, ledger)
+    }
+    await put(row)
+  }
   const referenced = (hash) => db.heads.where('images').equals(hash).count()
   const pending = new Map()
   const garbage = new Set()
@@ -27,8 +58,13 @@ export function createWritingStorage({
     if (!native) return
     await native.reconcile(
       await list(),
-      read,
-      (row) => db.transaction('rw', db.items, db.heads, () => put(row)),
+      (key) => db.transaction('r', worldTables, async () => recovery(await read(key))),
+      (row) =>
+        db.transaction(
+          'rw',
+          row.kind === 'worldbook' || row.removedWorld ? worldTables : [db.items, db.heads],
+          () => restore(row),
+        ),
       pending,
     )
     for (const hash of native.photos) if (!(await referenced(hash))) garbage.add(hash)
@@ -64,26 +100,31 @@ export function createWritingStorage({
     }
   }
 
-  async function write(change, originals = new Map()) {
+  async function write(change, originals = new Map(), withLedger = false) {
     await ready()
     const edits = new Map()
     const detached = new Set()
-    const tables = [db.items, db.heads, db.photos]
+    const tables = withLedger ? [...worldTables, db.photos] : [db.items, db.heads, db.photos]
     const commit = () =>
       db.transaction('rw', tables, async () => {
-        const save = async (row, previous) => {
+        const save = async ({ ledger, ...row }, previous) => {
           const next = { ...row, seq: (previous?.seq || 0) + 1 }
+          if (ledger) await restoreBookLedger(db, row.bookId, ledger)
+          if (!row.value && previous?.kind === 'worldbook') {
+            next.removedWorld = previous.bookId
+            await clearBookLedger(db, previous.bookId)
+          }
           if (native && row.photos.some((photo) => photo.path !== native.photoPath(photo.hash))) {
             next.photos = row.photos.map((photo) => ({ ...photo, path: native.photoPath(photo.hash) }))
           }
           await put(next)
-          edits.set(row.key, next)
+          if (native) edits.set(row.key, await recovery(next))
           for (const photo of previous?.photos || []) {
             if (!next.photos.some((p) => p.hash === photo.hash)) detached.add(photo.hash)
           }
           return next
         }
-        const value = await change({ read, save, list, referenced })
+        const value = await change({ read, save, list, referenced, db: withLedger ? db : undefined })
         if (!native) {
           for (const [hash, blob] of originals) {
             if ((await referenced(hash)) && !(await db.photos.where(':id').equals(hash).count())) {
@@ -121,9 +162,11 @@ export function createWritingStorage({
     return blob
   }
 
-  async function snapshot(choose) {
+  async function snapshot(choose, withLedger = false) {
     await ready()
-    return db.transaction('r', db.items, db.heads, () => choose({ read, list }))
+    return db.transaction('r', withLedger ? worldTables : [db.items, db.heads], () =>
+      choose({ read, list, db: withLedger ? db : undefined }),
+    )
   }
   async function openEntry(key) {
     await ready()

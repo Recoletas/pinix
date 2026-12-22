@@ -7,6 +7,13 @@ import { catalog, passage } from './catalog.mjs'
 import { login, participant } from './auth.mjs'
 import { fileLink } from './media.mjs'
 import { visualRoutes } from './visualJobs.mjs'
+import {
+  manuscriptTrial,
+  trialFields,
+  fillMessages,
+  reviewMessages,
+  reviewResult,
+} from './manuscriptTrial.mjs'
 import { key, submission } from './publish.mjs'
 import { circles } from '../fandoms.mjs'
 
@@ -205,19 +212,17 @@ async function context(req, input, projection) {
   }
 }
 const trialInput = z.strictObject({
+  ...trialFields,
   source: contextSchema.optional(),
   fandoms: submission.shape.fandoms,
-  instruction: z.string().trim().min(1).max(500),
-  text: z.string().max(3000),
-  before: z.string().max(750),
-  after: z.string().max(750),
   premise: z.string().max(1000),
   style: z.string().max(500),
-  key: z.string().trim().max(1024).optional(),
   mode: z.enum(['rewrite', 'continue']),
   selected: z.array(key).max(12).default([]),
 })
 function trialMessages(input, source, preferences) {
+  if (input.mode === 'check') return reviewMessages(input)
+  if (input.kind === 'manuscript') return fillMessages(input)
   const topics = new Set(input.selected)
   if (input.source?.actor) topics.add(input.source.actor)
   const objects = source.objects.filter((o) => topics.has(o.id)).map((o) => [o.name, o.text.slice(0, 350)])
@@ -229,7 +234,7 @@ function trialMessages(input, source, preferences) {
   const background = [source.quote, ...objects.map(([name, text]) => name + '，' + text), ...facts].filter(
     Boolean,
   )
-  const focus = rewrite ? '改写选段' : '在选段之后与下文之前补写一段'
+  const focus = rewrite ? '改写选段' : '在光标处补写文字，衔接前后文'
   const system =
     '你是中文小说编辑。严格按照作者要求' +
     focus +
@@ -248,7 +253,9 @@ function trialMessages(input, source, preferences) {
     input.after && '【下文，不输出】' + input.after,
     '【作者要求】' + input.instruction,
     '保持当前场景与人物视角，不复述上下文，遵守人物此时的认知范围。',
-    rewrite ? '只回复以下这段的改写结果。' : '只写紧接选段之后的新增内容。',
+    rewrite
+      ? '只回复以下这段的改写结果。'
+      : '光标位于已写文字之后、下文之前。只回复光标处新增的文字，不重复下文。',
     input.text && (rewrite ? '【选段】' : '【已写完的上一句，禁止复述】') + input.text,
   ].filter(Boolean)
   return [
@@ -257,11 +264,17 @@ function trialMessages(input, source, preferences) {
   ]
 }
 // Some providers echo the exact preceding sentence before their continuation.
-function trialText(value, mode, original) {
-  const body = value.trim(),
-    prefix = original.trim()
-  const echo = mode === 'continue' && /[。！？?!…」”]$/u.test(prefix) && body.startsWith(prefix)
-  const output = echo ? body.slice(prefix.length).trimStart() : body
+function trialText(value, mode, original, { before = '', after = '' } = {}) {
+  let output = value.trim()
+  if (mode === 'continue') {
+    const prefix = [(before + original).trim(), original.trim()].find(
+      (part) => part.length > 1 && /[，,。！？?!…」”]$/u.test(part) && output.startsWith(part),
+    )
+    const suffix = after.trim()
+    if (prefix) output = output.slice(prefix.length).trimStart()
+    if (suffix.length > 1 && output.endsWith(suffix)) output = output.slice(0, -suffix.length).trimEnd()
+    if (/^[，。！？；、]/u.test(after) && output.endsWith(after[0])) output = output.slice(0, -1)
+  }
   check(output, '未生成新的内容，请调整试写要求。', 502)
   return output
 }
@@ -275,9 +288,10 @@ function allowance(usage) {
   const free = env.PINIX_API_KEY ? Math.min(left, Math.max(0, freeLimit - (usage?.free_calls || 0))) : 0
   return { remaining: byok ? left : free, free }
 }
-async function trial(req) {
+async function trial(req, res) {
   const user = participant(req)
-  const input = trialInput.parse(req.body)
+  const privateText = req.body?.kind === 'manuscript'
+  const input = (privateText ? manuscriptTrial : trialInput).parse(req.body)
   const source = input.source
     ? await context(req, input.source)
     : { objects: [], facts: [], policy: { ...publicPolicy, ai: true } }
@@ -294,6 +308,9 @@ async function trial(req) {
   check(token, '请填写本次使用的 API 密钥。', 422)
   check(!busy.has(user.id), '上一份试读还在生成。', 429)
   busy.add(user.id)
+  const cancel = new AbortController()
+  const disconnect = () => cancel.abort()
+  res.once('close', disconnect)
   try {
     const free = input.key ? 0 : 1
     const limit = await one(
@@ -304,17 +321,24 @@ async function trial(req) {
       [user.id, free, freeLimit, maxAttempts],
     )
     check(limit, '今天的试读额度已用完。', 429)
-    const messages = trialMessages(input, source, user.preferences.creating)
+    const messages = trialMessages(input, source, privateText ? undefined : user.preferences.creating)
     const response = await fetch(endpoint, {
       method: 'POST',
       redirect: 'error',
-      signal: AbortSignal.timeout(40000),
+      signal: AbortSignal.any([cancel.signal, AbortSignal.timeout(40000)]),
       headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
       body: JSON.stringify({
         model: env.PINIX_MODEL,
         messages,
         max_tokens: 1200,
-        temperature: input.mode === 'rewrite' ? 0.35 : 0.8,
+        temperature:
+          input.mode === 'check'
+            ? 0
+            : input.mode === 'rewrite'
+              ? 0.35
+              : privateText && input.after
+                ? 0.4
+                : 0.8,
       }),
     })
     check(
@@ -337,7 +361,9 @@ async function trial(req) {
       502,
     )
     return {
-      text: trialText(value, input.mode, input.text),
+      ...(input.mode === 'check'
+        ? reviewResult(value, input)
+        : { text: trialText(value, input.mode, input.text, input) }),
       tokens: result.usage?.total_tokens || null,
       ...allowance(limit),
     }
@@ -346,6 +372,7 @@ async function trial(req) {
     if (e.code && e.severity) throw e
     check(false, '试读模型未返回有效结果，草稿保持原样。', 502)
   } finally {
+    res.off('close', disconnect)
     busy.delete(user.id)
   }
 }
@@ -406,5 +433,5 @@ export function writingRoutes(router) {
     })
   })
   visualRoutes(router, { context, trialMessages, trialText })
-  router.post('/trial', async (req, res) => res.json(await trial(req)))
+  router.post('/trial', async (req, res) => res.json(await trial(req, res)))
 }

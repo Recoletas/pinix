@@ -1,7 +1,7 @@
 <script setup>
 import { computed, onMounted, onBeforeUnmount, ref } from 'vue'
 import { draftObjectsAt } from '../../community/content.mjs'
-import { api } from './state'
+import { trialHints, trialQuota, trialText } from './trialText'
 import ReferenceImage from './ReferenceImage.vue'
 const { draft, context, selection, studio, images, count } = defineProps({
   draft: Object,
@@ -31,10 +31,10 @@ const quota = ref(null),
   working = ref(false),
   error = ref('')
 const mode = ref(selection.text ? 'rewrite' : 'continue')
-const hint = computed(() => (mode.value === 'rewrite' ? '保持原意，语气更克制' : '沿用当前视角，接写一小段'))
+const hint = computed(() => trialHints[mode.value])
 async function loadQuota() {
   try {
-    quota.value = await api('/trial', undefined, cancel.signal)
+    quota.value = await trialQuota(cancel.signal)
   } catch (e) {
     if (!cancel.signal.aborted) error.value = e.message
   }
@@ -72,8 +72,7 @@ async function submit() {
         response.value = { ...job.result, variation: studio.variants.find((v) => v.id === job.id) }
       return
     }
-    const result = await api(
-      '/trial',
+    const result = await trialText(
       {
         mode: mode.value,
         text: selection.text,
@@ -96,7 +95,7 @@ async function submit() {
           : undefined,
         selected: [...draft.characters, ...draft.related].slice(0, 12),
       },
-      AbortSignal.any([cancel.signal, AbortSignal.timeout(45000)]),
+      cancel.signal,
     )
     if (cancel.signal.aborted) return
     const variation = {

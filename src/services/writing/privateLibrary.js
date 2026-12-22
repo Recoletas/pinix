@@ -13,6 +13,7 @@ const uuid = () => crypto.randomUUID()
 const time = () => new Date().toISOString()
 export const keyFor = (kind, id, bookId = '') => JSON.stringify([kind, bookId, id])
 export const chapterKey = (bookId, id) => keyFor('chapter', id, bookId)
+export const worldKey = (bookId, id) => keyFor('worldbook', id, bookId)
 const missing = () => Object.assign(Error('这份稿件已在其他窗口移除。'), { code: 'REMOVED' })
 const conflict = () =>
   Object.assign(Error('此稿有较新的版本，请另存当前文字或重新读取。'), { code: 'STALE_REVISION' })
@@ -38,6 +39,13 @@ function summarize(row) {
     updatedAt,
     revision,
     chapterIds,
+    ...(row.kind === 'chapter' && {
+      units: row.value.editorDocument?.content.map((unit) => unit.attrs.unitId),
+      scenes: row.value.sceneAnchors,
+      branchId: row.value.branchId,
+      sessionId: row.value.sessionId,
+    }),
+    ...(row.kind === 'book' && { worldbookId: row.value.worldbookId }),
     sourceKey,
     ideaBookId: row.value.ideaBookId,
     preview: excerpt,
@@ -158,34 +166,86 @@ export function createPrivateLibrary(options = {}) {
   }
 
   function remove(head) {
-    return storage.write(async (tx) => {
-      const row = await current(tx, head.key)
-      if (head.revision !== row.value.revision) throw conflict()
-      const { books, chapters, notes } = services(tx)
-      if (row.kind === 'note') return valueOf(notes.remove(row.id))
-      if (row.kind === 'book') {
-        for (const note of await tx.list()) {
-          if (note.kind === 'note' && note.ideaBookId === row.id)
-            await assignNote(tx, await current(tx, note.key), null)
+    return storage.write(
+      async (tx) => {
+        const row = await current(tx, head.key)
+        if (head.revision !== row.value.revision) throw conflict()
+        const { books, chapters, notes } = services(tx)
+        if (row.kind === 'note') return valueOf(notes.remove(row.id))
+        if (row.kind === 'book') {
+          if (row.value.worldbookId) {
+            const settings = await tx.read(worldKey(row.id, row.value.worldbookId))
+            if (settings?.value) await tx.save({ key: settings.key, value: null, photos: [] }, settings)
+          }
+          for (const note of await tx.list()) {
+            if (note.kind === 'note' && note.ideaBookId === row.id)
+              await assignNote(tx, await current(tx, note.key), null)
+          }
+          for (const id of row.value.chapterIds) {
+            const chapter = await current(tx, chapterKey(row.id, id))
+            await valueOf(chapters.remove(row.id, id, { expectedRevision: chapter.value.revision }))
+          }
+          return valueOf(books.remove(row.id))
         }
-        for (const id of row.value.chapterIds) {
-          const chapter = await current(tx, chapterKey(row.id, id))
-          await valueOf(chapters.remove(row.id, id, { expectedRevision: chapter.value.revision }))
+        const book = await current(tx, keyFor('book', row.bookId))
+        const chapterIds = book.value.chapterIds.filter((id) => id !== row.id)
+        if (!chapterIds.length) throw Error('这是最后一章，可以从作品列表删除整部作品。')
+        await valueOf(chapters.remove(row.bookId, row.id, { expectedRevision: head.revision }))
+        await tx.save(
+          {
+            ...book,
+            value: { ...book.value, chapterIds, revision: book.value.revision + 1, updatedAt: time() },
+          },
+          book,
+        )
+      },
+      undefined,
+      head.kind === 'book',
+    )
+  }
+
+  // The same transaction owns the binding, Core entries and any knowledge decisions.
+  function editWorld(target, apply) {
+    return storage.write(
+      async (tx) => {
+        const { bookId, chapterId, chapterRevision, worldbookId, worldRevision } = target
+        const book = await current(tx, keyFor('book', bookId))
+        const chapter = await current(tx, chapterKey(bookId, chapterId))
+        const previous = await tx.read(worldKey(bookId, worldbookId))
+        if (
+          book.value.revision !== target.bookRevision ||
+          (book.value.worldbookId && book.value.worldbookId !== worldbookId) ||
+          (previous?.value?.revision || 0) !== worldRevision ||
+          chapter.value.revision !== chapterRevision ||
+          !book.value.chapterIds.includes(chapterId)
+        )
+          throw Error('本章或设定已更新，请重新打开设定核对。')
+        const row = previous?.value
+          ? previous
+          : makeEntry(
+              'worldbook',
+              {
+                id: worldbookId,
+                name: book.value.title,
+                entries: [],
+                revision: 0,
+              },
+              bookId,
+            )
+        const result = await apply({ row, book: book.value, chapter, tx })
+        if (!book.value.worldbookId) {
+          await tx.save(
+            { ...book, value: { ...book.value, worldbookId, revision: book.value.revision + 1 } },
+            book,
+          )
         }
-        return valueOf(books.remove(row.id))
-      }
-      const book = await current(tx, keyFor('book', row.bookId))
-      const chapterIds = book.value.chapterIds.filter((id) => id !== row.id)
-      if (!chapterIds.length) throw Error('这是最后一章，可以从作品列表删除整部作品。')
-      await valueOf(chapters.remove(row.bookId, row.id, { expectedRevision: head.revision }))
-      await tx.save(
-        {
-          ...book,
-          value: { ...book.value, chapterIds, revision: book.value.revision + 1, updatedAt: time() },
-        },
-        book,
-      )
-    })
+        const value = { ...row.value, updatedAt: Date.now(), revision: worldRevision + 1 }
+        await tx.save({ ...row, value }, previous)
+        return result
+      },
+      undefined,
+      true,
+    )
   }
 
   async function save(
@@ -274,7 +334,9 @@ export function createPrivateLibrary(options = {}) {
     flush: storage.flush,
     readPhoto: storage.readPhoto,
     snapshot: storage.snapshot,
-    importRecords: storage.write,
+    editWorld,
+    inspectWorld: (choose) => storage.snapshot(choose, true),
+    importRecords: (change, files) => storage.write(change, files, true),
   }
 }
 

@@ -95,14 +95,21 @@ defineExpose({
         <summary>保留在旧包的媒体 · {{ selection.skipped.length }}</summary>
         <small v-for="(name, index) in selection.skipped" :key="index">{{ name }}</small>
       </details>
-      <label class="import-row" v-for="{ row, chapters, present } in groups" :key="row.key">
+      <label
+        class="import-row"
+        v-for="{ row, chapters, present, world, supplement } in groups"
+        :key="row.key"
+      >
         <FileCheck2 v-if="present" :size="20" />
         <input v-else v-model="checked" :value="row.key" type="checkbox" :disabled="busy" />
         <span
           >{{ row.value.title || (row.kind === 'note' ? '速记' : '未命名作品') }}
-          <small
+          <small v-if="supplement">只补入 {{ world.value.entries.length }} 条设定及见闻，保留本机正文</small>
+          <small v-else
             >{{ row.kind === 'book' ? (single ? 1 : chapters.length) + ' 章' : '速记' }} ·
-            {{ chapters.concat(row).reduce((s, c) => s + c.photos.length, 0) }} 张参考图
+            {{ chapters.concat(row).reduce((s, c) => s + c.photos.length, world?.photos.length || 0) }}
+            张参考图
+            {{ world ? ' · ' + world.value.entries.length + ' 条设定' : '' }}
             {{ present ? ' · 本机已有，不覆盖' : '' }}</small
           >
         </span>

@@ -1,5 +1,5 @@
 <script setup>
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
+import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
 import { useRouter } from 'vue-router'
 import {
   ChevronLeft,
@@ -7,6 +7,8 @@ import {
   Download,
   Ellipsis,
   Images,
+  BookOpen,
+  Sparkles,
   List,
   NotebookPen,
   PenLine,
@@ -21,11 +23,16 @@ import { library } from '../../services/writing/privateLibrary'
 import { notice, options } from '../state'
 import { displayDate, locationFor, recent } from './locations'
 import { useManuscript } from './useManuscript'
+import { trialEdit } from '../trialText'
 import Sheet from '../Sheet.vue'
 import Pictures from './Pictures.vue'
 import './writing.css'
 
 const router = useRouter()
+const WorldLookup = defineAsyncComponent(() => import('./WorldLookup.vue'))
+const ManuscriptTrial = defineAsyncComponent(() => import('./ManuscriptTrial.vue'))
+const tool = ref(null)
+const selection = shallowRef(null)
 const {
   isNote,
   bookId,
@@ -47,6 +54,8 @@ const {
   updatePhotos,
   rename,
   insertNote,
+  setScene,
+  selectSource,
   flush,
   copyText,
   keepCopy,
@@ -83,6 +92,8 @@ const panelTitle = computed(
       notes: '插入速记',
       more: isNote ? '速记' : '本章',
       pictures: '私密参考图',
+      world: tool.value?.title || '本书设定',
+      trial: tool.value?.title || '助手',
     })[panel.value],
 )
 const pageStyle = computed(() => ({
@@ -98,6 +109,23 @@ function resize() {
 function close() {
   panel.value = ''
   problem.value = ''
+}
+async function jump({ chapter, match }) {
+  const { start, end, revision } = match
+  if (chapter.key !== entry.value.key) {
+    const issue = await router.replace({
+      path: locationFor(chapter),
+      state: { passage: { start, end, revision, key: chapter.key } },
+    })
+    if (issue) return
+    close()
+    return
+  }
+  if (text.value !== chapter.value.content) throw Error('正文已改动，请重新核对。')
+  resumeTyping.value = true
+  close()
+  await nextTick()
+  selectSource(match)
 }
 async function back() {
   await router.replace(isNote ? '/writing?tab=notes' : '/writing')
@@ -124,6 +152,8 @@ async function show(name) {
   if (!panel.value) resumeTyping.value = false
   loading.value = true
   try {
+    const el = input.value
+    selection.value = { start: el.selectionStart, end: el.selectionEnd }
     if (!(await flush())) return
     if (name === 'chapters' || name === 'notes') heads.value = await library.list()
     if (name === 'new') draftTitle.value = defaultWritingTitle('chapter', 'zh', chapters.value.length + 1)
@@ -186,6 +216,34 @@ function historyCommand(command) {
   close()
   input.value.focus({ preventScroll: true })
   if (!document.execCommand(command)) notice(command === 'undo' ? '没有可以撤销的修改' : '没有可以重做的修改')
+}
+
+function matches() {
+  const el = input.value
+  const { start, end } = selection.value
+  return (
+    panel.value === 'trial' &&
+    el &&
+    !composing.value &&
+    el.value === entry.value.value.content &&
+    el.selectionStart === start &&
+    el.selectionEnd === end
+  )
+}
+function applyTrial(item) {
+  const el = input.value
+  const { start, end, replacement } = trialEdit({ ...item, value: item.text })
+  if (el.value.slice(start, end) === replacement) throw Error('这次试写与原文相同。')
+  el.focus({ preventScroll: true })
+  el.setSelectionRange(start, end)
+  // One native edit is one undo step, including when the keyboard is closed.
+  if (document.activeElement !== el || !document.execCommand('insertText', false, replacement)) {
+    el.setSelectionRange(selection.value.start, selection.value.end)
+    throw Error('当前输入方式无法撤销这次插入，原文未改动。')
+  }
+  resumeTyping.value = true
+  close()
+  void flush()
 }
 
 async function deleteChapter() {
@@ -263,11 +321,15 @@ async function deleteChapter() {
       <footer class="writing-tools">
         <button v-if="!isNote" @click="show('chapters')"><List />章节</button>
         <button v-if="!isNote" @click="show('notes')"><NotebookPen />速记</button>
-        <button @click="show('pictures')">
-          <Images />参考图<span v-if="photos.length">{{ photos.length }}</span>
+        <button v-if="!isNote" @click="show('world')"><BookOpen />设定</button>
+        <button v-if="!isNote" @click="show('trial')"><Sparkles />助手</button>
+        <span v-if="!isNote" class="spacer"></span>
+        <button aria-label="参考图" @click="show('pictures')">
+          <Images /><template v-if="isNote">参考图</template
+          ><span v-if="photos.length">{{ photos.length }}</span>
         </button>
-        <span class="spacer"></span>
-        <small>{{ count.toLocaleString() }} 字</small>
+        <span v-if="isNote" class="spacer"></span>
+        <small v-if="isNote">{{ count.toLocaleString() }} 字</small>
         <button aria-label="更多" @click="show('more')"><Ellipsis /></button>
       </footer>
     </template>
@@ -275,10 +337,31 @@ async function deleteChapter() {
       :show="!!panel"
       :title="panelTitle"
       :return-focus="resumeTyping ? input : null"
-      :stretch="['chapters', 'notes'].includes(panel)"
+      :stretch="['chapters', 'notes', 'world', 'trial'].includes(panel)"
+      :go-back="tool?.back"
       @close="close"
     >
-      <template v-if="panel === 'chapters'">
+      <template v-if="tool?.back" #leading>
+        <button class="tool-back" aria-label="上一级" @click="tool.back"><ChevronLeft /></button>
+      </template>
+      <WorldLookup
+        v-if="panel === 'world'"
+        ref="tool"
+        :chapter="entry"
+        :selection="selection"
+        :jump="jump"
+        @scene="setScene"
+      />
+      <ManuscriptTrial
+        v-else-if="panel === 'trial'"
+        ref="tool"
+        :chapter="entry"
+        :selection="selection"
+        :matches="matches"
+        :apply="applyTrial"
+        :jump="jump"
+      />
+      <template v-else-if="panel === 'chapters'">
         <div class="writing-item" v-for="item in chapters" :key="item.id">
           <button class="pick" :disabled="item.id === chapterId" @click="router.replace(locationFor(item))">
             <span>{{ item.title || '未命名章节' }}</span>
@@ -310,6 +393,7 @@ async function deleteChapter() {
       </template>
       <Pictures v-else-if="panel === 'pictures'" :photos="photos" :apply="updatePhotos" />
       <div v-else-if="panel === 'more'" class="writing-actions">
+        <small>{{ count.toLocaleString() }} 字</small>
         <div class="row writing-history">
           <button @click="historyCommand('undo')"><Undo2 />撤销</button>
           <button @click="historyCommand('redo')"><Redo2 />重做</button>
@@ -406,19 +490,29 @@ async function deleteChapter() {
 .writing-input::placeholder {
   color: var(--text-muted);
 }
+.writing-input::selection {
+  color: var(--text-primary);
+  background: color-mix(in srgb, var(--accent) 28%, var(--surface-workbench));
+}
 .writing-tools {
   border-top: 1px solid var(--hairline-soft);
   color: var(--text-secondary);
   font-size: 13px;
 }
+.sheet header .tool-back {
+  margin-left: -12px;
+  margin-right: 0;
+}
+.writing-bar small,
 .writing-tools small {
   font-size: 12px;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 .writing-tools button {
-  padding-inline: 10px;
+  padding-inline: clamp(3px, calc((100vw - 321px) / 9), 10px);
   gap: 5px;
+  flex: none;
 }
 .writing-tools svg {
   width: 18px;
@@ -435,11 +529,18 @@ async function deleteChapter() {
 }
 @media (max-width: 360px) {
   .writing-tools button {
-    padding-inline: 6px;
-    gap: 3px;
+    padding-inline: 2px;
+    gap: 2px;
   }
   .writing-bar .writing-title {
     font-size: 16px;
+  }
+  .writing-tools button:not([aria-label]) {
+    padding-inline: 9px;
+    font-size: 14px;
+  }
+  .writing-tools button:not([aria-label]) svg {
+    display: none;
   }
 }
 @media (max-height: 480px) {

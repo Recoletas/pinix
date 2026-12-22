@@ -4,6 +4,8 @@
 
 ## 当前基线
 
+- `feat/mobile-world-writing` · P2、P3 可从「写作 → 打开章节 → 设定 / 助手」试用。作品绑定、设定与见闻由本机写作库管理，核对默认离线，试写仅发送作者确认的材料。见[用法](src/community.md#写到一个人时查设定)和[回归](community-development.md#场景与选段)。双端接力待接入。
+
 - `feat/offline-writing-p0` · 从 `c53bb1d` 开始。P0 已通过本地联调，P1 先用文本框试写，中文输入法仍待实体机验收。日常包和输入对照包可分开安装，见[构建与实测](community-development.md)。
 
 - P0 前的已验收工作区封存为本地分支 `baseline/pinix-pre-p0-20261222`，Pinix `39cf6e936745`，Pinax `fd7af06228cc`。移动写作从后续修复分支 `fix/community-visible-tags-20261222` 开始。两端原分支与暂存区保留。

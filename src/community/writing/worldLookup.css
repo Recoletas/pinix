@@ -1,0 +1,188 @@
+.world-lookup {
+  font-size: 15px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.world-lookup svg {
+  width: 17px;
+  height: 17px;
+}
+.world-search,
+.world-meta,
+.world-search label,
+.world-choices,
+.world-choices label,
+.world-tabs {
+  display: flex;
+  align-items: center;
+}
+.world-search,
+.world-meta {
+  gap: 12px;
+}
+.world-search label,
+.world-meta > small {
+  flex: 1;
+  min-width: 0;
+}
+.world-search label {
+  position: relative;
+}
+.world-search label svg {
+  position: absolute;
+  left: 12px;
+  color: var(--text-secondary);
+}
+.world-search input {
+  padding-left: 37px;
+}
+.world-tabs {
+  overflow: auto;
+  scrollbar-width: none;
+  gap: 12px;
+  border-bottom: 1px solid var(--hairline-soft);
+}
+.world-tabs button {
+  position: relative;
+  flex: none;
+  color: var(--text-secondary);
+  padding: 0;
+  font-size: 14px;
+}
+.world-tabs button[aria-pressed='true'] {
+  color: var(--text-primary);
+  font-weight: 580;
+}
+.world-tabs button[aria-pressed='true']::after {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  left: 5px;
+  right: 5px;
+  height: 2px;
+  background: var(--accent);
+}
+.world-lookup nav.world-tabs {
+  justify-content: space-between;
+  gap: 0;
+  margin-inline: clamp(-12px, calc((100% - 308px) / 2), 0px);
+}
+@media (max-width: 349px) {
+  /* Give the seven tabs 44px each without narrowing the reading gutter. */
+  .sheet .scroll:has(.world-lookup) {
+    margin-inline: -12px;
+    padding-inline: 12px;
+  }
+}
+.world-scene,
+.world-result,
+.source-line {
+  width: 100%;
+  text-align: left;
+  padding: 0;
+  gap: 8px;
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+.world-scene span:first-of-type {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.world-result {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--hairline-soft);
+}
+.world-result > span,
+.source-line span {
+  flex: 1;
+  min-width: 0;
+  color: var(--text-primary);
+  font-size: 15px;
+}
+.world-result strong {
+  font-weight: 560;
+  font-size: 16px;
+}
+.world-result small,
+.world-result strong {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.world-result > span small {
+  margin-top: 3px;
+}
+.world-lookup .world-group {
+  margin: 12px 0 8px;
+  font-weight: 550;
+}
+.world-empty {
+  padding: 48px 0 24px;
+  color: var(--text-secondary);
+  text-align: center;
+}
+.world-empty button {
+  max-width: 100%;
+}
+.world-choices {
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.world-choices button,
+.world-choices label {
+  min-height: 44px;
+  border-radius: var(--control-radius);
+  padding: 0 11px;
+  font-size: 14px;
+  background: var(--surface-workbench-muted);
+  color: var(--text-secondary);
+}
+.world-choices button[aria-pressed='true'] {
+  color: var(--accent);
+  background: var(--accent-light);
+}
+.world-choices label {
+  gap: 6px;
+}
+.world-meta button {
+  font-size: 14px;
+  padding: 0;
+}
+.world-block {
+  padding: 10px 0;
+  border-top: 1px solid var(--hairline-soft);
+}
+.world-block h3 {
+  font-size: 13px;
+  color: var(--text-secondary);
+  font-weight: 500;
+}
+.world-block p {
+  line-height: 1.8;
+  white-space: pre-wrap;
+  margin-top: 4px;
+  font-size: 16px;
+}
+.world-record + .world-record {
+  border-top: 1px solid var(--hairline-soft);
+}
+.world-lookup .source-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 8px 12px;
+  border-left: 2px solid var(--border);
+  background: var(--surface-workbench-muted);
+  margin: 8px 0;
+}
+.source-line span {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-size: 14px;
+  color: var(--text-secondary);
+}

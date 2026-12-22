@@ -4,12 +4,34 @@ import { Popup } from 'vant'
 import { X } from 'lucide-vue-next'
 import { ui } from './state'
 
-const props = defineProps({ show: Boolean, title: String, stretch: Boolean, returnFocus: Object })
+const props = defineProps({
+  show: Boolean,
+  title: String,
+  stretch: Boolean,
+  returnFocus: Object,
+  goBack: Function,
+})
 const emit = defineEmits(['close', 'closed'])
 const previewOpen = ref(false)
 provide('pinixSheetPreview', previewOpen)
 const tall = ref(false),
+  typing = ref(false),
   heading = ref(null)
+// Keep the target under the finger when tapping Save blurs a text field.
+// Collapsing on blur can move the button between pointerdown and pointerup.
+function editing(event) {
+  if (event.target.tagName === 'TEXTAREA') typing.value = true
+}
+watch(
+  () => props.title,
+  () => {
+    typing.value = false
+  },
+)
+function toggleSize() {
+  tall.value = !(tall.value || typing.value)
+  typing.value = false
+}
 let source,
   y = 0,
   x = 0
@@ -21,8 +43,9 @@ function start(e) {
 function end(e) {
   const dy = e.clientY - y
   if (Math.abs(dy) < 32 || Math.abs(dy) < Math.abs(e.clientX - x)) return
-  if (dy > 0 && !tall.value) emit('close')
+  if (dy > 0 && !tall.value && !typing.value) emit('close')
   else tall.value = dy < 0
+  typing.value = false
 }
 function back(e) {
   if (!props.show || ui.panel) return
@@ -30,6 +53,7 @@ function back(e) {
   e.preventDefault()
   e.stopImmediatePropagation()
   if (previewOpen.value) previewOpen.value = false
+  else if (props.goBack) props.goBack()
   else emit('close')
 }
 function detach() {
@@ -45,6 +69,7 @@ watch(
       return
     }
     tall.value = false
+    typing.value = false
     source = document.activeElement
     window.addEventListener('keydown', back, true)
     window.addEventListener('pinax:mobile-back', back, true)
@@ -73,9 +98,10 @@ function closed() {
     @opened="opened"
     @closed="closed"
   >
-    <section class="sheet movable" :class="{ stretch, tall }">
-      <div class="grip" @pointerdown="start" @pointerup="end" @dblclick="tall = !tall"></div>
+    <section class="sheet movable" :class="{ stretch, tall: tall || typing }" @focusin="editing">
+      <div class="grip" @pointerdown="start" @pointerup="end" @dblclick="toggleSize"></div>
       <header>
+        <slot name="leading" />
         <h2 tabindex="-1" ref="heading">{{ title }}</h2>
         <slot name="heading" /><button aria-label="关闭" @click="emit('close')"><X /></button>
       </header>
@@ -95,8 +121,7 @@ function closed() {
 .stretch {
   height: 62dvh;
 }
-.tall,
-.movable:focus-within:has(textarea:focus) {
+.tall {
   height: 90dvh;
 }
 .movable header {
@@ -106,6 +131,10 @@ function closed() {
 .movable h2 {
   outline: 0;
   flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 .grip {
   touch-action: none;

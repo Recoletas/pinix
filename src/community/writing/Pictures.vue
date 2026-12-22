@@ -8,7 +8,7 @@ import { pickedImage } from '../state'
 
 const props = defineProps({
   photos: { type: Array, required: true },
-  apply: { type: Function, required: true },
+  apply: Function,
 })
 const preview = inject('pinixSheetPreview')
 const picker = ref(null),
@@ -87,8 +87,10 @@ async function remove(item) {
 }
 </script>
 <template>
-  <input ref="picker" type="file" hidden accept="image/*" aria-label="选择私密参考图" @change="selected" />
-  <p class="muted">只存本机，正文和投稿不会附带这些图片。</p>
+  <template v-if="apply">
+    <input ref="picker" type="file" hidden accept="image/*" aria-label="选择私密参考图" @change="selected" />
+    <p class="muted">只存本机，正文和投稿不会附带这些图片。</p>
+  </template>
   <p v-if="error" role="alert">{{ error }}</p>
   <div v-for="(photo, i) in photos" :key="photo.id" class="row photo">
     <button
@@ -100,9 +102,12 @@ async function remove(item) {
       <img v-if="urls[photo.hash]" :src="urls[photo.hash]" alt="" />
       <small>{{ photo.width }} × {{ photo.height }}</small>
     </button>
-    <button :aria-label="'移除参考图 ' + (i + 1)" @click="remove(photo)" :disabled="busy"><Trash2 /></button>
+    <button v-if="apply" :aria-label="'移除参考图 ' + (i + 1)" @click="remove(photo)" :disabled="busy">
+      <Trash2 />
+    </button>
+    <slot v-else :photo="photo" :index="i" />
   </div>
-  <button class="action" :disabled="busy" @click="picker.click()">
+  <button v-if="apply" class="action" :disabled="busy" @click="picker.click()">
     <ImagePlus />{{ busy ? '正在保存' : '从相册添加' }}
   </button>
   <ImagePreview

@@ -14,7 +14,7 @@ import {
 import { useDraftPictures } from './useDraftPictures'
 import { useVisualJobs } from './useVisualJobs'
 import { useDraftReferences } from './useDraftReferences'
-import { fingerprintDocument } from '../services/agents/authoring/authoringTextTransaction'
+import { draftTrialEdit, trialSelection } from './trialText'
 import { me, signedIn, api, notice, clearSession } from './state'
 import { blankChapter, useDraft } from './useDraft'
 import { kinds, authorship, roles, policyLabels } from '../../community/content.mjs'
@@ -129,26 +129,11 @@ function startTrial() {
   }
   const el = input.value,
     body = chapter.value.body
-  let start = el.selectionStart,
-    end = el.selectionEnd
-  if (start === end) {
-    start = body.slice(0, start).lastIndexOf('\n') + 1
-    const line = body.indexOf('\n', end)
-    end = line < 0 ? body.length : line
-  }
-  const text = body.slice(start, end)
-  if (text.length > 3000) {
-    notice('请选择 3,000 字以内的段落')
+  try {
+    selection.value = trialSelection(body, el.selectionStart, el.selectionEnd, chapter.value.id)
+  } catch (e) {
+    notice(e.message)
     return
-  }
-  selection.value = {
-    chapter: chapter.value.id,
-    anchor: text ? undefined : fingerprintDocument(body),
-    text,
-    start,
-    end,
-    before: body.slice(Math.max(0, start - 750), start),
-    after: body.slice(end, end + 750),
   }
   panel.value = 'trial'
 }
@@ -161,23 +146,16 @@ function dismiss(id) {
   draft.value.alternatives = draft.value.alternatives.filter((a) => a.id !== id)
 }
 function adopt(variation) {
-  const { id, start, end, mode, value, original } = variation
+  const { id } = variation
   const index = draft.value.chapters.findIndex((c) => c.id === variation.chapter)
   const body = draft.value.chapters[index]?.body
-  if (
-    body == null ||
-    !permitted.value.ai ||
-    end > body.length ||
-    body.slice(start, end) !== original ||
-    (!original && (variation.anchor ? variation.anchor !== fingerprintDocument(body) : body !== ''))
-  ) {
+  const change = permitted.value.ai && draftTrialEdit(body, variation)
+  if (!change) {
     notice('原选段或授权有变化，请核对内容后重新试读。')
     return
   }
   current.value = index
-  const left = mode === 'rewrite' ? start : end
-  const replacement = mode === 'rewrite' ? value : (end && body[end - 1] !== '\n' ? '\n' : '') + value
-  chapter.value.body = body.slice(0, left) + replacement + body.slice(end)
+  chapter.value.body = change.body
   const hasAuthorText = draft.value.chapters.some((c) => c !== chapter.value && c.body.trim()) || body.trim()
   if (draft.value.ai !== 'generated') draft.value.ai = hasAuthorText ? 'assisted' : 'generated'
   if (studio.variants.some((v) => v.id === id)) {
@@ -188,7 +166,7 @@ function adopt(variation) {
   panel.value = ''
   nextTick(() => {
     input.value?.focus()
-    input.value?.setSelectionRange(left, left + replacement.length)
+    input.value?.setSelectionRange(change.left, change.right)
   })
 }
 function addChapter() {

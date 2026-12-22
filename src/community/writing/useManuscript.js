@@ -78,11 +78,16 @@ export function useManuscript() {
       el.value = text.value
       if (route.query.new && !row.cursor) el.focus({ preventScroll: true })
       if (route.query.new && row.seq) localStorage.setItem(lastWritingRoute, route.path)
+      const jump = window.history.state?.passage
+      if (jump) window.history.replaceState({ ...window.history.state, passage: null }, '')
       const { start = 0, end = 0, scroll = 0 } = row.cursor || {}
-      el.setSelectionRange(start, end)
-      el.scrollTop = scroll
+      if (jump?.key === key && jump.revision === row.value.revision) selectSource(jump)
+      else {
+        el.setSelectionRange(start, end)
+        el.scrollTop = scroll
+      }
       restored = true
-      if (scroll) {
+      if (scroll && !jump) {
         // WebView may scroll to the selection while its first CJK font finishes loading.
         document.fonts.ready.then(() => {
           if (
@@ -99,6 +104,18 @@ export function useManuscript() {
     } catch (e) {
       error.value = e.message
     }
+  }
+
+  function selectSource({ start, end }) {
+    const el = input.value
+    el.focus({ preventScroll: true })
+    el.setSelectionRange(start, end)
+  }
+
+  function setScene(row) {
+    entry.value = row
+    photos.value = row.photos
+    remember(row)
   }
 
   function queue(changed = true) {
@@ -345,6 +362,8 @@ export function useManuscript() {
     compositionEnd,
     queue,
     updatePhotos,
+    setScene,
+    selectSource,
     rename,
     insertNote,
     flush,

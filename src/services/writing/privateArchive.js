@@ -6,7 +6,8 @@ import { defaultWritingTitle } from '../../../shared/writingLanguage'
 import { getChapterDocument, getWritingDocumentMarkdown } from './writingDocumentSchema'
 import { documentForText } from './manuscriptText'
 import { parseManuscriptText, validateManuscriptFile, decodeManuscriptBytes } from './writingManuscriptImport'
-import { library, makeEntry, chapterKey, keyFor } from './privateLibrary'
+import { library, makeEntry, chapterKey, keyFor, worldKey } from './privateLibrary'
+import { collectBookLedger, selectBookLedger } from '../../platform/storage/writingLedger'
 import { checkedPhoto } from './privatePictures'
 import { downloadBinaryFile, downloadTextFile } from '../../utils/download'
 import { sha256HexOfText, fileFingerprint } from '../storage/backupHash'
@@ -33,22 +34,31 @@ export async function exportBook(bookId) {
 }
 
 export async function exportLibrary() {
-  const entries = await library.snapshot(async (tx) => {
+  const entries = await library.inspectWorld(async (tx) => {
     const heads = (await tx.list()).filter((item) => item.kind)
-    return Promise.all(heads.map(async (head) => ({ ...(await tx.read(head.key)), opened: head.opened })))
+    return Promise.all(
+      heads.map(async (head) => ({
+        ...(await tx.read(head.key)),
+        opened: head.opened,
+        ...(head.kind === 'worldbook' && { ledger: await collectBookLedger(tx.db, head.bookId) }),
+      })),
+    )
   })
   if (!entries.length) throw Error('还没有可备份的作品或速记。')
   const zip = new JSZip()
   const assets = new Map()
-  const items = entries.map(({ kind, bookId, value, cursor, opened, photos }) => {
+  const items = entries.map(({ kind, bookId, value, cursor, opened, photos, ledger }) => {
     for (const photo of photos) assets.set(photo.hash, photo)
-    return { kind, bookId, value, cursor, opened, photos: photos.map(rawPhoto) }
+    return { kind, bookId, value, cursor, opened, photos: photos.map(rawPhoto), ledger }
   })
   for (const [hash, photo] of assets) {
     const blob = await checkedPhoto(await library.readPhoto(photo), photo)
     zip.file('images/' + hash, await blob.arrayBuffer())
   }
-  zip.file(manifest, JSON.stringify({ format: 'pinix-writing', version: 1, items }))
+  zip.file(
+    manifest,
+    JSON.stringify({ format: 'pinix-writing', version: items.some((i) => i.ledger) ? 2 : 1, items }),
+  )
   const bytes = await zip.generateAsync({ type: 'uint8array' })
   return exported(
     await downloadBinaryFile(
@@ -79,26 +89,70 @@ function fromBook(source) {
   return [makeEntry('book', meta), ...chapters]
 }
 
-function legacy(keys) {
+function worldRow(value, bookId, ledger) {
+  if (
+    !value?.id ||
+    !Array.isArray(value.entries) ||
+    !bookId ||
+    value.entries.some((e) => !e?.id) ||
+    new Set(value.entries.map((e) => e.id)).size !== value.entries.length
+  )
+    invalid('设定条目编号缺失或重复。')
+  const world = { ...value }
+  delete world.entriesMap
+  return { ...makeEntry('worldbook', { ...world, revision: world.revision || 1 }, bookId), ledger }
+}
+
+function legacy(keys, ledger) {
   const books = JSON.parse(keys.writing_books || '[]')
   const notes = JSON.parse(keys.writing_notes || '[]')
   const rows = books.flatMap(fromBook)
+  for (const book of books) {
+    if (!book.worldbookId) continue
+    const raw = keys['worldbook_' + book.worldbookId]
+    const world = typeof raw === 'string' ? JSON.parse(raw) : raw
+    if (world && world.id !== book.worldbookId) invalid('作品与设定的绑定不一致。')
+    const slice = ledger && selectBookLedger(ledger, book.id)
+    if (world || slice?.counts.worldClaims)
+      rows.push(
+        worldRow(
+          world || {
+            id: book.worldbookId,
+            name: book.title,
+            entries: [],
+          },
+          book.id,
+          slice,
+        ),
+      )
+  }
   for (const note of notes) {
     const record = normalizeNote(note)
     if (!record) invalid('有速记缺少编号。')
     rows.push(makeEntry('note', { ...record, revision: record.revision || 1 }))
   }
-  const warning = '导入作品、章节和速记。独立世界书、媒体库、助手记录与账号设置留在原处。'
+  const warning = '只带入所选作品、绑定的设定和见闻。独立世界书、媒体库和助手记录留在原处。'
   return {
     rows,
     warning: warning + (books.some((b) => !b.chapters.length) ? '空作品会建一个空白首章。' : ''),
   }
 }
-export function onDeviceLegacy() {
-  return legacy({
-    writing_books: localStorage.getItem('writing_books'),
-    writing_notes: localStorage.getItem('writing_notes'),
-  })
+export async function onDeviceLegacy() {
+  const { default: Dexie } = await import('dexie')
+  const { MEMORY_HISTORY_DB } = await import('@pinax/core/memory/ledgerSchema')
+  const selection = legacy(localStorage)
+  const bound = selection.rows.filter((r) => r.kind === 'worldbook')
+  if (bound.length && (await Dexie.exists(MEMORY_HISTORY_DB))) {
+    const { withLedgerDb } = await import('../memory/ledger/ledgerDb')
+    await withLedgerDb((db) =>
+      Promise.all(
+        bound.map(async (row) => {
+          row.ledger = await collectBookLedger(db, row.bookId)
+        }),
+      ),
+    )
+  }
+  return selection
 }
 export function fromSubmission(draft, scope) {
   const { content, id } = draft
@@ -123,7 +177,8 @@ async function openArchive(file) {
     const result = await inspectWorkspaceBackup(bytes)
     if (!result.valid) invalid(result.errors.join('、'))
     const { keys } = JSON.parse(await zip.file('local-storage.json').async('string'))
-    const selection = legacy(keys)
+    const ledger = zip.file('ledger/fact-ledger.json')
+    const selection = legacy(keys, ledger ? JSON.parse(await ledger.async('string')) : undefined)
     selection.skipped = [...result.media.add, ...result.media.skip, ...result.media.overwrite].map(
       (asset) => asset.name || asset.title || asset.id,
     )
@@ -132,12 +187,18 @@ async function openArchive(file) {
     return selection
   }
   const payload = JSON.parse(await zip.file(manifest).async('string'))
-  if (payload.format !== 'pinix-writing' || payload.version !== 1 || !Array.isArray(payload.items)) invalid()
-  const rows = payload.items.map(({ kind, bookId, value, cursor, opened, photos }) => {
+  if (
+    payload.format !== 'pinix-writing' ||
+    ![1, 2].includes(payload.version) ||
+    !Array.isArray(payload.items)
+  )
+    invalid()
+  const rows = payload.items.map(({ kind, bookId, value, cursor, opened, photos, ledger }) => {
     let row
     if (!value || !Number.isSafeInteger(value.revision) || value.revision < 0 || !Array.isArray(photos))
       invalid()
     if (kind === 'chapter') row = chapter(value, bookId)
+    else if (kind === 'worldbook' && payload.version === 2 && ledger) row = worldRow(value, bookId, ledger)
     else if (
       kind === 'book' &&
       Array.isArray(value.chapterIds) &&
@@ -188,7 +249,7 @@ export function importGroups({ rows }, existing) {
   const byKey = new Map(rows.map((row) => [row.key, row]))
   if (byKey.size !== rows.length || rows.some((row) => typeof row.id !== 'string' || !row.id)) invalid()
   const groups = rows
-    .filter((row) => row.kind !== 'chapter')
+    .filter((row) => ['book', 'note'].includes(row.kind))
     .map((row) => {
       const ids = row.kind === 'book' ? row.value.chapterIds : []
       const chapters = ids.map((id) => byKey.get(chapterKey(row.id, id)))
@@ -200,15 +261,27 @@ export function importGroups({ rows }, existing) {
       const present = existing.find(
         (h) => row.key === h.key || (row.value.sourceKey && row.value.sourceKey === h.sourceKey),
       )
-      return { row, chapters, present }
+      const world =
+        row.kind === 'book' && row.value.worldbookId
+          ? byKey.get(worldKey(row.id, row.value.worldbookId))
+          : null
+      const supplement =
+        world &&
+        present?.key === row.key &&
+        present.worldbookId === world.id &&
+        !existing.some((head) => head.key === world.key)
+      return { row, chapters, world, supplement, present: supplement ? null : present }
     })
-  if (groups.reduce((total, g) => total + g.chapters.length + 1, 0) !== rows.length) invalid()
+  if (groups.reduce((total, g) => total + g.chapters.length + 1 + Number(!!g.world), 0) !== rows.length)
+    invalid()
   if (!groups.length) invalid('没有找到作品或速记。')
   return groups
 }
 
 export async function acceptImport(groups, zip) {
-  const selected = groups.flatMap((g) => [g.row, ...g.chapters])
+  const selected = groups.flatMap((g) =>
+    g.supplement ? [g.world] : [g.row, ...g.chapters, ...(g.world ? [g.world] : [])],
+  )
   const originals = new Map()
   for (const row of selected) {
     for (const photo of row.photos) {
@@ -226,6 +299,11 @@ export async function acceptImport(groups, zip) {
     for (const row of selected) {
       const earlier = await tx.read(row.key)
       if (earlier?.value || sources.has(row.value.sourceKey)) invalid('稿件已存在，请重新核对目录。')
+      if (
+        row.kind === 'worldbook' &&
+        (await tx.read(keyFor('book', row.bookId)))?.value?.worldbookId !== row.id
+      )
+        invalid('作品已移除或更换设定，请重新核对目录。')
       const unassigned = row.kind === 'note' && row.value.ideaBookId && !books.has(row.value.ideaBookId)
       await tx.save(unassigned ? { ...row, value: { ...row.value, ideaBookId: null } } : row, earlier)
     }

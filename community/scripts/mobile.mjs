@@ -376,7 +376,7 @@ export async function checkMobile({ base, owner, writer, api }) {
     log('✓ 320/390/landscape, dark mode, offline cold reload, sample isolation, public-only asset cache')
     await verifyOfflineWriting({ browser, page, base, capture })
     assert.deepEqual(errors, [])
-    log('✓ offline private note, chapter switch, undo, restart, reference photo, clean-device restore and duplicate import')
+    log('✓ 离线速记、章节与设定、造型图、见闻、跨设备恢复、光标试写与单步撤销')
   } catch (e) {
     error(
       errors,

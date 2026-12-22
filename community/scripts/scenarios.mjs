@@ -268,6 +268,22 @@ export async function runScenarios({ api, base, db, invocations }) {
   await api(writer, 'drafts/remove', saved)
   await api(writer, 'drafts/' + draft.id, undefined, 404)
   log('✓ viewpoint and chapter cutoff, private trial fixture, BYOK, allowance, optimistic drafts')
+  const review = {
+    kind: 'manuscript',
+    mode: 'check',
+    text: '汽笛响了。阿禾没有船票。',
+    before: '',
+    after: '',
+    instruction: '核对此句',
+    evidence: [{ kind: 'fact', text: '阿禾有船票' }],
+  }
+  await api(null, 'trial', review, 401)
+  const checkedText = await api(judge, 'trial', review)
+  assert.equal(checkedText.findings[0].quote, '阿禾没有船票。')
+  assert(!('text' in checkedText))
+  assert.match(JSON.stringify(invocations.at(-1).request), /阿禾有船票/u)
+  await api(judge, 'trial', { ...review, key: 'fixture-private', text: '阿禾的票丢了。' }, 502)
+  log('✓ 私稿核对单独返回依据，拒绝选段外的模型引文')
   const relation = (type, id, active = true) => ({ type, id, active })
   await api(reader, 'follow', relation('character', v1.id + ':watch'))
   const branch = {

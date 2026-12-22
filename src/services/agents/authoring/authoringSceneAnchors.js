@@ -1,80 +1,10 @@
-// Authoring 项目级场景锚点（worldbook scene closure Task 4）。
-// 锚点保存在 chapter.sceneAnchors，绑定 unitId + worldbookId；
-// 纯函数模块：归一化、活动锚点解析、upsert 与单元拆分/合并/删除迁移。
+import { normalizeStoryClock } from '@pinax/core/memory/ledger/storyClock'
+import { normalizeSceneAnchor, normalizeSceneAnchors, sceneStoryAt } from '../../../../shared/sceneAnchors.js'
 
-export const SCENE_ANCHOR_SCHEMA_VERSION = 1
-export const MAX_AUTHORING_PRESENT_CHARACTERS = 8
+export * from '../../../../shared/sceneAnchors.js'
 
 function stableString(value) {
   return String(value ?? '').trim()
-}
-
-// 确定性 ID（同输入同输出，跨会话可复算）。
-function deterministicId(seed) {
-  let hash = 2166136261
-  for (let index = 0; index < seed.length; index += 1) {
-    hash ^= seed.charCodeAt(index)
-    hash = Math.imul(hash, 16777619)
-  }
-  return `anchor-${(hash >>> 0).toString(16).padStart(8, '0')}`
-}
-
-export function normalizeSceneAnchor(input = {}) {
-  const source = input && typeof input === 'object' ? input : {}
-  const unitId = stableString(source.unitId)
-  if (!unitId) {
-    return { status: 'invalid', unitId: '', worldbookId: '', presentCharacterIds: [], plannedCharacterIds: [] }
-  }
-  const seen = new Set()
-  const presentCharacterIds = (Array.isArray(source.presentCharacterIds) ? source.presentCharacterIds : [])
-    .map((id) => stableString(id))
-    .filter(Boolean)
-    .filter((id) => (seen.has(id) ? false : (seen.add(id), true)))
-  // V5 领域语义：planned = “安排下一段入场”。约束下一次推演/大纲 intent，
-  // 不立即改变当前现场；采纳兑现后由页面移入 presentCharacterIds。
-  const plannedSeen = new Set()
-  const plannedCharacterIds = (Array.isArray(source.plannedCharacterIds) ? source.plannedCharacterIds : [])
-    .map((id) => stableString(id))
-    .filter(Boolean)
-    .filter((id) => (plannedSeen.has(id) ? false : (plannedSeen.add(id), true)))
-    .filter((id) => (presentCharacterIds.includes(id) ? false : true))
-  return Object.freeze({
-    schemaVersion: SCENE_ANCHOR_SCHEMA_VERSION,
-    id: stableString(source.id) || deterministicId(`${unitId}\u0000${stableString(source.worldbookId)}`),
-    unitId,
-    worldbookId: stableString(source.worldbookId),
-    castMode: source.castMode === 'auto' ? 'auto' : 'manual',
-    presentCharacterIds,
-    plannedCharacterIds,
-    locationId: stableString(source.locationId),
-    viewpointCharacterId: stableString(source.viewpointCharacterId),
-    time: {
-      label: stableString(source.time?.label),
-      period: stableString(source.time?.period)
-    },
-    status: stableString(source.status),
-    staleReason: stableString(source.staleReason),
-    source: stableString(source.source)
-  })
-}
-
-export function normalizeSceneAnchors(input) {
-  const list = Array.isArray(input) ? input : []
-  const anchors = []
-  const seenUnits = new Set()
-  for (const item of list) {
-    const anchor = normalizeSceneAnchor(item)
-    if (anchor.status === 'invalid') continue
-    // 同一单元只保留一个锚点：后来者覆盖。
-    if (seenUnits.has(anchor.unitId)) {
-      const index = anchors.findIndex((existing) => existing.unitId === anchor.unitId)
-      anchors.splice(index, 1, anchor)
-      continue
-    }
-    seenUnits.add(anchor.unitId)
-    anchors.push(anchor)
-  }
-  return anchors
 }
 
 // 活动锚点解析：优先 activeUnit 自己的显式锚点；否则沿单元顺序向前找最近的
@@ -90,7 +20,8 @@ export function resolveActiveSceneAnchor({ anchors, unitOrder, activeUnitId, wor
 
   // 显式锚点优先。
   const explicit = byUnit.get(stableString(activeUnitId))
-  if (explicit && !explicit.status) {
+  if (explicit?.status) return { anchor: null, status: 'no-anchor', conflictingAnchor: null }
+  if (explicit) {
     if (explicit.worldbookId !== expectedWorldbookId) {
       return { anchor: null, status: 'worldbook-mismatch', conflictingAnchor: explicit }
     }
@@ -107,7 +38,6 @@ export function resolveActiveSceneAnchor({ anchors, unitOrder, activeUnitId, wor
     return { anchor: candidate, status: 'inherited', conflictingAnchor: null }
   }
 
-  // activeUnit 自己有锚点但已 stale → no-anchor（不静默沿用）。
   return { anchor: null, status: 'no-anchor', conflictingAnchor: null }
 }
 
@@ -117,6 +47,11 @@ export function upsertSceneAnchor({ anchors, anchor, expectedDocumentRevision, l
     String(expectedDocumentRevision ?? '') !== String(liveDocumentRevision ?? '')
   ) {
     return { ok: false, reason: 'stale', anchors: normalizeSceneAnchors(anchors) }
+  }
+  if (!normalizeStoryClock(anchor?.time?.storyClock)) return { ok: false, reason: 'invalid-story-clock', anchors: normalizeSceneAnchors(anchors) }
+  const point = anchor?.time?.storyAt
+  if (point != null && point !== '' && sceneStoryAt(point) === null) {
+    return { ok: false, reason: 'invalid-story-time', anchors: normalizeSceneAnchors(anchors) }
   }
   const next = normalizeSceneAnchor(anchor)
   if (next.status === 'invalid') {
@@ -151,7 +86,7 @@ export function removeSceneAnchor({ anchors, unitId, expectedDocumentRevision, l
 // - move：unitId 不变，无需改写。
 export function reconcileSceneAnchorsForUnitTransition({ anchors, transition }) {
   const type = transition?.type
-  if (type === 'move') {
+  if (type === 'move' || type === 'join-paragraphs') {
     return { ok: true, anchors: normalizeSceneAnchors(anchors) }
   }
   const current = normalizeSceneAnchors(anchors)
@@ -184,10 +119,10 @@ export function reconcileSceneAnchorsForUnitTransition({ anchors, transition }) 
     return { ok: true, anchors: nextAnchors }
   }
 
-  if (type === 'delete') {
-    const removedUnitId = stableString(transition.removedUnitId)
+  if (type === 'delete' || type === 'delete-range') {
+    const removedUnitIds = new Set((transition.removedUnitIds || [transition.removedUnitId]).map(stableString).filter(Boolean))
     const nextAnchors = current.map((anchor) => (
-      anchor.unitId === removedUnitId
+      removedUnitIds.has(anchor.unitId)
         ? { ...anchor, status: 'stale', staleReason: 'unit-deleted' }
         : anchor
     ))

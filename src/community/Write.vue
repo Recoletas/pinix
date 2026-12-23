@@ -8,6 +8,7 @@ import {
   Layers,
   PenLine,
   Sparkles,
+  ChevronLeft,
   ChevronRight,
   X,
 } from 'lucide-vue-next'
@@ -72,12 +73,13 @@ const panel = ref(''),
   selection = ref(null)
 const imported = ref(null),
   selected = ref([])
+const trialPanel = ref()
 const headings = {
   publish: '确认发布',
   options: '作品信息',
   reference: '设定参考',
   archive: '公开档案',
-  trial: '私人试读',
+  trial: '写作助手',
   alternatives: '私人试读稿',
   media: '插画与配图',
   draw: '试画',
@@ -330,14 +332,23 @@ function merge() {
     </section>
     <footer class="tools">
       <button @click="panel = 'chapters'" aria-label="章节"><BookOpenText /></button>
-      <button @pointerdown.prevent @click="openMedia" aria-label="配图"><ImagePlus /></button>
+      <button @pointerdown.prevent @click="openMedia" aria-label="配图"><ImagePlus />配图</button>
       <button @click="panel = isOriginal ? 'archive' : 'reference'">
         <Layers />{{ isOriginal ? '档案' : '参考' }}
       </button>
-      <button v-if="permitted.ai" @pointerdown.prevent @click="startTrial"><Sparkles />试读</button>
+      <button v-if="permitted.ai" @pointerdown.prevent @click="startTrial"><Sparkles />助手</button>
       <small>{{ chapter.body.trim().length }} 字</small>
     </footer>
-    <Sheet :show="!!panel" :title="heading" @close="!busy && (panel = '')">
+    <Sheet
+      :show="!!panel"
+      :title="heading"
+      :stretch="panel === 'trial'"
+      :go-back="trialPanel?.back"
+      @close="!busy && (panel = '')"
+    >
+      <template #leading v-if="trialPanel?.back">
+        <button aria-label="上一级" @click="trialPanel.back"><ChevronLeft /></button>
+      </template>
       <section v-if="panel === 'chapters'" class="stack">
         <button
           v-for="(ch, i) in draft.chapters"
@@ -438,6 +449,7 @@ function merge() {
       <ArchiveEditor v-else-if="panel === 'archive'" :draft="draft" :map-src="images[draft.map]" />
       <Trial
         v-else-if="panel === 'trial'"
+        ref="trialPanel"
         :draft="draft"
         :context="context"
         :studio="studio"
@@ -680,11 +692,18 @@ function merge() {
   bottom: 0;
 }
 .tools small {
-  margin-left: auto;
+  flex: none;
+  font-variant-numeric: tabular-nums;
 }
 .tools button {
   gap: 4px;
-  min-width: 32px;
+  min-width: 40px;
+  white-space: nowrap;
+}
+@media (max-width: 359px) {
+  .tools button:not(:first-child) svg {
+    display: none;
+  }
 }
 .ribbon,
 .choices {

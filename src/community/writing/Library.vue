@@ -1,17 +1,20 @@
 <script setup>
-import { computed, onMounted, ref, shallowRef } from 'vue'
+import { computed, defineAsyncComponent, onMounted, ref, shallowRef } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
   ArrowRight,
   BookPlus,
   BookOpen,
   Check,
+  ChevronLeft,
   ChevronRight,
   Download,
   Ellipsis,
   FileInput,
   Images,
   MonitorSmartphone,
+  MessageSquareText,
+  ImagePlus,
   NotebookPen,
   PenLine,
   Send,
@@ -26,6 +29,8 @@ import ImportManuscript from './ImportManuscript.vue'
 import { displayDate, locationFor, quickNote, recent } from './locations'
 import './writing.css'
 
+const CreativeTools = defineAsyncComponent(() => import('./CreativeTools.vue'))
+const tools = ref()
 const router = useRouter(),
   route = useRoute()
 const heads = shallowRef([]),
@@ -64,6 +69,8 @@ const empty = computed(() => !heads.value.length)
 const sheetTitle = computed(
   () =>
     ({
+      trial: tools.value?.title || '写作助手',
+      draw: tools.value?.title || '图文助手',
       more: '本机写作',
       create: '新建作品',
       rename: '修改书名',
@@ -172,6 +179,8 @@ function importDraft(id) {
     <header class="bar">
       <h1>写作</h1>
       <div class="spacer"></div>
+      <button class="creative" @click="panel = 'trial'"><MessageSquareText />助手</button>
+      <button class="creative" @click="panel = 'draw'"><ImagePlus />试画</button>
       <button v-if="loaded && !empty" aria-label="导入书稿或备份" @click="importer.file()">
         <FileInput />
       </button>
@@ -227,13 +236,21 @@ function importDraft(id) {
           {{ tab === 'notes' ? '速记会留在这里，写正文时可以直接插入。' : '新建一本作品，把速记写成故事。' }}
         </p>
       </template>
-      <button class="quiet local-status" @click="panel = 'more'">
-        备份、恢复与电脑接力<ChevronRight />
-      </button>
+      <button class="quiet local-status" @click="panel = 'more'">备份、恢复与电脑接力<ChevronRight /></button>
     </template>
     <p v-else-if="!problem" class="muted">正在打开本机稿件…</p>
-    <Sheet :title="sheetTitle" :show="!!panel" @close="panel = ''">
-      <div class="writing-actions" v-if="panel === 'more'">
+    <Sheet
+      :title="sheetTitle"
+      :show="!!panel"
+      :stretch="panel === 'trial' || panel === 'draw'"
+      :go-back="tools?.back"
+      @close="panel = ''"
+    >
+      <template v-if="tools?.back" #leading>
+        <button aria-label="上一级" @click="tools.back"><ChevronLeft /></button>
+      </template>
+      <CreativeTools v-if="panel === 'trial' || panel === 'draw'" ref="tools" :start="panel" />
+      <div class="writing-actions" v-else-if="panel === 'more'">
         <button @click="router.push('/writing/relay')"><MonitorSmartphone />电脑接力</button>
         <button @click="openImport('file')"><FileInput />导入书稿或备份</button>
         <button :disabled="empty || busy" @click="exportData()"><Download />备份私稿和参考图</button>
@@ -247,7 +264,9 @@ function importDraft(id) {
       <div class="writing-actions" v-else-if="panel === 'options'">
         <template v-if="selected.kind === 'book'">
           <button @click="editName(false)"><PenLine />修改书名</button>
-          <button @click="router.push({ path: '/writing/relay', query: { book: selected.id } })"><MonitorSmartphone />电脑接力</button>
+          <button @click="router.push({ path: '/writing/relay', query: { book: selected.id } })">
+            <MonitorSmartphone />电脑接力
+          </button>
           <button @click="exportData(selected.id)"><Download />导出全文 TXT</button>
         </template>
         <button v-else-if="books.length" @click="panel = 'file'"><BookOpen />归入作品</button>
@@ -281,6 +300,16 @@ function importDraft(id) {
 .writing-library .bar {
   padding-inline: 0;
   margin-right: -10px;
+}
+.writing-library .creative {
+  color: var(--text-primary);
+  font-size: 15px;
+  gap: 5px;
+  padding-inline: 8px;
+  white-space: nowrap;
+}
+.writing-library .creative svg {
+  width: 18px;
 }
 .onboarding {
   min-height: calc(100dvh - var(--dock-height));

@@ -1,8 +1,10 @@
 <script setup>
 import { computed, ref, watch, nextTick } from 'vue'
-import { ChevronRight, History, RefreshCw } from 'lucide-vue-next'
+import { ChevronRight, History, RefreshCw, MessageSquareText } from 'lucide-vue-next'
 import { preview } from '../state'
+import { generatedFrame } from '../../services/writing/sceneSketch'
 import { useSceneSketch } from './useSceneSketch'
+import FramePicker from './FramePicker.vue'
 import './worldLookup.css'
 
 const props = defineProps({
@@ -12,8 +14,9 @@ const props = defineProps({
   matches: Function,
   apply: Function,
   applyTrial: Function,
+  standalone: Boolean,
 })
-const emit = defineEmits(['done'])
+const emit = defineEmits(['done', 'discuss'])
 const {
   jobs,
   preparing,
@@ -27,6 +30,7 @@ const {
   account,
   cards,
   choices,
+  addFrame,
   selected,
   frame,
   instruction,
@@ -47,6 +51,9 @@ const {
   compared,
 } = useSceneSketch(props, emit)
 const names = { draw: '画这一场', compare: '对照原文', write: '看图试写' }
+const picking = ref(false)
+const hasText = computed(() => Boolean(passage.text.trim()))
+const isChapter = props.chapter.kind === 'chapter'
 const prompt = {
   draw: '可指定景别、光线或构图',
   compare: '想核对哪一处细节？',
@@ -63,6 +70,28 @@ const inputSize = computed(
       ? (before.value ? passage.before.length : 0) + (after.value ? passage.after.length : 0)
       : 0),
 )
+const included = computed(() =>
+  [
+    inputSize.value && inputSize.value + ' 字原稿',
+    appearance.value.trim() && '外观',
+    instruction.value.trim() && '描述',
+    selected.value && '1 张图',
+  ]
+    .filter(Boolean)
+    .join('、'),
+)
+async function discuss() {
+  const source = picture.value
+  picking.value = true
+  try {
+    const pixels = await generatedFrame(source)
+    if (picture.value === source) emit('discuss', pixels)
+  } catch (e) {
+    error.value = e.message
+  } finally {
+    picking.value = false
+  }
+}
 const host = ref(),
   note = ref(''),
   onCard = ref(null)
@@ -88,7 +117,7 @@ function useCard(c) {
         <strong>{{ names[jobs.busy] }}中…</strong><span class="spacer" />
         <button v-if="!jobs.requestId" class="link" @click="jobs.refresh"><RefreshCw />刷新</button>
       </div>
-      <p>可以先返回写作，稍后从本章的图文助手查看结果。</p>
+      <p>可以先返回写作，稍后从{{ standalone ? '写作页的试画' : '配图' }}查看结果。</p>
       <button class="link" v-if="pending" @click="jobs.dismiss(pending)">取消任务</button>
     </template>
     <template v-else-if="job">
@@ -99,8 +128,8 @@ function useCard(c) {
       </div>
       <p v-if="job.state === 'failed'" role="alert">{{ job.result.message }}</p>
       <template v-else>
-        <p class="excerpt" v-if="valid">{{ passage.text }}</p>
-        <p v-else class="muted">本章、选段或设定已变动，结果仅供查看。</p>
+        <p class="excerpt" v-if="valid && hasText">{{ passage.text }}</p>
+        <p v-else-if="!valid" class="muted">原文、选段或设定已变动，结果仅供查看。</p>
         <img v-if="picture" :src="picture" alt="试画结果" class="art" />
         <img
           v-else-if="compared && job.kind !== 'draw'"
@@ -116,18 +145,28 @@ function useCard(c) {
           >
         </small>
         <div v-if="valid && picture" class="row">
-          <button class="action" :disabled="saving || passage.layout.selected < 0" @click="take(true)">
+          <button
+            v-if="isChapter && passage.layout.selected >= 0"
+            class="action"
+            :disabled="saving"
+            @click="take(true)"
+          >
             采用到段后
           </button>
-          <button class="quiet" :disabled="saving" @click="take(false)">仅存参考图</button>
+          <button :class="isChapter ? 'quiet' : 'action'" :disabled="saving" @click="take(false)">
+            {{ standalone ? '存为图片速记' : '仅存参考图' }}
+          </button>
         </div>
+        <button v-if="picture" class="link" :disabled="saving || picking" @click="discuss">
+          <MessageSquareText />拿这张图问助手
+        </button>
         <button
           v-if="valid && job.kind === 'write'"
           class="action rewrite"
           :disabled="saving"
           @click="rewrite"
         >
-          替换选段
+          {{ standalone ? '存为速记' : hasText ? '替换选段' : '插入光标处' }}
         </button>
         <details v-if="valid && job.kind === 'compare' && cards.length">
           <summary @click="note ||= job.result.text">记作作者私注</summary>
@@ -151,18 +190,52 @@ function useCard(c) {
     </template>
     <template v-else>
       <div class="world-tabs">
-        <button v-for="(name, k) in names" :key="k" :aria-pressed="kind === k" @click="choose(k)">
+        <button
+          v-for="(name, k) in names"
+          :key="k"
+          v-show="k !== 'compare' || hasText"
+          :aria-pressed="kind === k"
+          @click="choose(k)"
+        >
           {{ name }}
         </button>
         <span class="spacer" />
         <button v-if="history.length" @click="inspect(history[0])" aria-label="上次结果"><History /></button>
       </div>
-      <p v-if="!passage || passage.text.length > 3000" class="muted">请在正文中选择 1 至 3,000 字。</p>
+      <p v-if="passage.text.length > 3000" class="muted">请在正文中选择 3,000 字以内的片段。</p>
       <template v-else>
-        <p class="excerpt">{{ passage.text }}</p>
-        <template v-if="preview || !online">
-          <small>离线时可以从相册手动配图。连接社区后再来试画。</small>
+        <p v-if="hasText" class="excerpt">{{ passage.text }}</p>
+        <textarea
+          class="sketch-request"
+          spellcheck="false"
+          rows="2"
+          v-model="instruction"
+          maxlength="500"
+          :placeholder="kind === 'draw' && !hasText ? '想画什么？写下人物、场景或光线…' : prompt[kind]"
+          aria-label="本次要求"
+        />
+        <div v-if="supply" class="sketch-reference">
+          <div class="strip">
+            <FramePicker @frame="addFrame" @working="picking = $event" />
+            <button
+              type="button"
+              v-for="r in choices"
+              :key="r.id"
+              :aria-pressed="selected === r.id"
+              @click="selected = selected === r.id ? '' : r.id"
+            >
+              <img v-if="thumbnails[r.id] || r.url" :src="thumbnails[r.id] || r.url" alt="" />
+              {{ r.title }}
+            </button>
+          </div>
+          <img v-if="frame" class="art small-art" :src="frame" alt="将发送的参考画面" />
+        </div>
+        <template v-if="preview">
+          <router-link to="/settings#connection" class="link"
+            >连接社区以使用图文模型<ChevronRight
+          /></router-link>
         </template>
+        <p v-else-if="!online" class="muted">联网后再试，已选图片留在本机。</p>
         <p v-else-if="preparing || (ready && model === undefined && !jobs.error)" class="muted">
           正在读取可用模型…
         </p>
@@ -173,25 +246,6 @@ function useCard(c) {
           当前服务没有提供{{ kind === 'draw' ? '试画' : '看图' }}模型。可先手动配图。
         </p>
         <form class="materials" v-else @submit.prevent="submit">
-          <div v-if="supply && choices.length">
-            <div class="strip">
-              <small>参考图</small>
-              <button
-                type="button"
-                v-for="r in choices"
-                :key="r.id"
-                :aria-pressed="selected === r.id"
-                @click="selected = selected === r.id ? '' : r.id"
-              >
-                <img v-if="thumbnails[r.id] || r.url" :src="thumbnails[r.id] || r.url" alt="" />
-                {{ r.title }}
-              </button>
-            </div>
-            <img v-if="frame" class="art small-art" :src="frame" alt="将发送的参考画面" />
-          </div>
-          <p class="muted" v-if="kind !== 'draw' && !selected">
-            {{ choices.length ? '请选择要发送的参考图。' : '先返回参考图，从相册添加一张照片。' }}
-          </p>
           <details>
             <summary>
               外观与场景 <small>{{ appearance ? '已附上' : '可选' }}</small>
@@ -222,18 +276,26 @@ function useCard(c) {
             <p v-if="before" class="excerpt">{{ passage.before }}</p>
             <p v-if="after" class="excerpt">{{ passage.after }}</p>
           </div>
-          <input v-model="instruction" maxlength="500" :placeholder="prompt[kind]" aria-label="本次要求" />
-          <small
-            >{{ model.model }} · 今日剩 {{ model.remaining }} 次<br />
-            {{ inputSize }} 字原稿{{ appearance ? '、外观' : '' }}{{ selected ? '、1 张图' : ''
-            }}{{ instruction ? '和要求' : '' }} · {{ model.provider }}
-            <template v-if="model.describe"
-              ><br />由 {{ jobs.tasks.vision.model }} 整理提示词 · {{ jobs.tasks.vision.provider }}</template
+          <details class="model-info">
+            <summary>
+              <span>{{ model.model }}</span
+              ><small>今日剩 {{ model.remaining }} 次</small><ChevronRight />
+            </summary>
+            <small>{{ model.provider }}</small>
+            <small v-if="model.describe"
+              >由 {{ jobs.tasks.vision.model }} 整理提示词 · {{ jobs.tasks.vision.provider }}</small
             >
-          </small>
+          </details>
+          <small v-if="included">发送{{ included }}</small>
           <button
             class="action"
-            :disabled="!model.remaining || loading || (selected ? !frame : kind !== 'draw')"
+            :disabled="
+              !model.remaining ||
+              loading ||
+              picking ||
+              (selected ? !frame : kind !== 'draw') ||
+              (kind === 'draw' && !hasText && !instruction.trim() && !appearance.trim())
+            "
           >
             {{ model.remaining ? actions[kind] + ' · 1 次' : '今日额度已用完' }}
           </button>
@@ -241,7 +303,7 @@ function useCard(c) {
       </template>
       <div v-if="history.length" class="past">
         <div class="row">
-          <small>本章结果 · 暂存 24 小时</small><span class="spacer" />
+          <small>最近结果 · 暂存 24 小时</small><span class="spacer" />
           <button aria-label="刷新结果" class="quiet" @click="jobs.refresh"><RefreshCw /></button>
         </div>
         <button class="row entry" v-for="r in history" :key="r.id" @click="inspect(r)">
@@ -259,6 +321,21 @@ function useCard(c) {
 <style scoped>
 .sketch {
   padding-bottom: 10px;
+}
+.sketch .sketch-request {
+  width: 100%;
+  min-height: 72px;
+  margin: 6px 0 0;
+  resize: vertical;
+}
+.sketch-reference {
+  margin-bottom: 6px;
+}
+.sketch-reference .album-picker {
+  display: inline-flex;
+  align-items: center;
+  padding: 0;
+  background: transparent;
 }
 .sketch small {
   display: block;
@@ -283,7 +360,7 @@ function useCard(c) {
 }
 .materials {
   display: grid;
-  gap: 10px;
+  gap: 6px;
   grid-template-columns: minmax(0, 1fr);
   margin: 12px 0;
 }
@@ -299,6 +376,23 @@ function useCard(c) {
   color: var(--text-secondary);
   cursor: pointer;
   min-height: 44px;
+}
+.model-info summary span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 14px;
+}
+.model-info summary small {
+  margin-left: auto;
+  flex: none;
+}
+.model-info summary svg {
+  width: 14px;
+  flex: none;
+}
+.model-info[open] summary svg {
+  transform: rotate(90deg);
 }
 .sketch details {
   border-top: 1px solid var(--hairline-soft);

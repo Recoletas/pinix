@@ -3,7 +3,7 @@ import { Share } from '@capacitor/share'
 import { registerPlugin } from '@capacitor/core'
 import { currentPlatform, isNativePlatform } from '../runtime.js'
 
-const documents = registerPlugin('PinixDocuments')
+const documents = isNativePlatform() ? registerPlugin('PinixDocuments') : null
 
 function safeFilename(filename) {
   return String(filename || 'pinax-export.txt').replace(/[\\/:*?"<>|]+/g, '_')

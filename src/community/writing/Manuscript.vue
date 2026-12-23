@@ -5,6 +5,7 @@ import {
   ChevronLeft,
   ChevronDown,
   Download,
+  Search,
   Ellipsis,
   Images,
   MonitorSmartphone,
@@ -28,13 +29,12 @@ import { displayDate, locationFor, recent } from './locations'
 import { useManuscript } from './useManuscript'
 import { trialEdit } from '../trialText'
 import Sheet from '../Sheet.vue'
-import Pictures from './Pictures.vue'
 import './writing.css'
 
 const router = useRouter()
+const FindPassage = defineAsyncComponent(() => import('./FindPassage.vue'))
 const WorldLookup = defineAsyncComponent(() => import('./WorldLookup.vue'))
-const ManuscriptTrial = defineAsyncComponent(() => import('./ManuscriptTrial.vue'))
-const ChapterPictures = defineAsyncComponent(() => import('./ChapterPictures.vue'))
+const CreativeTools = defineAsyncComponent(() => import('./CreativeTools.vue'))
 const tool = ref(null)
 const selection = shallowRef(null)
 const {
@@ -92,6 +92,7 @@ const panelTitle = computed(
   () =>
     ({
       chapters: book.value?.title || '章节',
+      find: '查找正文',
       rename: '修改章名',
       new: '新建章节',
       notes: '插入速记',
@@ -335,11 +336,9 @@ async function deleteChapter() {
         <button v-if="!isNote" @click="show('chapters')"><List />章节</button>
         <button v-if="!isNote" @click="show('notes')"><NotebookPen />速记</button>
         <button v-if="!isNote" @click="show('world')"><BookOpen />设定</button>
-        <button v-if="!isNote" @click="show('trial')"><Sparkles />助手</button>
-        <span v-if="!isNote" class="spacer"></span>
+        <button @click="show('trial')"><Sparkles />助手</button>
         <button aria-label="参考图" @click="show('pictures')">
-          <Images /><template v-if="isNote">参考图</template
-          ><span v-if="photos.length">{{ photos.length }}</span>
+          <Images />配图<small v-if="photos.length">{{ photos.length }}</small>
         </button>
         <span v-if="isNote" class="spacer"></span>
         <small v-if="isNote">{{ count.toLocaleString() }} 字</small>
@@ -350,7 +349,7 @@ async function deleteChapter() {
       :show="!!panel"
       :title="panelTitle"
       :return-focus="resumeTyping ? input : null"
-      :stretch="['chapters', 'notes', 'world', 'trial'].includes(panel) || tool?.stretch"
+      :stretch="['chapters', 'notes', 'world', 'trial', 'find'].includes(panel) || tool?.stretch"
       :go-back="tool?.back"
       @close="close"
     >
@@ -365,16 +364,26 @@ async function deleteChapter() {
         :jump="jump"
         @scene="setScene"
       />
-      <ManuscriptTrial
-        v-else-if="panel === 'trial'"
+      <CreativeTools
+        v-else-if="panel === 'trial' || panel === 'pictures'"
         ref="tool"
+        :start="panel"
         :chapter="entry"
         :selection="selection"
         :matches="matches"
-        :apply="applyTrial"
+        :apply-trial="applyTrial"
+        :apply="updatePhotos"
         :jump="jump"
       />
+      <FindPassage
+        v-else-if="panel === 'find'"
+        ref="tool"
+        :chapter="entry"
+        :jump="jump"
+        @close="panel = 'chapters'"
+      />
       <template v-else-if="panel === 'chapters'">
+        <button class="quiet" @click="panel = 'find'"><Search />查找正文</button>
         <div class="writing-item" v-for="item in chapters" :key="item.id">
           <button class="pick" :disabled="item.id === chapterId" @click="router.replace(locationFor(item))">
             <span>{{ item.title || '未命名章节' }}</span>
@@ -404,16 +413,6 @@ async function deleteChapter() {
           </button>
         </div>
       </template>
-      <ChapterPictures
-        v-else-if="panel === 'pictures' && !isNote"
-        ref="tool"
-        :chapter="entry"
-        :selection="selection"
-        :apply="updatePhotos"
-        :matches="matches"
-        :apply-trial="applyTrial"
-      />
-      <Pictures v-else-if="panel === 'pictures'" :photos="photos" :apply="updatePhotos" />
       <div v-else-if="panel === 'more'" class="writing-actions">
         <small>{{ count.toLocaleString() }} 字</small>
         <div class="row writing-history">
@@ -546,9 +545,21 @@ async function deleteChapter() {
   white-space: nowrap;
 }
 .writing-tools button {
-  padding-inline: clamp(3px, calc((100vw - 321px) / 9), 10px);
-  gap: 5px;
+  padding-inline: 2px;
+  gap: 4px;
+  flex: 1 0 auto;
+  font-size: 14px;
+  white-space: nowrap;
+}
+.writing-tools button:last-child,
+.writing-tools:has(.spacer) button {
   flex: none;
+}
+.writing-tools:has(.spacer) button:not(:last-child) {
+  padding-inline: 10px;
+}
+.writing-tools small {
+  color: var(--text-secondary);
 }
 .writing-tools svg {
   width: 18px;
@@ -563,7 +574,7 @@ async function deleteChapter() {
   margin-top: 8px;
   flex: none;
 }
-@media (max-width: 360px) {
+@media (max-width: 374px) {
   .writing-tools button {
     padding-inline: 2px;
     gap: 2px;
@@ -571,11 +582,7 @@ async function deleteChapter() {
   .writing-bar .writing-title {
     font-size: 16px;
   }
-  .writing-tools button:not([aria-label]) {
-    padding-inline: 9px;
-    font-size: 14px;
-  }
-  .writing-tools button:not([aria-label]) svg {
+  .writing-tools:not(:has(.spacer)) button:not(:last-child) svg {
     display: none;
   }
 }

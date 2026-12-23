@@ -1,9 +1,10 @@
 <script setup>
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, reactive, ref, watch } from 'vue'
 import { ArrowUpRight, ChevronRight, BookOpenCheck } from 'lucide-vue-next'
 import { preview } from '../state'
 import { claimText } from '../../services/writing/worldEvidence'
 import { useManuscriptTrial } from './useManuscriptTrial'
+import Discussion from './Discussion.vue'
 import './worldLookup.css'
 
 const props = defineProps({
@@ -12,7 +13,13 @@ const props = defineProps({
   matches: Function,
   apply: Function,
   jump: Function,
+  standalone: Boolean,
+  incoming: Object,
 })
+const emit = defineEmits(['sketch'])
+const trial = useManuscriptTrial(props)
+const session = reactive(trial)
+const discussion = ref()
 const {
   hasSelection,
   ready,
@@ -37,12 +44,25 @@ const {
   stop,
   generate,
   adopt,
-  back,
   reveal,
-} = useManuscriptTrial(props)
-const labels = { rewrite: '微调选段', continue: '试写下文', check: '核对设定' }
+} = trial
+const back = computed(() => discussion.value?.back || session.back)
+const labels = computed(() => ({
+  ask: '讨论',
+  ...(hasSelection && { rewrite: '微调选段' }),
+  continue: '试写下文',
+  ...(props.chapter.kind === 'chapter' && { check: '核对设定' }),
+}))
 const findings = { contradiction: '明确矛盾', character: '性格疑点', insufficient: '证据不足' }
-const title = computed(() => (candidate.value ? (checking.value ? '核对结果' : '试写对照') : '助手'))
+const title = computed(() =>
+  candidate.value
+    ? checking.value
+      ? '核对结果'
+      : '试写对照'
+    : { find: '查前文', insert: '采用回复', materials: '引用与模型', pictures: '选一张图' }[
+        discussion.value?.section
+      ] || '写作助手',
+)
 defineExpose({ title, back })
 const host = ref(null)
 const online = computed(() => quota.value?.provider && quota.value?.model)
@@ -72,9 +92,9 @@ watch([candidate, error, mode], async () => {
 })
 </script>
 <template>
-  <section ref="host" class="world-lookup writing-trial">
+  <section ref="host" class="world-lookup writing-trial" :class="{ talking: mode === 'ask' }">
     <p role="alert" v-if="error">{{ error }}</p>
-    <p v-if="!ready && !error" class="muted">正在核对本章设定…</p>
+    <p v-if="!ready && !error" class="muted">正在准备助手…</p>
     <template v-if="ready && candidate">
       <template v-if="checking">
         <p v-if="!candidate.findings.length" class="muted">所选材料中没有发现新的疑点。</p>
@@ -110,19 +130,14 @@ watch([candidate, error, mode], async () => {
       </div>
     </template>
     <template v-else-if="ready">
-      <div class="world-tabs">
+      <div v-if="!standalone && !discussion?.section" class="world-tabs">
         <template v-for="(label, key) in labels" :key="key">
-          <button
-            v-if="key !== 'rewrite' || hasSelection"
-            :aria-pressed="mode === key"
-            :disabled="sending"
-            @click="choose(key)"
-          >
+          <button :aria-pressed="mode === key" :disabled="sending" @click="choose(key)">
             {{ label }}
           </button>
         </template>
       </div>
-      <form v-if="excerpt" @submit.prevent="generate" class="stack">
+      <form v-if="mode !== 'ask' && excerpt" @submit.prevent="generate" class="stack">
         <p v-if="excerpt.text && excerpt.text.length <= 72" class="trial-text caret">
           {{ excerpt.text }}<b v-if="mode === 'continue'">│</b>
         </p>
@@ -201,7 +216,7 @@ watch([candidate, error, mode], async () => {
             class="subtle"
             type="button"
             :disabled="preparing || (checking && !marked.length)"
-            @click="prepare"
+            @click="prepare()"
           >
             <BookOpenCheck />{{ preparing ? '正在连接…' : checking ? '请模型复核' : '确认发送内容'
             }}<ChevronRight />
@@ -242,6 +257,19 @@ watch([candidate, error, mode], async () => {
         </template>
       </form>
     </template>
+    <Discussion
+      v-if="ready"
+      v-show="mode === 'ask'"
+      v-model:secret="secret"
+      ref="discussion"
+      :selection="selection"
+      :chapter="chapter"
+      :session="session"
+      :incoming="incoming"
+      :standalone="standalone"
+      :apply="apply"
+      @sketch="emit('sketch', $event)"
+    />
   </section>
 </template>
 <style scoped>

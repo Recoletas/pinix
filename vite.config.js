@@ -91,6 +91,10 @@ export default defineConfig(({ mode }) => ({
     target: mode === 'authoring-smoke' ? 'modules' : 'es2020',
     outDir: mode === 'ime-probe' ? 'out/ime-probe/public' : mode === 'mobile' ? nativeConfig.webDir : 'dist',
     rollupOptions: {
+      // Capacitor plugin registration has no consumer in the standalone PWA.
+      ...(mode === 'production' && {
+        treeshake: { moduleSideEffects: (id) => !id.includes('/node_modules/@capacitor/') },
+      }),
       output: {
         manualChunks: {
           // Vue 核心

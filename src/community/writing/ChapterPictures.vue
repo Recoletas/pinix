@@ -1,6 +1,15 @@
 <script setup>
 import { computed, nextTick, ref, shallowRef, watch, defineAsyncComponent } from 'vue'
-import { ArrowDownToLine, ArrowLeftRight, BookOpen, ChevronRight, Undo2, Sparkles } from 'lucide-vue-next'
+import {
+  ArrowDownToLine,
+  ArrowLeftRight,
+  BookOpen,
+  ChevronRight,
+  Undo2,
+  ImagePlus,
+  ScanText,
+  PenLine,
+} from 'lucide-vue-next'
 import { atParagraph, layoutOf, positioned, withPlacement } from '../../services/writing/chapterPictures'
 import Pictures from './Pictures.vue'
 import Passage from '../Passage.vue'
@@ -12,11 +21,17 @@ const props = defineProps({
   apply: Function,
   matches: Function,
   applyTrial: Function,
+  standalone: Boolean,
+  fromChat: Boolean,
+  initial: Object,
 })
+const emit = defineEmits(['return', 'discuss'])
+const chapterPage = props.chapter.kind === 'chapter'
 const sketch = shallowRef()
-function startSketch(kind, item) {
+function startSketch(kind, item, instruction) {
   sketch.value = {
     kind,
+    instruction,
     photo: item?.photo,
     selection: item ? layout.value.ranges[item.index] : props.selection,
     origin: tab.value,
@@ -32,6 +47,10 @@ const tab = ref(''),
   gallery = ref(),
   busy = ref(false),
   error = ref('')
+if (props.initial) {
+  startSketch(props.initial.kind, null, props.initial.instruction)
+  sketch.value = { ...sketch.value, ...props.initial }
+}
 const panel = ref(),
   previous = shallowRef(),
   draft = ref(),
@@ -58,11 +77,13 @@ const title = computed(
     '参考图与配图',
 )
 const back = computed(() =>
-  tab.value
-    ? () => {
-        tab.value = tab.value === 'sketch' ? sketch.value.origin : ''
-      }
-    : undefined,
+  props.fromChat && (!tab.value || (tab.value === 'sketch' && !sketch.value.origin))
+    ? () => emit('return')
+    : tab.value && !props.standalone
+      ? () => {
+          tab.value = tab.value === 'sketch' ? sketch.value.origin : ''
+        }
+      : undefined,
 )
 defineExpose({ title, back, stretch: computed(() => tab.value === 'sketch') })
 watch(tab, async () => {
@@ -138,27 +159,32 @@ const cards = computed(() => {
   <section ref="panel" class="layouts">
     <p v-if="error" role="alert">{{ error }}</p>
     <section v-show="!tab">
-      <div class="row sketch-row" v-if="all.length || current || recent">
-        <button v-if="current" class="link" :disabled="busy" @click="startSketch('draw')">
-          <Sparkles />画这一场
-        </button>
+      <div class="scene-actions">
+        <button :disabled="busy" @click="startSketch('draw')"><ImagePlus />画这一场</button>
+        <button :disabled="busy" @click="startSketch('write')"><PenLine />看图试写</button>
+        <button v-if="current" :disabled="busy" @click="startSketch('compare')"><ScanText />对照原文</button>
+      </div>
+      <div class="row sketch-row" v-if="all.length || recent">
         <button v-if="all.length" class="quiet" @click="tab = 'read'"><BookOpen /> 预览本章</button>
         <span class="spacer" />
         <button class="quiet" v-if="recent" :disabled="busy" @click="save(recent, previous.items, true)">
           <Undo2 />撤销排版
         </button>
       </div>
-      <p class="quote" v-if="current && (!photos.length || photos.some((photo) => !atCaret(photo)))">
+      <p
+        class="quote"
+        v-if="chapterPage && current && (!photos.length || photos.some((photo) => !atCaret(photo)))"
+      >
         {{ current }}
       </p>
-      <small v-if="!current">把光标放到正文段落里，即可在段后配图。</small>
+      <small v-if="chapterPage && !current">把光标放到正文段落里，即可在段后配图。</small>
       <Pictures ref="gallery" :photos="photos" :apply="apply">
         <template #default="{ photo, busy: picking, url: src }">
           <button v-if="unresolved(photo)" class="link put" @click="open(unresolved(photo), 'move')">
             核对原句 <ChevronRight :size="16" />
           </button>
           <button
-            v-else-if="current && !atCaret(photo)"
+            v-else-if="chapterPage && current && !atCaret(photo)"
             class="link put"
             :disabled="busy || picking || !src"
             @click="insert(photo)"
@@ -193,12 +219,14 @@ const cards = computed(() => {
     <SceneSketch
       v-if="tab === 'sketch'"
       :initial="sketch"
-      :thumbnails="gallery.urls"
+      :thumbnails="gallery?.urls || {}"
+      :standalone="standalone"
       :chapter="chapter"
       :matches="matches"
       :apply="apply"
       :apply-trial="applyTrial"
       @done="finishSketch"
+      @discuss="emit('discuss', $event)"
     />
     <template v-else-if="tab === 'read'">
       <small v-if="all.some((p) => p.index < 0)" class="lost">待定位的插图暂不排入正文</small>
@@ -284,6 +312,20 @@ const cards = computed(() => {
   width: auto;
   color: var(--text-secondary);
   font: 14px/1.5 var(--font-body);
+}
+.scene-actions {
+  display: flex;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--hairline-soft);
+  margin-bottom: 12px;
+}
+.scene-actions button {
+  font-size: 14px;
+  gap: 4px;
+  padding: 0 2px;
+}
+.scene-actions svg {
+  width: 17px;
 }
 .quote {
   font: 16px/1.7 var(--font-body);

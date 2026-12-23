@@ -151,7 +151,8 @@ export async function checkMobile({ base, owner, writer, api }) {
     await page.getByRole('button', { name: new RegExp(name) }).click()
     assert.equal(await input.inputValue(), text)
     await input.evaluate((el) => el.setSelectionRange(el.value.indexOf('\n') + 1, el.value.length))
-    await click('试读')
+    await click('助手')
+    await click('改写与续写')
     await click('生成私人试读稿')
     await button('采用到草稿').waitFor()
     assert.equal(await input.inputValue(), text)
@@ -170,7 +171,8 @@ export async function checkMobile({ base, owner, writer, api }) {
       const pos = el.value.indexOf('\n') + 1
       el.setSelectionRange(pos, pos)
     })
-    await click('试读')
+    await click('助手')
+    await click('改写与续写')
     await page.getByPlaceholder('仅本次请求使用').fill('fixture-private')
     await click('生成私人试读稿')
     await button('采用到草稿').waitFor()
@@ -266,7 +268,8 @@ export async function checkMobile({ base, owner, writer, api }) {
     await page.locator('article.note small').waitFor()
     await page.keyboard.press('Escape')
     await input.evaluate((el) => el.setSelectionRange(0, el.value.indexOf('\n')))
-    await click('试读')
+    await click('助手')
+    await click('改写与续写')
     await click('添加参考图')
     const reference = page.locator('.attachment .strip button').first()
     await reference.click()
@@ -376,7 +379,7 @@ export async function checkMobile({ base, owner, writer, api }) {
     log('✓ 320/390/landscape, dark mode, offline cold reload, sample isolation, public-only asset cache')
     await verifyOfflineWriting({ browser, page, base, capture })
     assert.deepEqual(errors, [])
-    log('✓ 离线速记、章节与设定、造型图、见闻、跨设备恢复、光标试写与单步撤销')
+    log('✓ 离线速记、章节与设定、造型图、见闻、跨设备恢复、光标试写与单步撤销、配图提问和重开追问')
   } catch (e) {
     error(
       errors,

@@ -69,6 +69,7 @@ router.get('/health', async (_req, res) => {
       'creator-studio',
       'private-relay',
       'scene-sketch',
+      'writing-assistant',
       'relay-pictures',
     ],
   })

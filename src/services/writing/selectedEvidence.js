@@ -1,7 +1,7 @@
 import { findWorldOppositions } from '@pinax/core/memory/ledger/worldClaims'
 import { channels, claimText, evidenceFor, keyOf } from './worldEvidence'
 import { library, chapterKey } from './privateLibrary'
-import { readTarget } from './manuscriptWorld'
+import { openWorld, readTarget } from './manuscriptWorld'
 import { namesOf, relatedEntries } from './worldPassages'
 
 const sentence = (s) => s.trim().replace(/[。！.!]$/u, '')
@@ -83,13 +83,27 @@ export async function selectedEvidence(world) {
   return { sources, issues }
 }
 
+// A quick note is never allowed to inherit the last opened book's context.
+export async function assistantContext(row, selection) {
+  if (row.kind === 'chapter') return openWorld(row, selection)
+  return {
+    target: { noteKey: row.key, noteRevision: row.value.revision, worldRevision: 0 },
+    entries: [],
+  }
+}
+
 export function checkSelection(world, sources) {
   return library.inspectWorld(async (tx) => {
+    if (world.target.noteKey) {
+      const saved = await tx.read(world.target.noteKey)
+      if (saved?.value?.revision !== world.target.noteRevision || (saved && !saved.value))
+        throw Error('速记已改动，请重新打开助手。')
+      return
+    }
     await readTarget(tx, world.target)
-    const revisions = new Map(sources.map(({ passage: p }) => [p.chapterId, p.revision]))
-    for (const [id, revision] of revisions) {
-      const row = await tx.read(chapterKey(world.target.bookId, id))
-      if (row?.value?.revision !== revision) throw Error('引用的原文已更新，请重新核对。')
+    for (const { passage } of sources) {
+      const row = await tx.read(chapterKey(world.target.bookId, passage.chapterId))
+      if (row?.value?.revision !== passage.revision) throw Error('引用的原文已更新，请重新核对。')
     }
   })
 }

@@ -106,7 +106,8 @@ export async function visionAnswer(messages, bytes, kind, signal) {
     {
       model: vision.model,
       messages,
-      max_tokens: kind === 'write' ? 950 : 230,
+      max_tokens: kind === 'write' || kind === 'ask' ? 950 : 230,
+      ...(kind === 'describe' && { stop: ['\n'] }),
       temperature: kind === 'write' ? 0.65 : 0,
       top_p: 0.85,
       presence_penalty: 1.25,
@@ -118,7 +119,9 @@ export async function visionAnswer(messages, bytes, kind, signal) {
   const value = first?.message?.content
   check(
     typeof value === 'string' && value.trim() && value.length <= 12000 && first.finish_reason !== 'length',
-    '模型没有返回完整文字，草稿保持原样。',
+    kind === 'describe'
+      ? '绘图描述没有生成完整，可以缩短要求后重试。未启动绘图，已退还本次额度。'
+      : '模型没有返回完整文字，草稿保持原样。',
     502,
   )
   return { text: value.trim(), tokens: answer.usage?.total_tokens || null, model: vision.model }
@@ -177,15 +180,14 @@ export async function drawArt(input, bytes, background, signal) {
         {
           role: 'system',
           content:
-            'You translate fiction into a Stable Diffusion illustration prompt. ENGLISH ONLY. Comma-separated noun phrases, max 50 words. Begin with the single visible subject, including its specific shape and material. Preserve spatial relationships and structural details in the art direction. Do not use place names or add objects. Do not describe things behind the camera. Then list action, framing, light, time, colors, medium. Avoid complete sentences. No explanation.',
+            'Write a single English image prompt for an illustrator. Use 5 to 8 short comma-separated phrases, at most 45 words total. Show only visible details given by the author. Put the main subject first, then setting, light, colours and medium. No commentary, no names. End after one line.',
         },
         {
           role: 'user',
           content: [
-            input.instruction && 'Art direction: ' + input.instruction,
-            background,
             scene && 'Passage: ' + scene,
-            'Translate into English. Output ONLY the English image prompt, subject first.',
+            background,
+            input.instruction && 'Art direction: ' + input.instruction,
           ]
             .filter(Boolean)
             .join('\n'),

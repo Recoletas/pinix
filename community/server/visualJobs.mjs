@@ -4,7 +4,7 @@ import { participant, login } from './auth.mjs'
 import { pool, one, rows, check, transaction } from './database.mjs'
 import { insertImage } from './media.mjs'
 import { visualInput, visualMaterial } from './visualInputs.mjs'
-import { sceneInput, sceneKey, sceneMaterial } from './sceneVisual.mjs'
+import { sceneInput, sceneKey, sceneMaterial, previewBytes } from './sceneVisual.mjs'
 import { armPrivateExpiry } from './privateRelay.mjs'
 import { availableModels, visualLimits, visionAnswer, drawArt, compareArt } from './visualModels.mjs'
 import sharp from 'sharp'
@@ -17,19 +17,44 @@ async function models(owner) {
     await one(pool, 'SELECT vision,drawings FROM trial_usage WHERE owner=$1 AND day=CURRENT_DATE', [owner]),
   )
 }
+async function reserve(db, owner, kind) {
+  const counter = field(kind)
+  const usage = await one(
+    db,
+    `INSERT INTO trial_usage(owner,${counter}) SELECT $1,1 WHERE $2>0
+     ON CONFLICT(owner,day) DO UPDATE SET ${counter}=trial_usage.${counter}+1
+     WHERE trial_usage.${counter}<$2 RETURNING day::text,${counter} AS used`,
+    [owner, visualLimits[counter]],
+  )
+  check(usage, kind === 'draw' ? '今天的试画额度已用完，仍可手动配图。' : '今天的看图额度已用完。', 429)
+  return usage
+}
+async function refund(db, owner, day, kind) {
+  const counter = field(kind)
+  await db.query(`UPDATE trial_usage SET ${counter}=${counter}-1 WHERE owner=$1 AND day=$2`, [owner, day])
+}
+// Questions share the image allowance, but never create a server-side manuscript or image job.
+export async function askImage(owner, messages, input, signal) {
+  const engine = availableModels().vision
+  check(engine && engine.model === input.model, '看图模型已变更，请重新确认。', 409)
+  const bytes = await previewBytes(input.picture)
+  const { used, day } = await reserve(pool, owner, 'ask')
+  try {
+    const result = await visionAnswer(messages, bytes, 'ask', signal)
+    return { ...result, remaining: visualLimits.vision - used }
+  } catch (error) {
+    await refund(pool, owner, day, 'ask')
+    throw error
+  }
+}
 async function release(db, job, message) {
-  const counter = field(job.kind)
   const failed = await one(
     db,
     `UPDATE visual_jobs SET state='failed',result=$2
     WHERE id=$1 AND state='running' RETURNING owner,day::text,${columns}`,
     [job.id, { message }],
   )
-  if (failed)
-    await db.query(`UPDATE trial_usage SET ${counter}=${counter}-1 WHERE owner=$1 AND day=$2`, [
-      failed.owner,
-      failed.day,
-    ])
+  if (failed) await refund(db, failed.owner, failed.day, job.kind)
   return (
     failed && {
       id: failed.id,
@@ -78,7 +103,6 @@ async function start(req, services) {
     input,
     services,
   )
-  const counter = field(kind)
   let expires
   const duplicate = await transaction(async (db) => {
     await db.query('SELECT id FROM readers WHERE id=$1 FOR UPDATE', [owner])
@@ -89,14 +113,7 @@ async function start(req, services) {
       '上一份任务还在进行，请稍后查看。',
       409,
     )
-    const usage = await one(
-      db,
-      `INSERT INTO trial_usage(owner,${counter}) SELECT $1,1 WHERE $2>0
-      ON CONFLICT(owner,day) DO UPDATE SET ${counter}=trial_usage.${counter}+1
-      WHERE trial_usage.${counter}<$2 RETURNING owner`,
-      [owner, visualLimits[counter]],
-    )
-    check(usage, kind === 'draw' ? '今天的试画额度已用完，仍可手动配图。' : '今天的看图额度已用完。', 429)
+    await reserve(db, owner, kind)
     if (scene) {
       const row = await one(
         db,

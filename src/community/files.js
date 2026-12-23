@@ -1,3 +1,4 @@
+import { isNativePlatform } from '../platform/runtime'
 import { exportBinaryDocument } from '../platform/files/mobileDocumentFiles'
 import { exportLorebook, exportCard } from '@pinax/core/contracts/communityTavern'
 import { api } from './state'
@@ -5,8 +6,8 @@ import { api } from './state'
 export async function saveFile(value, name, type = 'application/json') {
   const filename = name.replace(/[\\/:*?"<>|]+/gu, '_')
   const bytes = typeof value === 'string' ? new TextEncoder().encode(value) : value
-  const result = await exportBinaryDocument(bytes, filename, type, { share: true })
-  if (result.handled) {
+  if (isNativePlatform()) {
+    const result = await exportBinaryDocument(bytes, filename, type, { share: true })
     if (!result.ok && !result.canceled) throw result.error
     return
   }

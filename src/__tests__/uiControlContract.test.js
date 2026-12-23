@@ -8,6 +8,7 @@ import { validateWritingLockedSegments, normalizeWritingCandidates } from '../..
 import { normalizeWritingTypography } from '../stores/writingTypographyStore.js'
 import { useAuthoringFirstRun } from '../composables/useAuthoringFirstRun.js'
 import { generateWritingNames } from '../services/writing/writingNameGenerator.js'
+import { sketchPassage } from '../services/writing/sceneSketch.js'
 import { documentForText } from '../services/writing/manuscriptText.js'
 import {
   createWritingDocument,
@@ -753,6 +754,10 @@ expect(uiAudit).toContain("element.closest('[aria-hidden=\"true\"], [inert]')")
     expect(joined.content[0].content[0].attrs.nodeId).toBe(unit.content[1].attrs.nodeId)
     expect(joined.meta.detachedReferences[0].nodeId).toBe(unit.content[0].attrs.nodeId)
     expect(getWritingDocumentMarkdown(joined)).toBe('“好。”河上起了雾。')
+    const note = { value: { content: '“好。”\n河上起了雾。' } }
+    const caret = { start: 7, end: 7 }
+    expect(sketchPassage(note, caret).text).toBe('河上起了雾。')
+    expect(sketchPassage(note, { start: 5, end: 7 }, true)).toMatchObject({ text: '', start: 7, end: 7 })
     expect(getWritingDocumentMarkdown(roundTripped)).not.toContain('data:image')
     expect(writingDocumentSchema).toContain("const MEDIA_REFERENCE_PATTERN")
     expect(getAuthoringIllustrationSourceRefs({

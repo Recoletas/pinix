@@ -32,6 +32,9 @@ export function createWritingStorage({
         await heads.put({ ...summarize(row), opened: head.opened })
       }
     })
+  // Private Q&A is device and account specific. Never serialize it into a
+  // manuscript, native recovery file, publication, relay or book backup.
+  db.version(3).stores({ discussions: '[owner+target],target' })
   const worldTables = [db.items, db.heads, ...ledgerTables]
   const read = (key) => db.items.get(key)
   const list = () => db.heads.toArray()
@@ -104,11 +107,12 @@ export function createWritingStorage({
     await ready()
     const edits = new Map()
     const detached = new Set()
-    const tables = withLedger ? [...worldTables, db.photos] : [db.items, db.heads, db.photos]
+    const tables = [...(withLedger ? worldTables : [db.items, db.heads]), db.photos, db.discussions]
     const commit = () =>
       db.transaction('rw', tables, async () => {
         const save = async ({ ledger, ...row }, previous) => {
           const next = { ...row, seq: (previous?.seq || 0) + 1 }
+          if (!row.value) await db.discussions.where('target').equals(row.key).delete()
           if (ledger) await restoreBookLedger(db, row.bookId, ledger)
           if (!row.value && previous?.kind === 'worldbook') {
             next.removedWorld = previous.bookId
@@ -181,5 +185,20 @@ export function createWritingStorage({
         return read(key)
       })
   }
-  return { ready, snapshot, write, readPhoto, flush, openEntry }
+  async function discussion(owner, target) {
+    await ready()
+    return (await db.discussions.get([owner, target]))?.turns || []
+  }
+  async function changeDiscussion({ owner, target, last, turn }) {
+    await ready()
+    return db.transaction('rw', db.discussions, db.heads, async () => {
+      const key = [owner, target]
+      const turns = (await db.discussions.get(key))?.turns || []
+      if (turns.at(-1)?.id !== last) throw Error('对话已在其他窗口更新，重新打开助手即可查看。')
+      if (!turn) return db.discussions.delete(key)
+      if (target !== 'writing' && !(await db.heads.get(target))?.kind) throw Error('这份稿件已移除。')
+      await db.discussions.put({ owner, target, turns: [...turns, turn].slice(-20) })
+    })
+  }
+  return { ready, snapshot, write, readPhoto, flush, openEntry, discussion, changeDiscussion }
 }

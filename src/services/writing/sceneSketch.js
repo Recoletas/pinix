@@ -4,14 +4,16 @@ import { library } from './privateLibrary'
 import { checkedPhoto, preparePhoto } from './privatePictures'
 import { normalizeBinary } from '../media/browserMediaBinaryStore'
 
-export function sketchPassage(row, cursor) {
+export function sketchPassage(row, cursor, omitText = false) {
   const body = row.value.content
   const layout = layoutOf(row.value, cursor)
-  const span = cursor.start === cursor.end ? layout.ranges[layout.selected] : cursor
-  if (!span) return
+  const span = omitText
+    ? { start: cursor.end, end: cursor.end }
+    : cursor.start === cursor.end
+      ? layout.ranges[layout.selected] || cursor
+      : cursor
   const { start, end } = span
   const text = body.slice(start, end)
-  if (!text.trim()) return
   return {
     text,
     start,
@@ -26,7 +28,7 @@ export function sketchMatches(details, passage, target) {
   return (
     passage &&
     target &&
-    details.revision === target.chapterRevision &&
+    details.revision === (target.chapterRevision ?? target.noteRevision ?? 0) &&
     details.world === target.worldRevision &&
     details.start === passage.start &&
     details.end === passage.end &&
@@ -38,6 +40,9 @@ export function sketchMatches(details, passage, target) {
 // enter the model request. The author sees the same reduced frame before sending.
 export async function previewFrame(photo) {
   const file = await checkedPhoto(await library.readPhoto(photo), photo)
+  return reduceFrame(file)
+}
+export async function reduceFrame(file) {
   const image = await createImageBitmap(file)
   try {
     const scale = Math.min(1, 1024 / Math.max(image.width, image.height))
@@ -52,6 +57,10 @@ export async function previewFrame(photo) {
   } finally {
     image.close()
   }
+}
+
+export async function generatedFrame(data) {
+  return reduceFrame(await normalizeBinary(data))
 }
 
 export async function sketchImage(data) {

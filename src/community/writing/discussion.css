@@ -1,0 +1,235 @@
+.sheet.stretch:has(.writing-trial) {
+  min-height: min(448px, 90dvh);
+}
+.writing-trial.talking,
+.discussion {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+.talking > .world-tabs {
+  flex: none;
+  gap: clamp(10px, 4vw, 18px);
+}
+.discussion {
+  flex: 1;
+}
+.discussion button {
+  font-size: 14px;
+  white-space: nowrap;
+}
+.discussion .thread,
+.discussion .chat-context {
+  position: relative;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  flex: 1;
+  padding-block: 10px;
+}
+.discussion .opening {
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 6px;
+}
+.discussion .opening > svg {
+  width: 23px;
+  height: 23px;
+  color: var(--text-secondary);
+}
+.opening > p {
+  font-size: 21px;
+  font-weight: 540;
+  margin-block: 6px;
+}
+.opening .reference-line {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  white-space: pre-wrap;
+  font: 17px/1.8 var(--font-body);
+  border-left: 2px solid var(--border);
+  padding-left: 12px;
+}
+.discussion .chat-actions,
+.discussion .reply-tools,
+.discussion .chat-refs {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.discussion .chat-actions {
+  flex-wrap: wrap;
+  column-gap: clamp(12px, 4vw, 22px);
+  row-gap: 0;
+}
+.discussion .chat-actions button,
+.discussion .reply-tools button {
+  padding: 0;
+  gap: 4px;
+  color: var(--text-secondary);
+}
+.discussion .reply-tools small {
+  flex: 1;
+  min-width: 0;
+}
+.discussion .question,
+.discussion .answer {
+  white-space: pre-wrap;
+  font-size: 16px;
+  line-height: 1.75;
+}
+.discussion .question {
+  margin: 8px 0 12px auto;
+  background: var(--surface-workbench-muted);
+  border-radius: var(--control-radius);
+  padding: 8px 12px;
+  width: fit-content;
+  max-width: 90%;
+}
+.discussion .question svg {
+  margin-right: 6px;
+}
+.discussion .chat-footer {
+  flex: none;
+  max-height: 100%;
+  overflow-y: auto;
+  padding-bottom: 2px;
+}
+.discussion .chat-refs {
+  overflow-x: auto;
+  gap: 12px;
+  scrollbar-width: none;
+}
+.discussion .chat-refs button {
+  color: var(--text-secondary);
+  gap: 4px;
+  padding: 0;
+  font-size: 13px;
+  flex-shrink: 0;
+}
+.chat-refs span,
+.chat-composer .quota span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.chat-refs button span {
+  max-width: 8em;
+}
+.discussion .chat-refs svg {
+  width: 14px;
+}
+.discussion .chat-refs img {
+  width: 36px;
+  height: 36px;
+  object-fit: cover;
+  border-radius: 5px;
+}
+.chat-refs button:last-child {
+  margin-left: auto;
+  color: var(--accent);
+}
+.discussion .chat-composer {
+  background: var(--surface-workbench-input);
+  border: 1px solid var(--hairline-soft);
+  border-radius: 14px;
+  overflow: hidden;
+}
+.discussion .chat-composer:focus-within {
+  border-color: var(--border);
+}
+.discussion .chat-composer textarea {
+  font-size: 16px;
+  line-height: 1.5;
+  background: transparent;
+  border: 0;
+  display: block;
+  resize: none;
+  min-height: 60px;
+  height: 60px;
+  padding: 12px 14px 0;
+}
+.discussion .chat-composer .row {
+  padding: 0 5px 2px 14px;
+  justify-content: space-between;
+}
+.discussion .select-frame {
+  gap: 6px;
+  padding: 0;
+  color: var(--text-secondary);
+}
+.discussion .quota {
+  color: var(--text-secondary);
+  min-width: 44px;
+  font-size: 12px;
+  margin-left: auto;
+}
+.discussion .dispatch {
+  position: relative;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  color: var(--workbench-action-text);
+}
+.discussion .dispatch::before {
+  content: '';
+  background: var(--workbench-action);
+  inset: 5px;
+  position: absolute;
+  border-radius: 50%;
+}
+.discussion .dispatch svg {
+  position: relative;
+  width: 19px;
+  height: 19px;
+}
+.discussion .insert-answer {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  gap: 12px;
+  flex-direction: column;
+}
+.insert-answer .row button,
+.insert-answer textarea {
+  flex: 1;
+}
+.chat-context label {
+  display: flex;
+  gap: 10px;
+  min-height: 44px;
+  padding-block: 10px;
+  border-bottom: 1px solid var(--hairline-soft);
+  white-space: pre-wrap;
+}
+.chat-context label input {
+  flex: none;
+  margin-top: 3px;
+}
+.chat-context > small {
+  padding-block: 12px;
+}
+@media (max-height: 480px) {
+  .discussion .opening {
+    gap: 0;
+  }
+  .discussion .opening > svg {
+    display: none;
+  }
+  .discussion .chat-composer textarea {
+    min-height: 44px;
+    height: 44px;
+    padding-top: 8px;
+  }
+  .discussion .opening .reference-line {
+    display: none;
+  }
+  .discussion .thread {
+    padding-block: 0;
+  }
+}

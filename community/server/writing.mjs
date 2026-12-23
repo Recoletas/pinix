@@ -6,10 +6,13 @@ import { pool, env, check, one, rows } from './database.mjs'
 import { catalog, passage } from './catalog.mjs'
 import { login, participant } from './auth.mjs'
 import { fileLink } from './media.mjs'
-import { visualRoutes } from './visualJobs.mjs'
+import { askImage, visualRoutes } from './visualJobs.mjs'
+import { availableModels } from './visualModels.mjs'
 import {
   manuscriptTrial,
   trialFields,
+  discussionInput,
+  discussionMessages,
   fillMessages,
   reviewMessages,
   reviewResult,
@@ -214,6 +217,7 @@ async function context(req, input, projection) {
     fandoms: row.fandoms || [],
   }
 }
+const draftQuestion = discussionInput({ kind: z.literal('draft'), source: contextSchema.optional() })
 const trialInput = z.strictObject({
   ...trialFields,
   source: contextSchema.optional(),
@@ -224,6 +228,7 @@ const trialInput = z.strictObject({
   selected: z.array(key).max(12).default([]),
 })
 function trialMessages(input, source, preferences) {
+  if (input.mode === 'ask') return discussionMessages(input)
   if (input.mode === 'check') return reviewMessages(input)
   if (input.kind === 'manuscript') return fillMessages(input)
   const topics = new Set(input.selected)
@@ -294,27 +299,32 @@ function allowance(usage) {
 async function trial(req, res) {
   const user = participant(req)
   const privateText = req.body?.kind === 'manuscript'
-  const input = (privateText ? manuscriptTrial : trialInput).parse(req.body)
+  const schema = privateText ? manuscriptTrial : req.body?.kind === 'draft' ? draftQuestion : trialInput
+  const input = schema.parse(req.body)
   const source = input.source
     ? await context(req, input.source)
     : { objects: [], facts: [], policy: { ...publicPolicy, ai: true } }
   check(source.policy.ai && (!input.source || source.policy.fork), '这个世界未开放二创或 AI 辅助。', 403)
-  check(env.PINIX_API_URL && env.PINIX_MODEL, '本社区尚未配置私人试读模型。', 503)
-  const endpoint = new URL(env.PINIX_API_URL)
-  check(
-    endpoint.protocol === 'https:' || ['127.0.0.1', 'localhost'].includes(endpoint.hostname),
-    '模型地址需要 HTTPS。',
-    503,
-  )
-  check(!input.key || byok, '这个试读服务不需要个人密钥。', 422)
-  const token = input.key || env.PINIX_API_KEY
-  check(token, '请填写本次使用的 API 密钥。', 422)
-  check(!busy.has(user.id), '上一份试读还在生成。', 429)
+  check(!busy.has(user.id), '助手还在回复上一条消息。', 429)
   busy.add(user.id)
   const cancel = new AbortController()
   const disconnect = () => cancel.abort()
   res.once('close', disconnect)
   try {
+    const messages = trialMessages(input, source, privateText ? undefined : user.preferences.creating)
+    const signal = AbortSignal.any([cancel.signal, AbortSignal.timeout(40000)])
+    if (input.picture) return await askImage(user.id, messages, input, signal)
+    check(env.PINIX_API_URL && env.PINIX_MODEL, '本社区尚未配置写作模型。', 503)
+    if (input.mode === 'ask') check(input.model === env.PINIX_MODEL, '写作模型已变更，请重新确认。', 409)
+    const endpoint = new URL(env.PINIX_API_URL)
+    check(
+      endpoint.protocol === 'https:' || ['127.0.0.1', 'localhost'].includes(endpoint.hostname),
+      '模型地址需要 HTTPS。',
+      503,
+    )
+    check(!input.key || byok, '这个试读服务不需要个人密钥。', 422)
+    const token = input.key || env.PINIX_API_KEY
+    check(token, '请填写本次使用的 API 密钥。', 422)
     const free = input.key ? 0 : 1
     const limit = await one(
       pool,
@@ -324,11 +334,10 @@ async function trial(req, res) {
       [user.id, free, freeLimit, maxAttempts],
     )
     check(limit, '今天的试读额度已用完。', 429)
-    const messages = trialMessages(input, source, privateText ? undefined : user.preferences.creating)
     const response = await fetch(endpoint, {
       method: 'POST',
       redirect: 'error',
-      signal: AbortSignal.any([cancel.signal, AbortSignal.timeout(40000)]),
+      signal,
       headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
       body: JSON.stringify({
         model: env.PINIX_MODEL,
@@ -337,7 +346,7 @@ async function trial(req, res) {
         temperature:
           input.mode === 'check'
             ? 0
-            : input.mode === 'rewrite'
+            : input.mode === 'rewrite' || input.mode === 'ask'
               ? 0.35
               : privateText && input.after
                 ? 0.4
@@ -426,11 +435,12 @@ export function writingRoutes(router) {
     const user = login(req)
     const used = await one(
       pool,
-      'SELECT attempts,free_calls FROM trial_usage WHERE owner=$1 AND day=CURRENT_DATE',
+      'SELECT attempts,free_calls,vision FROM trial_usage WHERE owner=$1 AND day=CURRENT_DATE',
       [user.id],
     )
     res.json({
       byok,
+      vision: availableModels(used).vision,
       model: byok || env.PINIX_API_KEY ? env.PINIX_MODEL || '' : '',
       provider: env.PINIX_API_URL ? new URL(env.PINIX_API_URL).origin : '',
       ...allowance(used),

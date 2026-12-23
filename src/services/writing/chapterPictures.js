@@ -6,7 +6,7 @@ import { manuscriptParagraphs } from './manuscriptText'
 // review, but can never authorise adopting a different quote on its own.
 export function layoutOf(chapter, selection) {
   const lines = splitParagraphs(chapter.content)
-  const blocks = manuscriptParagraphs(chapter.editorDocument)
+  const blocks = chapter.editorDocument ? manuscriptParagraphs(chapter.editorDocument) : []
   const ranges = []
   let offset = 0,
     block = 0

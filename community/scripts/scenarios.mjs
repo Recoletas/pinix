@@ -475,6 +475,22 @@ export async function runScenarios({ api, base, db, invocations }) {
   await api(reader, 'export/' + grand.id, undefined, 403)
   await api(writer, 'tavern/' + v1.id + '?version=' + v1.version, undefined, 403)
   await api(writer, 'trial', trial, 403)
+  await api(
+    writer,
+    'trial',
+    {
+      kind: 'draft',
+      mode: 'ask',
+      source: pov,
+      model: 'local-fixture',
+      instruction: '这句是什么视角？',
+      text: trial.text,
+      history: [],
+      quote: '',
+      evidence: [],
+    },
+    403,
+  )
   await api(writer, 'visual', { ...request, id: randomUUID() }, 403)
   assert.equal(invocations.length, calls + 4)
   await api(writer, 'drafts/remove', parked)

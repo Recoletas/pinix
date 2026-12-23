@@ -121,6 +121,9 @@ function closed() {
 .stretch {
   height: 62dvh;
 }
+.stretch:has(.sketch) {
+  min-height: min(660px, 90dvh);
+}
 .tall {
   height: 90dvh;
 }

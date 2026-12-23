@@ -115,7 +115,8 @@ function services(tx) {
 
 export function createPrivateLibrary(options = {}) {
   const storage = createWritingStorage({ ...options, summarize })
-  const list = () => storage.snapshot(async (tx) => (await tx.list()).filter((h) => h.kind && h.kind !== 'relay'))
+  const list = () =>
+    storage.snapshot(async (tx) => (await tx.list()).filter((h) => h.kind && h.kind !== 'relay'))
   const read = (key) => storage.snapshot((tx) => current(tx, key))
 
   function createBook(title, chapterTitle = defaultWritingTitle('chapter', 'zh')) {
@@ -387,6 +388,8 @@ export function createPrivateLibrary(options = {}) {
     remove,
     ready: storage.ready,
     openEntry: storage.openEntry,
+    discussion: storage.discussion,
+    changeDiscussion: storage.changeDiscussion,
     flush: storage.flush,
     readPhoto: storage.readPhoto,
     snapshot: storage.snapshot,

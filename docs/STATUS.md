@@ -4,6 +4,8 @@
 
 ## 当前基线
 
+- `feat/writing-assistant` · [写作页](screenshots/pinix-writing-assistant.png)直接打开助手或试画，速记和章节均有「助手」「配图」。[查前文、看图提问和存为速记](src/community.md#和助手讨论)可用。配套服务能力为 `writing-assistant`。
+
 - `fix/writing-ime` · 修复速记、章节和对照页在取消中文选词时留下拼音或覆盖原选区的问题。停笔位置与已上屏文字仍由本机写作库持久化。见[模拟器输入结果](community-development.md#模拟器中文软键盘)。未更换日常输入控件。
 
 - `feat/illustrated-relay` · 在[电脑接力](src/community.md#带上本章的图)逐张[勾选原图](screenshots/pinix-relay-photos.png)。Windows F 版和 Android 16 模拟器已核对[换机后排版](screenshots/pinix-relay-return.png)与文件指纹。两端配套更新，服务应用 012。见[验证与清理范围](community-development.md#私稿接力)。
@@ -53,6 +55,7 @@
 
 | 项目 | 状态 |
 |---|---|
+| 2026-12-23 写作对话 | 200 项单测、32 组联合验证通过。Android 16 模拟器覆盖安装后旧文和对话可读，已验证[带图提问和看图模型](community-development.md#写作对话)。[选段界面](screenshots/pinix-assistant-selection.png)另测深色、窄屏与软键盘。 |
 | 2026-12-23 中文输入 | 200 项单测、32 组联合验证、Android 同步、两个 APK 构建及签名验证通过。Android 16 模拟器上用 Fcitx5 拼音检查[候选词](screenshots/pinix-writing-pinyin.png)、收键盘、切后台、撤销与强停恢复。实体机及其他输入法待测。 |
 | 2026-12-23 图文接力 | 联合验证 32 组通过。覆盖 TXT 与内核工程、选图断传、清除回执、旧客户端和跨账号隔离。Windows F 隔离实例与 Android 16 模拟器往返后再以空白应用接收，原件、正文和图注复核通过。实体机中文输入仍待验证。 |
 | 2026-12-22 阅读与发布 | Android 16 模拟器从接力版覆盖安装，7 条记录、2 份图片引用、进度与停读位置一致。断网接读《三个纳特》回到原句。手机及桌面隔离发布，标签按章揭示，丢回执重试只发布一版。真实读者观察未进行。 |

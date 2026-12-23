@@ -27,9 +27,8 @@ export function trialSelection(body, start, end, chapter) {
 export function trialEdit({ mode, start, end, value }) {
   return { start: mode === 'rewrite' ? start : end, end, replacement: value }
 }
-export function draftTrialEdit(body, variation) {
+export function trialRevision(body, { original, anchor, start, end }) {
   if (body == null) return
-  const { id, original, anchor, start, end } = variation
   const revision = fingerprintDocument(body)
   if (
     start < 0 ||
@@ -39,10 +38,16 @@ export function draftTrialEdit(body, variation) {
     (anchor ? anchor !== revision : !original && body !== '')
   )
     return
+  return revision
+}
+export function draftTrialEdit(body, variation) {
+  const revision = trialRevision(body, variation)
+  if (!revision) return
+  const { id } = variation
   const edit = trialEdit(variation)
   const { document } = applyAuthoringText(
     { text: body, revision },
-    { requestId: id, from: edit.start, to: end, text: edit.replacement },
+    { requestId: id, from: edit.start, to: edit.end, text: edit.replacement },
   )
   return { body: document.text, left: edit.start, right: edit.start + edit.replacement.length }
 }

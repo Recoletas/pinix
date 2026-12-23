@@ -2,6 +2,7 @@
 
 ## 随身写作 · 2026-12-23
 
+- 私稿和投稿的对话共用 `Discussion.vue`、`useTrialSession.js` 与 `/trial`。带图提问复用视觉模型、缩图和额度。原来 F 版 `authoringProjectSearch.js` 里的逐字匹配与摘录提取到 `authoringSearchText.js`，供本机章节定位和查前文共用，手机不引入桌面索引。
 - 中文输入对照包与日常文本框共用 `src/community/writing/usePreedit.js`。文本框沿用 WebView 撤销，Tiptap 对照页用现有 ProseMirror history 的 `closeHistory` 和 `undoNoScroll`，复用正文的 Pinix Punctuation。Fcitx5 仅安装在断网验收模拟器中。
 - 选章发布沿用 F 版的 `shared/publicConnections.js`、`src/components/community/PublicationLinks.vue` 和 Core 的公开档案契约。私稿和公开稿分别用 `@pinax/core/contracts/communityPictures` 定位与校验图文，读者可见范围按公开版本计算。
 - 选段试画与图文对照复用 `src/community/useVisualJobs.js` 和 `community/server/visualInputs.mjs`。候选与已采用的原图分开管理，试写采用走现有文本编辑与撤销。

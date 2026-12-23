@@ -1,7 +1,7 @@
 import { computed, ref, shallowRef, onScopeDispose, watch } from 'vue'
 import { sha256HexOfText } from '@pinax/core/domain/contentHash'
-import { addNote, openWorld } from '../../services/writing/manuscriptWorld'
-import { checkSelection } from '../../services/writing/selectedEvidence'
+import { addNote } from '../../services/writing/manuscriptWorld'
+import { assistantContext, checkSelection } from '../../services/writing/selectedEvidence'
 import { relatedEntries } from '../../services/writing/worldPassages'
 import {
   sketchPassage,
@@ -16,7 +16,7 @@ import { useVisualJobs } from '../useVisualJobs'
 export function useSceneSketch(props, emit) {
   const row = props.chapter
   const { selection, photo } = props.initial
-  const passage = sketchPassage(row, selection)
+  const passage = sketchPassage(row, selection, props.initial.omitText)
   const kind = ref(props.initial.kind),
     world = shallowRef(),
     error = ref(''),
@@ -27,7 +27,7 @@ export function useSceneSketch(props, emit) {
     loading = ref(false)
   const before = ref(false),
     after = ref(false),
-    instruction = ref(''),
+    instruction = ref(props.initial.instruction || ''),
     appearance = ref('')
   const saving = ref(false),
     focus = ref(''),
@@ -36,26 +36,37 @@ export function useSceneSketch(props, emit) {
   const online = ref(navigator.onLine),
     lastFrame = shallowRef()
   const cards = computed(() =>
-    world.value
+    world.value?.ctx
       ? relatedEntries(world.value.entries, world.value.ctx)
           .map((m) => m.entry)
           .filter((e) => ['location', 'character'].includes(e.type))
       : [],
   )
+  const album = shallowRef()
+  function addFrame(url) {
+    album.value = { id: 'album', title: '本次选图', url }
+    selected.value = 'album'
+  }
+  if (props.initial.frame) addFrame(props.initial.frame)
   const choices = computed(() => {
     const candidates = new Map(
-      row.photos.map((p, i) => [p.hash, { id: p.hash, title: '本章图 ' + (i + 1), photo: p }]),
+      row.photos.map((p, i) => [p.hash, { id: p.hash, title: '参考图 ' + (i + 1), photo: p }]),
     )
     for (const e of cards.value) {
       const item = world.value.photos.find((p) => p.hash === e.referenceHash)
       if (item) candidates.set(item.hash, { id: item.hash, photo: item, title: e.name })
     }
+    if (album.value) candidates.set('album', album.value)
     return [...candidates.values(), ...refs.value]
   })
   const reference = computed(() => choices.value.find((r) => r.id === selected.value))
   const account = computed(() => (me.value && !preview.value ? sessionScope() : ''))
   const ready = computed(() => Boolean(world.value && owner.value))
-  const scope = computed(() => sha256HexOfText(JSON.stringify([owner.value, row.bookId, row.id])))
+  const scope = computed(() =>
+    sha256HexOfText(
+      JSON.stringify(props.standalone ? [owner.value, 'writing'] : [owner.value, row.bookId, row.id]),
+    ),
+  )
   let alive = true,
     loginRequested = false
   function networkChanged() {
@@ -76,7 +87,11 @@ export function useSceneSketch(props, emit) {
     wrongAccount: computed(() => owner.value !== account.value),
     async saveForVisual() {
       await verify()
-      return { scene: scope.value, revision: row.value.revision, world: world.value.target.worldRevision }
+      return {
+        scene: scope.value,
+        revision: row.value.revision ?? 0,
+        world: world.value.target.worldRevision,
+      }
     },
   })
   const model = computed(() => (kind.value === 'draw' ? jobs.tasks.drawing : jobs.tasks.vision))
@@ -85,29 +100,34 @@ export function useSceneSketch(props, emit) {
   const valid = computed(() => job.value && sketchMatches(job.value.details, passage, world.value?.target))
   function choose(key) {
     if (jobs.busy || saving.value) return
+    if (kind.value !== key) instruction.value = ''
     kind.value = key
-    focus.value = instruction.value = error.value = ''
+    focus.value = error.value = ''
     if (key === 'draw' && !model.value?.reference) selected.value = ''
     if (key !== 'draw' && !selected.value && choices.value.length === 1) selected.value = choices.value[0].id
   }
-  watch(reference, async (current) => {
-    frame.value = ''
-    loading.value = false
-    if (!current) return
-    if (current.url) {
-      frame.value = current.url
-      return
-    }
-    loading.value = true
-    try {
-      const pixels = await previewFrame(current.photo)
-      if (alive && current === reference.value) frame.value = pixels
-    } catch (e) {
-      if (current === reference.value) error.value = e.message
-    } finally {
-      if (!reference.value || current === reference.value || reference.value?.url) loading.value = false
-    }
-  })
+  watch(
+    reference,
+    async (current) => {
+      frame.value = ''
+      loading.value = false
+      if (!current) return
+      if (current.url) {
+        frame.value = current.url
+        return
+      }
+      loading.value = true
+      try {
+        const pixels = await previewFrame(current.photo)
+        if (alive && current === reference.value) frame.value = pixels
+      } catch (e) {
+        if (current === reference.value) error.value = e.message
+      } finally {
+        if (!reference.value || current === reference.value || reference.value?.url) loading.value = false
+      }
+    },
+    { immediate: true },
+  )
   watch(
     () => (job.value?.kind === 'draw' && job.value?.state === 'ready' ? job.value.id : ''),
     async (id) => {
@@ -128,6 +148,7 @@ export function useSceneSketch(props, emit) {
     }
     if (owner.value && owner.value !== user) {
       refs.value = []
+      album.value = undefined
       owner.value = focus.value = selected.value = ''
       error.value = '账号已切换，请重新打开。'
     }
@@ -138,8 +159,8 @@ export function useSceneSketch(props, emit) {
     preparing.value = true
     try {
       if (!world.value) {
-        world.value = await openWorld(row, selection)
-        selected.value = photo?.hash || ''
+        world.value = await assistantContext(row, selection)
+        if (photo) selected.value = photo.hash
       }
       if (!alive || preview.value || !navigator.onLine) return
       if (!me.value && !ui.ready) await refresh()
@@ -244,7 +265,12 @@ export function useSceneSketch(props, emit) {
     const result = job.value
     return run(async () => {
       await verify(result)
-      props.applyTrial({ start: passage.start, end: passage.end, mode: 'rewrite', text: result.result.text })
+      await props.applyTrial({
+        start: passage.start,
+        end: passage.end,
+        mode: 'rewrite',
+        text: result.result.text,
+      })
       await jobs.dismiss(result.id)
     })
   }
@@ -271,6 +297,7 @@ export function useSceneSketch(props, emit) {
     account,
     cards,
     choices,
+    addFrame,
     selected,
     frame,
     instruction,

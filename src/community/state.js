@@ -5,6 +5,7 @@ import { communitySession } from '../platform/network/communitySession'
 import { isNativePlatform } from '../platform/runtime'
 import { isSampleArt } from '../../community/sampleArt.mjs'
 import { readKey } from '../../community/content.mjs'
+import { readCompletionStream } from '../../shared/pinaxCompletionStream'
 
 const empty = () => ({
   feed: [],
@@ -273,10 +274,11 @@ export async function pickedImage(file) {
     throw Error('无法读取相册里的这张图，请重新选择。', { cause })
   }
 }
-export async function api(path, body, signal, keepalive = false) {
+export async function api(path, body, signal, keepalive = false, onDelta) {
   if (preview.value) throw Error('样章可离线阅读。请先连接社区。')
   const token = await session.read()
   const headers = { 'X-Pinix-Guest': guest }
+  if (onDelta) headers.Accept = 'text/event-stream'
   if (session.browser) headers['X-Pinix-Browser'] = me.value?.id || 'guest'
   if (temporary.value) headers['X-Pinix-Temporary'] = temporary.value
   if (token) headers.Authorization = 'Bearer ' + token
@@ -302,6 +304,10 @@ export async function api(path, body, signal, keepalive = false) {
     if (cause.name !== 'TypeError') throw cause
     throw Error('无法连接社区，请检查网络后重试。', { cause })
   })
+  if (result.ok && onDelta && result.headers.get('content-type')?.includes('text/event-stream')) {
+    const { content, ...receipt } = await readCompletionStream(result.body, onDelta)
+    return { ...receipt, text: content.trim() }
+  }
   if (result.ok && path.startsWith('/private/') && result.headers.get('content-type') === 'application/octet-stream')
     return result.blob()
   if (!result.headers.get('content-type')?.includes('application/json'))

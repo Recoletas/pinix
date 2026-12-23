@@ -1,7 +1,10 @@
 <script setup>
 import { computed, onMounted, onBeforeUnmount, reactive, ref } from 'vue'
 import { draftObjectsAt } from '../../community/content.mjs'
-import { trialHints, trialText, trialRevision } from './trialText'
+import { ChevronDown } from 'lucide-vue-next'
+import AssistantModels from './writing/AssistantModels.vue'
+import { modelLabel } from './useWritingModels'
+import { trialHints, trialRevision } from './trialText'
 import { useTrialSession } from './useTrialSession'
 import Discussion from './writing/Discussion.vue'
 import './writing/worldLookup.css'
@@ -28,7 +31,6 @@ const emit = defineEmits(['generated', 'adopt'])
 const cancel = new AbortController()
 onBeforeUnmount(() => cancel.abort())
 const input = ref(''),
-  key = ref(''),
   response = ref(null),
   working = ref(false)
 const mode = ref(selection.text ? 'rewrite' : 'continue')
@@ -64,7 +66,6 @@ const session = useTrialSession({
   },
   reset() {
     response.value = null
-    key.value = ''
   },
 })
 const { quota, error, prepare, secret, sending } = session
@@ -75,11 +76,20 @@ const chat = reactive({
     return session.exchange({ ...input, kind: 'draft', mode: 'ask', source: source.value, evidence: [] })
   },
 })
-const back = computed(() => discussion.value?.back || (sending.value ? session.stop : undefined))
-defineExpose({ back })
+const choosing = ref(false)
+const picker = ref()
+const back = computed(() =>
+  choosing.value
+    ? picker.value?.back ||
+      (() => {
+        choosing.value = false
+      })
+    : discussion.value?.back || (sending.value ? session.stop : undefined),
+)
+defineExpose({ back, title: computed(() => picker.value?.title || discussion.value?.title) })
 function switchTool(tab) {
   active.value = tab
-  key.value = secret.value = ''
+  secret.value = ''
 }
 function insert(answer) {
   emit('adopt', { id: crypto.randomUUID(), ...editFor(), value: answer.text })
@@ -97,7 +107,7 @@ async function submit() {
   try {
     const chosen = mode.value
     if (attachment.value) {
-      key.value = ''
+      secret.value = ''
       const job = await studio.submit(
         {
           kind: 'write',
@@ -116,7 +126,7 @@ async function submit() {
         response.value = { ...job.result, variation: studio.variants.find((v) => v.id === job.id) }
       return
     }
-    const result = await trialText(
+    const result = await session.exchange(
       {
         mode: mode.value,
         text: selection.text,
@@ -124,15 +134,14 @@ async function submit() {
         before: selection.before,
         after: selection.after,
         instruction: input.value.trim() || hint.value,
-        key: key.value,
         premise: draft.diff.join('\n').slice(0, 1000),
         style: draft.style,
         source: source.value,
         selected: [...draft.characters, ...draft.related].slice(0, 12),
       },
-      cancel.signal,
+      [],
     )
-    if (cancel.signal.aborted) return
+    if (cancel.signal.aborted || !result) return
     const variation = {
       id: crypto.randomUUID(),
       chapter: selection.chapter,
@@ -146,13 +155,12 @@ async function submit() {
     }
     emit('generated', variation)
     response.value = { ...result, variation }
-    quota.value = { ...quota.value, remaining: response.value.remaining, free: response.value.free }
   } catch (e) {
     if (cancel.signal.aborted) return
     error.value = e.message
     if ([429, 502].includes(e.status)) await prepare(false)
   } finally {
-    key.value = ''
+    secret.value = ''
     working.value = false
   }
 }
@@ -162,7 +170,7 @@ function adopt() {
 </script>
 <template>
   <section class="world-lookup" :class="{ 'writing-trial talking': active === 'ask' }">
-    <div class="world-tabs" v-if="!discussion?.section">
+    <div class="world-tabs" v-if="active === 'trial' && !choosing">
       <button :aria-pressed="active === 'ask'" :disabled="working" @click="switchTool('ask')">讨论</button>
       <button :aria-pressed="active === 'trial'" :disabled="sending" @click="switchTool('trial')">
         改写与续写
@@ -178,8 +186,13 @@ function adopt() {
       :session="chat"
       v-model:secret="secret"
       :apply="insert"
-    />
-    <form v-if="active === 'trial' && quota" class="stack" @submit.prevent="submit">
+    >
+      <template #shortcuts>
+        <button :disabled="sending" @click="switchTool('trial')">改写与续写</button>
+      </template>
+    </Discussion>
+    <AssistantModels v-if="choosing" ref="picker" :session="chat" @close="choosing = false" />
+    <form v-if="active === 'trial' && quota && !choosing" class="stack" @submit.prevent="submit">
       <ReferenceImage
         v-if="vision"
         v-model="attachment"
@@ -193,13 +206,26 @@ function adopt() {
         >{{ studio.error }}<button type="button" @click="studio.refresh">重试</button></small
       >
       <small v-else-if="studio.tasks.vision === null">当前试读仅支持文字。</small>
-      <template v-if="!model?.provider || !model.model"><p>社区尚未配置试读服务，仍可继续手写。</p></template>
+      <button v-if="!model?.model" type="button" class="link" @click="choosing = true">
+        选择模型<ChevronDown />
+      </button>
       <template v-else>
         <div>
-          <strong>{{ model.model }}</strong
-          ><small
-            >{{ model.provider }} · 今日剩余 {{ model.remaining }} 次<template
-              v-if="!attachment && quota.byok"
+          <strong v-if="attachment">{{ modelLabel(model) }}</strong>
+          <button
+            v-else
+            type="button"
+            class="model-trigger"
+            aria-label="选择模型"
+            :disabled="working"
+            @click="choosing = true"
+          >
+            <span>{{ modelLabel(model) }}</span
+            ><ChevronDown />
+          </button>
+          <small
+            >{{ !attachment && quota.byok ? model.provider + ' · ' : '' }}今日剩余
+            {{ model.remaining }} 次<template v-if="!attachment && quota.byok"
               >，免费 {{ quota.free }} 次</template
             ></small
           >
@@ -248,7 +274,7 @@ function adopt() {
         <details v-if="!attachment && quota.byok && quota.remaining" :open="quota.free === 0">
           <summary>使用自己的密钥</summary>
           <input
-            v-model="key"
+            v-model="secret"
             type="password"
             autocomplete="off"
             :required="!quota.free"

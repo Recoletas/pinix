@@ -29,12 +29,16 @@
 
 Android 日常包首开时用 [ShortcutManager](https://developer.android.com/reference/android/content/pm/ShortcutManager) 在后台注册两个[动态快捷方式](https://developer.android.com/develop/ui/compose/system/shortcuts/managing-shortcuts)。显式目标为本应用已有的 MainActivity。Android 16 模拟器从[图标菜单](screenshots/pinix-android-shortcuts.png)实测冷启动试画和后台唤起助手。另在章节保存中触发试画，核对新增句子仍在，打开中的描述框保留未发送内容。对照包不注册。
 
-社区健康检查的 `capabilities` 包含 `writing-assistant`。前端与服务要配套更新。沿用现有文字、看图、试画配置与额度。数据库不增加服务端对话表。
+客户端和服务配套更新。健康检查包括 `writing-assistant` 和 `assistant-models`。本机开发配置使用两款千问和一个试画模型。电脑提供推理，手机连接社区服务。Android 的 USB 调试包须先在「设置 → 社区连接」选择本机开发服务。
+
+- `GET /api/community/writing-models` 给访客返回可选项、写作方法与图文能力。登录后 `GET /api/community/trial` 补充本账号当天的使用次数。
+- 发送带 `modelId` 和 `model`，服务在计数前核对二者。失效返回 409，重新选择后再发送。各文字模型共用文字计数。附图使用看图计数。
+- 文字讨论通过 Pinax 运行器时，`Accept: text/event-stream` 可收增量正文。收到完成回执才存入问答。停止后同一 `panelId` 可以替换尚未断开的请求。其他面板须等当前回复结束。
 
 - `POST /api/community/trial` 的 `mode: ask` 接受本次问题、选段、勾选的上下文、另一条引文、至多六项依据、最近三轮问答和一张长边至多 1024 像素的 JPEG。带图时使用看图模型，不传个人密钥。服务只处理本轮请求。问答文字可能含有原文。
 - 本机私稿用 `kind: manuscript`。投稿草稿用 `kind: draft`，保留原作策略校验。验收时用未允许 AI 的来源发起讨论，预期为 403。再用自写草稿提问，编辑回复并确认插入，重开后文字只出现一次。
 - 联合验收的 `offlineWriting.mjs` 用固定模型响应检查图片请求、上下文勾选、重开追问和不重发附件。另用本机 Qwen2.5-1.5B-Instruct、Qwen3-VL-2B-Instruct 与 DreamShaper8-LCM 跑合成稿，未使用作者私稿。Android 16 模拟器覆盖安装后核对旧文字和会话，实测[软键盘下提问](screenshots/pinix-assistant-keyboard.png)和附图问答。附图通过 WebView 文件输入，未覆盖实体机相册。
-- 例句「暮色没过栈桥，码头只剩一盏煤油灯。」的[试画结果](screenshots/pinix-assistant-picture.png)约 95 秒返回，画面多出一排灯。用“拿这张图问助手”追问颜色，再回到配图采用、重开章节。画面细节需要作者核对。
+- 例句「暮色没过栈桥，码头只剩一盏煤油灯。」的试画约 95 秒返回，画面多出一排灯。用“拿这张图问助手”追问颜色，再回到配图采用、重开章节。画面细节需要作者核对。
 
 ## 私稿图文助手
 
@@ -93,6 +97,17 @@ docker exec pinix-community-pg pg_isready -U pinix -d pinix
 ## 私人试读
 
 使用 OpenAI 兼容的 Chat Completions 服务。在 `community/.env` 配置 `PINIX_API_URL` 为完整 HTTPS 接口地址、`PINIX_MODEL` 为模型 ID。开发时可通过回环地址连接本机模型。服务端额度需配置 `PINIX_API_KEY`。个人密钥只用于单次请求，`PINIX_ALLOW_BYOK=false` 可关闭个人密钥入口和转发。不要把密钥写入 Vite 环境。
+
+[选择模型](screenshots/pinix-assistant-models.png)和[附图](screenshots/pinix-assistant-picture.png)的服务端配置由 `community/server/writingModels.mjs` 读取，样例在 `community/.env.example`。
+
+| 变量 | 用途 |
+| --- | --- |
+| `PINIX_PINAX_ENDPOINT` | Pinax 运行器根地址，如本机的 `http://127.0.0.1:8451`。以 `/healthz` 核对单次选模能力。只请求 `/v1/pinax/complete` 和对应的流式接口。未配置时直接请求已指定的 OpenAI 兼容地址。 |
+| `PINIX_MODEL_NAME`、`PINIX_VISION_MODEL_NAME`、`PINIX_IMAGE_MODEL_NAME` | 显示名。发往服务的模型 ID 仍取自对应的 `MODEL` 变量。 |
+| `PINIX_VISION_AS_TEXT=true` | 图文服务同时支持文字时，将它加入纯文字列表。 |
+| `PINIX_TEXT_PROFILES` | 附加模型的 JSON 数组。每项必填 `id`、`model`、`apiUrl`。可选 `name`、`provider`、`apiKeyEnv`、`personal` 和 `api`。协议默认 `openai-completions`，`anthropic-messages` 需要运行器。 |
+
+附加项的 `apiKeyEnv` 指向服务端环境变量，例如 `PINIX_LOCAL_API_KEY`。设 `personal: false` 关闭此模型的个人密钥。所有发布的服务端额度都可被有权限的社区账号使用。不要在这里配置私人付费凭据。桌面助手的 API 配置、Codex 和 Antigravity 会话不会同步进社区。
 
 默认每账号每天 3 次服务端额度、共 20 次请求，同一账号同时只处理一份试读。用 `PINIX_FREE_TRIALS` 和 `PINIX_DAILY_TRIALS` 调整。关闭自带密钥时，面板只显示当前能用的服务端额度。请求在发往模型前计入额度。模型调用失败时保留原文。没有配置模型时手写、阅读和发布仍可用。
 

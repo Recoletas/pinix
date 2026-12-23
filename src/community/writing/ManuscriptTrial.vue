@@ -1,10 +1,12 @@
 <script setup>
 import { computed, nextTick, reactive, ref, watch } from 'vue'
-import { ArrowUpRight, ChevronRight, BookOpenCheck } from 'lucide-vue-next'
+import { ArrowUpRight, ChevronRight, ChevronDown, BookOpenCheck } from 'lucide-vue-next'
 import { preview } from '../state'
 import { claimText } from '../../services/writing/worldEvidence'
 import { useManuscriptTrial } from './useManuscriptTrial'
 import Discussion from './Discussion.vue'
+import AssistantModels from './AssistantModels.vue'
+import { modelLabel } from '../useWritingModels'
 import './worldLookup.css'
 
 const props = defineProps({
@@ -46,7 +48,16 @@ const {
   adopt,
   reveal,
 } = trial
-const back = computed(() => discussion.value?.back || session.back)
+const choosing = ref(false)
+const picker = ref()
+const back = computed(() =>
+  choosing.value
+    ? picker.value?.back ||
+      (() => {
+        choosing.value = false
+      })
+    : discussion.value?.back || session.back,
+)
 const labels = computed(() => ({
   ask: '讨论',
   ...(hasSelection && { rewrite: '微调选段' }),
@@ -59,9 +70,7 @@ const title = computed(() =>
     ? checking.value
       ? '核对结果'
       : '试写对照'
-    : { find: '查前文', insert: '采用回复', materials: '引用与模型', pictures: '选一张图' }[
-        discussion.value?.section
-      ] || '写作助手',
+    : picker.value?.title || discussion.value?.title || '助手',
 )
 defineExpose({ title, back })
 const host = ref(null)
@@ -95,7 +104,8 @@ watch([candidate, error, mode], async () => {
   <section ref="host" class="world-lookup writing-trial" :class="{ talking: mode === 'ask' }">
     <p role="alert" v-if="error">{{ error }}</p>
     <p v-if="!ready && !error" class="muted">正在准备助手…</p>
-    <template v-if="ready && candidate">
+    <AssistantModels v-if="choosing" ref="picker" :session="session" @close="choosing = false" />
+    <template v-else-if="ready && candidate">
       <template v-if="checking">
         <p v-if="!candidate.findings.length" class="muted">所选材料中没有发现新的疑点。</p>
         <article class="world-block" v-for="(item, i) in candidate.findings" :key="i">
@@ -130,7 +140,7 @@ watch([candidate, error, mode], async () => {
       </div>
     </template>
     <template v-else-if="ready">
-      <div v-if="!standalone && !discussion?.section" class="world-tabs">
+      <div v-if="mode !== 'ask'" class="world-tabs">
         <template v-for="(label, key) in labels" :key="key">
           <button :aria-pressed="mode === key" :disabled="sending" @click="choose(key)">
             {{ label }}
@@ -221,11 +231,22 @@ watch([candidate, error, mode], async () => {
             <BookOpenCheck />{{ preparing ? '正在连接…' : checking ? '请模型复核' : '确认发送内容'
             }}<ChevronRight />
           </button>
-          <small v-else-if="!online">社区尚未配置试读模型。</small>
+          <button v-else-if="!online" type="button" class="link" @click="choosing = true">
+            选择模型<ChevronDown />
+          </button>
           <template v-else>
             <div>
-              <strong>{{ quota.model }}</strong>
-              <small>{{ quota.provider }} · 今日剩余 {{ quota.remaining }} 次</small>
+              <button
+                type="button"
+                class="model-trigger"
+                aria-label="选择模型"
+                :disabled="sending"
+                @click="choosing = true"
+              >
+                <span>{{ modelLabel(quota) }}</span
+                ><ChevronDown />
+              </button>
+              <small>{{ requiresKey ? quota.provider + ' · ' : '' }}今日剩余 {{ quota.remaining }} 次</small>
               <small
                 >将发送
                 {{
@@ -269,7 +290,13 @@ watch([candidate, error, mode], async () => {
       :standalone="standalone"
       :apply="apply"
       @sketch="emit('sketch', $event)"
-    />
+    >
+      <template v-if="!standalone" #shortcuts>
+        <template v-for="(label, key) in labels" :key="key">
+          <button v-if="key !== 'ask'" :disabled="sending" @click="choose(key)">{{ label }}</button>
+        </template>
+      </template>
+    </Discussion>
   </section>
 </template>
 <style scoped>

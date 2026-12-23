@@ -5,17 +5,17 @@ export const apiModelSource = 'pinax-api'
 const key = 'pinax_assistant_menu_models'
 const settings = ref(getItem(key) || {})
 
-export function useAssistantModelMenu(source, catalog) {
+export function useAssistantModelMenu(source, catalog, scope = source) {
   const error = ref('')
   const visible = computed(() => {
     const items = toValue(catalog)
-    const ids = settings.value[toValue(source)]
+    const ids = settings.value[toValue(scope)]
     if (Array.isArray(ids)) return items.filter(item => ids.includes(item.id))
     return toValue(source) === apiModelSource ? items : items.slice(0, 2)
   })
 
   function toggle(id, checked) {
-    const sourceId = toValue(source)
+    const sourceId = toValue(scope)
     const ids = new Set(settings.value[sourceId] ?? visible.value.map(item => item.id))
     if (checked) ids.add(id)
     else ids.delete(id)

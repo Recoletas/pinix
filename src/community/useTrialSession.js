@@ -1,11 +1,15 @@
-import { onBeforeUnmount, ref, shallowRef, watch } from 'vue'
-import { trialQuota, trialText } from './trialText'
+import { onBeforeUnmount, ref, watch } from 'vue'
+import { trialQuota, trialText, writingModels } from './trialText'
+import { useWritingModels } from './useWritingModels'
 import { me, preview, refresh, sessionScope, ui } from './state'
 
 // Both editors share one request lifecycle. Each supplies its own revision
 // checks and builds its own payload, including the origin of a derivative work.
-export function useTrialSession({ matches, reset }) {
-  const quota = shallowRef(null)
+export function useTrialSession({ matches, reset } = {}) {
+  const panelId = crypto.randomUUID()
+  const models = useWritingModels()
+  const { quota } = models
+  const partial = ref('')
   const sending = ref(false),
     preparing = ref(false)
   const secret = ref(''),
@@ -14,9 +18,11 @@ export function useTrialSession({ matches, reset }) {
     request,
     disposed = false,
     loginRequested = false,
+    guestChoice,
     owner
   function stop() {
     request?.abort()
+    partial.value = ''
     connection?.abort()
     sending.value = preparing.value = false
     loginRequested = false
@@ -26,7 +32,19 @@ export function useTrialSession({ matches, reset }) {
     disposed = true
     stop()
   })
-  async function prepare(prompt = true) {
+  function selectModel(item) {
+    if (sending.value || preparing.value) return
+    secret.value = ''
+    try {
+      models.select(item)
+      if (!me.value) guestChoice = models.choice.value
+      error.value = ''
+      return true
+    } catch (e) {
+      error.value = e.message
+    }
+  }
+  async function prepare(prompt = true, carry) {
     if (preparing.value || disposed || preview.value) return
     preparing.value = true
     error.value = ''
@@ -37,15 +55,18 @@ export function useTrialSession({ matches, reset }) {
       if (signal.aborted) return
       if (!me.value) {
         if (ui.problem) throw Error(ui.problem)
-        if (!prompt) return
-        loginRequested = true
-        ui.authMode = 'login'
-        ui.panel = 'account'
-        return
+        if (prompt) {
+          loginRequested = true
+          ui.authMode = 'login'
+          ui.panel = 'account'
+          return
+        }
       }
       owner = sessionScope()
-      const info = await trialQuota(signal)
-      if (!signal.aborted) quota.value = info
+      const info = await (me.value ? trialQuota : writingModels)(signal)
+      if (!signal.aborted && owner === sessionScope()) {
+        models.load(info, carry)
+      }
     } catch (e) {
       if (!signal.aborted) error.value = e.message
     } finally {
@@ -55,12 +76,14 @@ export function useTrialSession({ matches, reset }) {
   watch(sessionScope, (scope) => {
     if (me.value && loginRequested) {
       loginRequested = false
-      void prepare()
+      void prepare(false, guestChoice)
+      guestChoice = undefined
     } else if (owner && owner !== scope) {
       stop()
-      quota.value = null
-      reset()
-      error.value = '登录状态有变，请重新确认。'
+      guestChoice = undefined
+      models.load(null)
+      reset?.()
+      void prepare(false)
     }
   })
   async function verify(sources) {
@@ -75,17 +98,22 @@ export function useTrialSession({ matches, reset }) {
     const { signal } = request
     const payload = {
       ...input,
+      panelId,
+      modelId: input.picture ? 'vision' : quota.value.id,
+      model: input.picture ? quota.value.vision?.model : quota.value.model,
       key: input.picture ? undefined : secret.value || undefined,
     }
     secret.value = ''
     try {
       await verify(sources)
       if (signal.aborted) return
-      const result = await trialText(payload, signal)
+      const stream = input.mode === 'ask' && !input.picture
+      const append = (chunk) => {
+        if (!signal.aborted && owner === sessionScope()) partial.value += chunk
+      }
+      const result = await trialText(payload, signal, stream ? append : undefined)
       if (signal.aborted) return
-      quota.value = input.picture
-        ? { ...quota.value, vision: { ...quota.value.vision, remaining: result.remaining } }
-        : { ...quota.value, remaining: result.remaining, free: result.free }
+      models.debit(result, input.picture)
       await verify(sources)
       if (signal.aborted) return
       if (payload.mode === 'check' ? !Array.isArray(result.findings) : !result.text?.trim())
@@ -96,12 +124,32 @@ export function useTrialSession({ matches, reset }) {
     } catch (e) {
       if (!signal.aborted) {
         error.value = e.name === 'TimeoutError' ? '模型响应超时，原文未改动。' : e.message
-        if ([401, 409, 429, 502].includes(e.status)) quota.value = null
+        if ([409, 429, 502].includes(e.status)) {
+          const problem = error.value
+          await prepare(false)
+          if (!signal.aborted && !error.value) error.value = problem
+        }
       }
     } finally {
-      if (!signal.aborted) sending.value = false
+      if (!signal.aborted) {
+        partial.value = ''
+        sending.value = false
+      }
     }
   }
 
-  return { quota, sending, preparing, secret, error, prepare, stop, exchange, verify }
+  return {
+    partial,
+    models,
+    selectModel,
+    quota,
+    sending,
+    preparing,
+    secret,
+    error,
+    prepare,
+    stop,
+    exchange,
+    verify,
+  }
 }

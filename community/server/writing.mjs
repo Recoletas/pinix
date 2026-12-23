@@ -2,17 +2,27 @@ import { createHash } from 'node:crypto'
 import { alignPictures } from '@pinax/core/contracts/communityPictures'
 import { z } from 'zod'
 import { splitParagraphs, publicPolicy } from '../content.mjs'
-import { pool, env, check, one, rows } from './database.mjs'
+import { pool, check, one, rows } from './database.mjs'
 import { catalog, passage } from './catalog.mjs'
 import { login, participant } from './auth.mjs'
 import { fileLink } from './media.mjs'
 import { askImage, visualRoutes } from './visualJobs.mjs'
-import { availableModels } from './visualModels.mjs'
+import { assistantTurn } from './assistantTurn.mjs'
+import {
+  selectWritingModel,
+  modelHealth,
+  completeText,
+  writingCatalog,
+  publicCatalog,
+  freeLimit,
+  maxAttempts,
+  allowance,
+  modelLimits,
+} from './writingModels.mjs'
 import {
   manuscriptTrial,
   trialFields,
   discussionInput,
-  discussionMessages,
   fillMessages,
   reviewMessages,
   reviewResult,
@@ -228,7 +238,6 @@ const trialInput = z.strictObject({
   selected: z.array(key).max(12).default([]),
 })
 function trialMessages(input, source, preferences) {
-  if (input.mode === 'ask') return discussionMessages(input)
   if (input.mode === 'check') return reviewMessages(input)
   if (input.kind === 'manuscript') return fillMessages(input)
   const topics = new Set(input.selected)
@@ -286,17 +295,8 @@ function trialText(value, mode, original, { before = '', after = '' } = {}) {
   check(output, '未生成新的内容，请调整试写要求。', 502)
   return output
 }
-const busy = new Set()
-const byok = env.PINIX_ALLOW_BYOK !== 'false'
-const daily = z.coerce.number().int().nonnegative()
-const freeLimit = daily.parse(env.PINIX_FREE_TRIALS || 3)
-const maxAttempts = daily.parse(env.PINIX_DAILY_TRIALS || 20)
-function allowance(usage) {
-  const left = Math.max(0, maxAttempts - (usage?.attempts || 0))
-  const free = env.PINIX_API_KEY ? Math.min(left, Math.max(0, freeLimit - (usage?.free_calls || 0))) : 0
-  return { remaining: byok ? left : free, free }
-}
-async function trial(req, res) {
+const active = new Map()
+async function trial(req, res, stream) {
   const user = participant(req)
   const privateText = req.body?.kind === 'manuscript'
   const schema = privateText ? manuscriptTrial : req.body?.kind === 'draft' ? draftQuestion : trialInput
@@ -305,79 +305,77 @@ async function trial(req, res) {
     ? await context(req, input.source)
     : { objects: [], facts: [], policy: { ...publicPolicy, ai: true } }
   check(source.policy.ai && (!input.source || source.policy.fork), '这个世界未开放二创或 AI 辅助。', 403)
-  check(!busy.has(user.id), '助手还在回复上一条消息。', 429)
-  busy.add(user.id)
+  // Stop immediately unlocks the composer. A replacement from that same panel
+  // may arrive before the previous streaming socket has reported its close.
+  if (res.destroyed) return
+  const previous = active.get(user.id)
+  if (previous) {
+    check(input.panelId && input.panelId === previous.panelId, '助手还在回复上一条消息。', 429)
+    previous.cancel.abort()
+  }
   const cancel = new AbortController()
-  const disconnect = () => cancel.abort()
+  active.set(user.id, { panelId: input.panelId, cancel })
+  const release = () => {
+    if (active.get(user.id)?.cancel === cancel) active.delete(user.id)
+  }
+  const disconnect = () => {
+    release()
+    cancel.abort()
+  }
   res.once('close', disconnect)
   try {
-    const messages = trialMessages(input, source, privateText ? undefined : user.preferences.creating)
     const signal = AbortSignal.any([cancel.signal, AbortSignal.timeout(40000)])
-    if (input.picture) return await askImage(user.id, messages, input, signal)
-    check(env.PINIX_API_URL && env.PINIX_MODEL, '本社区尚未配置写作模型。', 503)
-    if (input.mode === 'ask') check(input.model === env.PINIX_MODEL, '写作模型已变更，请重新确认。', 409)
-    const endpoint = new URL(env.PINIX_API_URL)
-    check(
-      endpoint.protocol === 'https:' || ['127.0.0.1', 'localhost'].includes(endpoint.hostname),
-      '模型地址需要 HTTPS。',
-      503,
-    )
-    check(!input.key || byok, '这个试读服务不需要个人密钥。', 422)
-    const token = input.key || env.PINIX_API_KEY
-    check(token, '请填写本次使用的 API 密钥。', 422)
-    const free = input.key ? 0 : 1
-    const limit = await one(
-      pool,
-      `INSERT INTO trial_usage(owner,attempts,free_calls) SELECT $1,1,$2::int WHERE $2<=$3 AND $4>0
-    ON CONFLICT(owner,day) DO UPDATE SET attempts=trial_usage.attempts+1,free_calls=trial_usage.free_calls+$2
-    WHERE trial_usage.free_calls+$2<=$3 AND trial_usage.attempts<$4 RETURNING attempts,free_calls`,
-      [user.id, free, freeLimit, maxAttempts],
-    )
-    check(limit, '今天的试读额度已用完。', 429)
-    const response = await fetch(endpoint, {
-      method: 'POST',
-      redirect: 'error',
-      signal,
-      headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        model: env.PINIX_MODEL,
-        messages,
-        max_tokens: 1200,
-        temperature:
-          input.mode === 'check'
-            ? 0
-            : input.mode === 'rewrite' || input.mode === 'ask'
-              ? 0.35
-              : privateText && input.after
-                ? 0.4
-                : 0.8,
-      }),
-    })
-    check(
-      response.ok,
-      response.status === 402
-        ? '试读模型余额不足。'
-        : response.status === 401
-          ? '模型密钥无效。'
-          : '试读模型暂时不可用。',
-      502,
-    )
-    const result = await response.json()
-    const value = result?.choices?.[0]?.message?.content
-    check(
-      typeof value === 'string' &&
-        value.trim() &&
-        value.length <= 12000 &&
-        result.choices[0].finish_reason !== 'length',
-      '试读稿不完整，原文保持不变。',
-      502,
-    )
+    if (input.picture) {
+      let remaining
+      const answer = await assistantTurn(input, null, signal, async (messages) => {
+        const result = await askImage(user.id, messages, input, signal)
+        remaining = result.remaining
+        return result
+      })
+      return { ...answer, remaining }
+    }
+    const { selected, config } = selectWritingModel(input)
+    if (input.mode !== 'ask') await modelHealth({ signal })
+    let limit
+    async function complete(messages, modelConfig, onChunk) {
+      signal.throwIfAborted()
+      const free = input.key ? 0 : 1
+      limit = await one(
+        pool,
+        `INSERT INTO trial_usage(owner,attempts,free_calls) SELECT $1,1,$2::int WHERE $2<=$3 AND $4>0
+        ON CONFLICT(owner,day) DO UPDATE SET attempts=trial_usage.attempts+1,free_calls=trial_usage.free_calls+$2
+        WHERE trial_usage.free_calls+$2<=$3 AND trial_usage.attempts<$4 RETURNING attempts,free_calls`,
+        [user.id, free, freeLimit, maxAttempts],
+      )
+      check(limit, '今天的写作额度已用完。', 429)
+      const onDelta =
+        stream && onChunk
+          ? (content) => {
+              onChunk(content)
+              stream(content)
+            }
+          : null
+      return completeText({ selected, config: modelConfig, input, signal, messages, onDelta })
+    }
+    const result =
+      input.mode === 'ask'
+        ? await assistantTurn(input, config, signal, complete)
+        : await complete(
+            trialMessages(input, source, privateText ? undefined : user.preferences.creating),
+            config,
+          )
+    const value = result.text
     return {
       ...(input.mode === 'check'
         ? reviewResult(value, input)
         : { text: trialText(value, input.mode, input.text, input) }),
-      tokens: result.usage?.total_tokens || null,
-      ...allowance(limit),
+      modelId: selected.id,
+      model: selected.model,
+      tokens: result.tokens,
+      elapsedMs: result.elapsedMs,
+      inputChars: result.inputChars,
+      ...allowance(limit, selected),
+      limits: modelLimits(limit),
     }
   } catch (e) {
     if (e.httpStatus) throw e
@@ -385,7 +383,7 @@ async function trial(req, res) {
     check(false, '试读模型未返回有效结果，草稿保持原样。', 502)
   } finally {
     res.off('close', disconnect)
-    busy.delete(user.id)
+    release()
   }
 }
 export function writingRoutes(router) {
@@ -431,21 +429,39 @@ export function writingRoutes(router) {
     login(req)
     res.json(await context(req, contextSchema.parse(req.body)))
   })
+  router.get('/writing-models', (_req, res) => res.json(publicCatalog()))
   router.get('/trial', async (req, res) => {
     const user = login(req)
     const used = await one(
       pool,
-      'SELECT attempts,free_calls,vision FROM trial_usage WHERE owner=$1 AND day=CURRENT_DATE',
+      'SELECT attempts,free_calls,vision,drawings FROM trial_usage WHERE owner=$1 AND day=CURRENT_DATE',
       [user.id],
     )
-    res.json({
-      byok,
-      vision: availableModels(used).vision,
-      model: byok || env.PINIX_API_KEY ? env.PINIX_MODEL || '' : '',
-      provider: env.PINIX_API_URL ? new URL(env.PINIX_API_URL).origin : '',
-      ...allowance(used),
-    })
+    res.json(writingCatalog(used))
   })
   visualRoutes(router, { context, trialMessages, trialText })
-  router.post('/trial', async (req, res) => res.json(await trial(req, res)))
+  router.post('/trial', async (req, res) => {
+    // Send deltas only after validation and quota reservation. Older clients,
+    // image questions and non-streaming providers use the same JSON receipt.
+    let content = ''
+    const event = (data) => res.write('data: ' + JSON.stringify(data) + '\n\n')
+    const stream = (chunk) => {
+      if (!res.headersSent) res.type('text/event-stream').set('X-Accel-Buffering', 'no')
+      content += chunk
+      event({ content: chunk })
+    }
+    try {
+      const answer = await trial(req, res, req.get('Accept') === 'text/event-stream' && stream)
+      if (res.destroyed) return
+      if (!res.headersSent) return res.json(answer)
+      const { text, ...receipt } = answer
+      check(text === content.trim(), '模型回复未核对通过。', 502)
+      event({ type: 'complete', result: { ...receipt, ok: true, content, finishReason: 'stop' } })
+    } catch (error) {
+      if (res.destroyed) return
+      if (!res.headersSent) throw error
+      event({ error: '回复中断，请重试。' })
+    }
+    res.end()
+  })
 }

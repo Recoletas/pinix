@@ -70,6 +70,7 @@ router.get('/health', async (_req, res) => {
       'private-relay',
       'scene-sketch',
       'writing-assistant',
+      'assistant-models',
       'relay-pictures',
     ],
   })

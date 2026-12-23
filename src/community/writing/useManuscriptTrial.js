@@ -135,6 +135,9 @@ export function useManuscriptTrial(props) {
     return undefined
   })
   return {
+    partial: session.partial,
+    models: session.models,
+    selectModel: session.selectModel,
     exchange,
     verify,
     reveal,

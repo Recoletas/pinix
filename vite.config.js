@@ -87,6 +87,8 @@ export default defineConfig(({ mode }) => ({
     },
   },
   build: {
+    // Keep the community shell and its lazy pages within the mobile JS budget.
+    ...(mode === 'production' && { minify: 'terser', terserOptions: { maxWorkers: 3 } }),
     // The mobile reader already uses matchAll and optional chaining in its runtime.
     target: mode === 'authoring-smoke' ? 'modules' : 'es2020',
     outDir: mode === 'ime-probe' ? 'out/ime-probe/public' : mode === 'mobile' ? nativeConfig.webDir : 'dist',

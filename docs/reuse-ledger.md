@@ -2,6 +2,10 @@
 
 ## 随身写作 · 2026-12-23
 
+- 常用模型菜单来自 Pinax `388f6bea411907c7dd07419812f4a10a629c33cf` 的 `src/composables/useAssistantModelMenu.js`。Pinix `e7d5df3` 原样引入，移动适配另传服务与账号作为存储范围。
+- 对话调用 `@pinax/core` 的 `createAuthoringAgentTurn`、`createStoryAgentEngine`、`assistantContextMessages` 与写作方法目录。手机桥只读选定片段，采纳走已有正文事务。Electron 运行器、作品 MCP 与系统文件访问仍在桌面。
+- `shared/pinaxCompletionStream.js` 取自 Pinax `6a9bd84319f6df0611ee6909b76f8a6943d12140` 的 `server/services/kitModelGateway.js` 流式协议。移动对话只处理正文与结束回执，不执行工具。
+
 - 私稿和投稿的对话共用 `Discussion.vue`、`useTrialSession.js` 与 `/trial`。带图提问复用视觉模型、缩图和额度。原来 F 版 `authoringProjectSearch.js` 里的逐字匹配与摘录提取到 `authoringSearchText.js`，供本机章节定位和查前文共用，手机不引入桌面索引。
 - 中文输入对照包与日常文本框共用 `src/community/writing/usePreedit.js`。文本框沿用 WebView 撤销，Tiptap 对照页用现有 ProseMirror history 的 `closeHistory` 和 `undoNoScroll`，复用正文的 Pinix Punctuation。Fcitx5 仅安装在断网验收模拟器中。
 - 选章发布沿用 F 版的 `shared/publicConnections.js`、`src/components/community/PublicationLinks.vue` 和 Core 的公开档案契约。私稿和公开稿分别用 `@pinax/core/contracts/communityPictures` 定位与校验图文，读者可见范围按公开版本计算。

@@ -98,7 +98,7 @@ function closed() {
     @opened="opened"
     @closed="closed"
   >
-    <section class="sheet movable" :class="{ stretch, tall: tall || typing }" @focusin="editing">
+    <section class="sheet movable" :class="{ stretch, tall: tall || typing, expanded: tall }" @focusin="editing">
       <div class="grip" @pointerdown="start" @pointerup="end" @dblclick="toggleSize"></div>
       <header>
         <slot name="leading" />

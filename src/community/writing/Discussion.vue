@@ -1,12 +1,16 @@
 <script setup>
-import { computed, defineAsyncComponent, nextTick, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, inject, nextTick, ref, watch } from 'vue'
 import {
   ArrowUp,
+  BookMarked,
+  ChevronDown,
+  Plus,
+  Quote,
   BookOpen,
   ChevronRight,
   Copy,
   ImagePlus,
-  MessageSquareText,
+  Palette,
   NotebookPen,
   PenLine,
   Search,
@@ -14,10 +18,13 @@ import {
   Trash2,
   X,
 } from 'lucide-vue-next'
+import { ImagePreview } from 'vant'
 import { notice, preview, me } from '../state'
 import { previewFrame } from '../../services/writing/sceneSketch'
 import { useDiscussion } from './useDiscussion'
 import FramePicker from './FramePicker.vue'
+import AssistantModels from './AssistantModels.vue'
+import { modelLabel } from '../useWritingModels'
 import './discussion.css'
 
 const Pictures = defineAsyncComponent(() => import('./Pictures.vue'))
@@ -46,7 +53,6 @@ const {
   pending,
   processing,
   issue,
-  loading,
   quota,
   requiresKey,
   history,
@@ -57,18 +63,59 @@ const {
   clear,
 } = useDiscussion(props)
 const section = ref('')
+const picker = ref()
+const previewOpen = inject('pinixSheetPreview')
+watch(frame, () => {
+  secret.value = ''
+})
+const hasMaterials = computed(
+  () =>
+    here || nearby.length || quote.value || history.value.length || props.session.evidence?.sources.length,
+)
+const prompt = ref()
+const model = computed(() =>
+  frame.value ? props.session.models.catalog?.vision : props.session.models.selected,
+)
+function answerModel(turn) {
+  const models = props.session.models
+  const item = turn.image ? models.catalog?.vision : models.list.find((entry) => entry.model === turn.model)
+  return item?.model === turn.model ? modelLabel(item) : turn.model
+}
+async function method(label) {
+  const mention = '@' + label
+  const next = question.value.includes(mention) ? question.value : mention + ' ' + question.value
+  if (next.length > 1000) return notice('问题和写作方法合计最多 1,000 字')
+  question.value = next
+  section.value = ''
+  await nextTick()
+  prompt.value?.focus()
+}
 const insertion = ref('')
 const search = ref()
 const feed = ref()
 const original = props.chapter?.kind === 'chapter'
 const back = computed(() => {
+  if (picker.value?.back) return picker.value.back
   if (!section.value) return
   if (section.value === 'find') return () => search.value?.back()
   return () => {
-    section.value = ''
+    section.value = section.value === 'methods' ? 'add' : ''
   }
 })
-defineExpose({ back, section })
+const title = computed(
+  () =>
+    picker.value?.title ||
+    {
+      find: '查前文',
+      insert: '采用回复',
+      materials: '本次引用',
+      pictures: '选一张图',
+      models: '选择模型',
+      add: '添加',
+      methods: '写作方法',
+    }[section.value],
+)
+defineExpose({ back, title })
 watch(
   () => props.incoming,
   (attachment) => {
@@ -98,6 +145,7 @@ async function usePhoto(photo) {
   }
 }
 function sketch(kind, answer = '') {
+  section.value = ''
   emit('sketch', {
     kind,
     instruction: answer.slice(0, 500),
@@ -122,9 +170,18 @@ async function copy(text) {
   }
 }
 function review() {
-  if (!props.session.quota && !props.session.preparing && !preview.value && navigator.onLine)
+  if (!props.session.models.catalog && !props.session.preparing && !preview.value && navigator.onLine)
     void props.session.prepare(false)
 }
+watch(
+  () => props.session.partial,
+  async (value) => {
+    const list = feed.value
+    if (!value || !list || list.scrollHeight - list.clientHeight - list.scrollTop > 42) return
+    await nextTick()
+    if (list === feed.value) list.scrollTop = list.scrollHeight
+  },
+)
 watch([messages, pending, section], async () => {
   await nextTick()
   const list = feed.value
@@ -135,10 +192,38 @@ watch([messages, pending, section], async () => {
 </script>
 
 <template>
-  <div class="discussion">
+  <div class="discussion" :class="{ 'at-rest': !section && !messages.length && !pending }">
     <small v-if="issue" role="alert">{{ issue }}</small>
+    <AssistantModels
+      v-if="section === 'models'"
+      ref="picker"
+      :session="session"
+      :picture="!!frame"
+      @detach="frame = ''"
+      @close="section = ''"
+    />
+    <div v-else-if="section === 'add'" class="chat-context attachment-menu">
+      <button v-if="hasMaterials" @click="section = 'materials'"><Quote />引用</button>
+      <button v-if="original" @click="section = 'find'"><Search />查前文</button>
+      <button v-if="chapter?.photos.length" @click="section = 'pictures'"><ImagePlus />图片</button>
+      <FramePicker v-else :disabled="processing" @frame="attach" @working="processing = $event" />
+      <button v-if="chapter" @click="sketch('draw')"><Palette />{{ include ? '画这一场' : '试画' }}</button>
+      <button v-if="chapter" @click="sketch('write')"><PenLine />看图试写</button>
+      <button v-if="session.models.catalog?.methods?.length" @click="section = 'methods'">
+        <BookMarked />写作方法<ChevronRight />
+      </button>
+      <div v-if="messages.length && $slots.shortcuts" class="writing-shortcuts" @click="section = ''">
+        <slot name="shortcuts" />
+      </div>
+      <button v-if="messages.length" @click="clear"><Trash2 />清空对话</button>
+    </div>
+    <div v-else-if="section === 'methods'" class="chat-context method-list">
+      <button v-for="item in session.models.catalog.methods" :key="item.label" @click="method(item.label)">
+        {{ item.label }}<small>{{ item.description }}</small>
+      </button>
+    </div>
     <FindPassage
-      v-if="section === 'find'"
+      v-else-if="section === 'find'"
       ref="search"
       :chapter="chapter"
       :seed="session.hasSelection && here.length <= 40 ? here : ''"
@@ -212,30 +297,23 @@ watch([messages, pending, section], async () => {
         <input type="checkbox" v-model="carry" />
         <span>附最近 {{ history.length }} 轮问答<small>不再附上之前的原文和图片</small></span>
       </label>
-      <small v-if="quota">{{ quota.model }} · {{ quota.provider }} · 今日剩 {{ quota.remaining }} 次</small>
-      <button v-if="messages.length" class="quiet" @click="clear"><Trash2 />清空对话</button>
     </div>
     <template v-else>
-      <div class="thread" ref="feed" role="log" aria-label="当前对话">
-        <div v-if="!messages.length && !pending && !loading" class="opening">
-          <p v-if="include" class="reference-line">{{ here }}</p>
-          <template v-else>
-            <MessageSquareText />
-            <p>想从哪里写起？</p>
-          </template>
-          <div v-if="chapter" class="chat-actions">
-            <button v-if="original" @click="section = 'find'"><Search />查前文</button>
-            <button @click="sketch('draw')"><ImagePlus />{{ include ? '画这一场' : '试画' }}</button>
-            <button @click="sketch('write')"><PenLine />看图试写</button>
-          </div>
-        </div>
+      <div v-if="messages.length || pending" class="thread" ref="feed" role="log" aria-label="当前对话">
         <article class="reply" v-for="turn in messages" :key="turn.id">
           <p class="question"><ImagePlus v-if="turn.image" />{{ turn.question }}</p>
           <p class="answer">{{ turn.answer }}</p>
           <div class="reply-tools">
-            <small :title="turn.model">{{
-              turn.tokens ? turn.tokens.toLocaleString() + ' tokens' : turn.model
-            }}</small>
+            <details class="turn-meta">
+              <summary>
+                <span>{{ answerModel(turn) }}</span
+                ><ChevronDown />
+              </summary>
+              <small>{{ turn.model }}</small>
+              <small v-if="turn.tokens">{{ turn.tokens.toLocaleString() }} tokens</small>
+              <small v-if="turn.inputChars">输入 {{ turn.inputChars.toLocaleString() }} 字符</small>
+              <small v-if="turn.elapsedMs">{{ (turn.elapsedMs / 1000).toFixed(1) }} 秒</small>
+            </details>
             <button @click="copy(turn.answer)" aria-label="复制回复"><Copy /></button>
             <button v-if="chapter" :disabled="sending" @click="sketch('draw', turn.answer)">
               <ImagePlus />试画
@@ -247,20 +325,46 @@ watch([messages, pending, section], async () => {
         </article>
         <template v-if="pending">
           <p class="question">{{ pending }}</p>
-          <small role="status">正在回复…</small>
+          <p class="answer partial" v-if="session.partial">{{ session.partial }}</p>
+          <small role="status" v-else>正在回复…</small>
         </template>
       </div>
       <div class="chat-footer">
-        <div
-          class="chat-refs"
-          v-if="
-            here.trim() || nearby.length || quote || history.length || frame || original || messages.length
-          "
-        >
-          <button v-if="frame" @click="frame = ''" aria-label="移除本次图片" :disabled="sending">
-            <img :src="frame" alt="本次图片" /><X />
+        <div v-if="include && !messages.length && !pending" class="excerpt-clip">
+          <button type="button" aria-label="查看选段" :disabled="sending" @click="section = 'materials'">
+            <span>{{ here }}</span>
           </button>
-          <button v-if="include" :disabled="sending" @click="include = false">
+          <button
+            :disabled="sending"
+            class="quote-control"
+            aria-label="管理引用"
+            @click="section = 'materials'"
+          >
+            <ChevronRight />
+          </button>
+        </div>
+        <div
+          v-if="frame || attached.length || quote || picked.length || history.length || messages.length"
+          class="chat-refs"
+        >
+          <template v-if="frame">
+            <button @click="previewOpen = true" aria-label="查看本次图片" :disabled="sending">
+              <img :src="frame" alt="" />
+            </button>
+            <button class="detach" @click="frame = ''" aria-label="移除本次图片" :disabled="sending">
+              <X />
+            </button>
+            <ImagePreview
+              v-if="previewOpen"
+              v-model:show="previewOpen"
+              :images="[frame]"
+              :show-index="false"
+              :close-on-popstate="false"
+              closeable
+              teleport="body"
+            />
+          </template>
+          <button v-if="include && messages.length" :disabled="sending" @click="include = false">
             <BookOpen />{{ session.hasSelection ? '选段' : '当前段' }}<X />
           </button>
           <button v-if="attached.length" :disabled="sending" @click="attached = []">
@@ -270,24 +374,32 @@ watch([messages, pending, section], async () => {
             <span>{{ quote.title }}</span
             ><X />
           </button>
-          <button class="link" @click="section = 'materials'" :disabled="sending">
+          <button v-if="hasMaterials" class="link" @click="section = 'materials'" :disabled="sending">
             {{ picked.length ? '设定 ' + picked.length : '引用' }}
             {{ carry && history.length ? '· ' + history.length + ' 轮' : '' }}<ChevronRight />
           </button>
         </div>
-        <small v-if="session.quota && !quota?.model">当前服务未配置{{ frame ? '看图' : '写作' }}模型。</small>
+        <div v-if="$slots.shortcuts && !pending && !messages.length" class="writing-shortcuts">
+          <slot name="shortcuts" />
+        </div>
+        <small v-if="session.quota && !quota?.model">{{
+          frame ? '未配置看图模型。' : '请重新选择文字模型。'
+        }}</small>
         <small v-else-if="quota && !quota.remaining">今日{{ frame ? '看图' : '写作' }}额度已用完。</small>
-        <input
-          v-else-if="requiresKey"
-          v-model="secret"
-          type="password"
-          aria-label="本次密钥"
-          autocomplete="off"
-          placeholder="本次使用的 API 密钥"
-          :disabled="sending"
-        />
+        <label v-else-if="requiresKey" class="model-key">
+          <small>{{ quota.provider }} · 只用于本次请求，经社区转发</small>
+          <input
+            v-model="secret"
+            type="password"
+            aria-label="本次密钥"
+            autocomplete="off"
+            placeholder="API 密钥"
+            :disabled="sending"
+          />
+        </label>
         <form class="chat-composer" @submit.prevent="send">
           <textarea
+            ref="prompt"
             v-model="question"
             rows="2"
             spellcheck="false"
@@ -295,24 +407,31 @@ watch([messages, pending, section], async () => {
             aria-label="问助手"
             :disabled="sending"
             :placeholder="
-              frame ? '想问问这张图里的什么？' : messages.length ? '继续聊…' : '说说你的想法，或附一张图…'
+              frame ? '询问这张图片' : messages.length ? '继续讨论' : include ? '针对这段文字提问' : '问助手'
             "
             @focus="review"
             maxlength="1000"
           />
-          <div class="row">
+          <div class="composer-bar">
             <button
-              v-if="chapter?.photos.length"
               type="button"
-              class="select-frame"
+              class="add-reference"
+              aria-label="添加引用或图片"
               :disabled="sending"
-              @click="section = 'pictures'"
+              @click="section = 'add'"
             >
-              <ImagePlus />图片
+              <Plus />
             </button>
-            <FramePicker v-else :disabled="sending" @frame="attach" @working="processing = $event"
-              ><span>图片</span></FramePicker
+            <button
+              type="button"
+              class="model-trigger"
+              aria-label="选择模型"
+              :disabled="sending"
+              @click="section = 'models'"
             >
+              <span>{{ modelLabel(model) || (session.preparing ? '正在连接' : '选择模型') }}</span
+              ><ChevronDown />
+            </button>
             <button
               v-if="session.sending"
               class="dispatch"
@@ -322,7 +441,7 @@ watch([messages, pending, section], async () => {
             >
               <Square />
             </button>
-            <router-link v-else-if="preview" to="/settings#connection" class="link">连接社区</router-link>
+            <router-link v-else-if="preview" to="/settings#connection" class="link">连接服务</router-link>
             <button
               type="button"
               class="link"
@@ -330,22 +449,11 @@ watch([messages, pending, section], async () => {
               @click="session.prepare()"
               :disabled="session.preparing"
             >
-              {{ session.preparing ? '正在连接…' : me ? '连接助手' : '登录后提问' }}
+              {{ me ? '重试' : '登录' }}
             </button>
-            <template v-else>
-              <button
-                type="button"
-                class="quota"
-                @click="section = 'materials'"
-                :disabled="sending"
-                aria-label="查看本次引用和模型"
-              >
-                <span>{{ quota?.model || (frame ? '看图' : '写作') }}</span>
-              </button>
-              <button type="submit" class="dispatch" :disabled="!allowed" aria-label="发送提问">
-                <ArrowUp />
-              </button>
-            </template>
+            <button v-else type="submit" class="dispatch" :disabled="!allowed" aria-label="发送提问">
+              <ArrowUp />
+            </button>
           </div>
         </form>
       </div>

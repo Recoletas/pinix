@@ -11,7 +11,7 @@ import {
   MonitorSmartphone,
   Send,
   BookOpen,
-  Sparkles,
+  MessageSquareText,
   List,
   NotebookPen,
   PenLine,
@@ -336,7 +336,7 @@ async function deleteChapter() {
         <button v-if="!isNote" @click="show('chapters')"><List />章节</button>
         <button v-if="!isNote" @click="show('notes')"><NotebookPen />速记</button>
         <button v-if="!isNote" @click="show('world')"><BookOpen />设定</button>
-        <button @click="show('trial')"><Sparkles />助手</button>
+        <button @click="show('trial')"><MessageSquareText />助手</button>
         <button aria-label="参考图" @click="show('pictures')">
           <Images />配图<small v-if="photos.length">{{ photos.length }}</small>
         </button>

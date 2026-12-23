@@ -539,6 +539,37 @@ export async function runScenarios({ api, base, db, invocations }) {
     invocations,
     png,
   )
+  await switchModels(api, owner, invocations)
+}
+
+async function switchModels(api, owner, invocations) {
+  // A stale choice must not spend the author's free turn or fall through to another provider.
+  const guestCatalog = await api(null, 'writing-models')
+  assert.doesNotMatch(JSON.stringify(guestCatalog), /127\.0\.0\.1|grant|remaining|apiKey/u)
+  const { id: modelId, model } = guestCatalog.models.find((item) => item.model === 'vision-fixture')
+  const question = {
+    kind: 'manuscript', mode: 'ask', modelId, model, text: '我会留下。', quote: '', evidence: [],
+    history: [{ question: '收信人是谁？', answer: '阿禾' }], instruction: '@对白打磨 怎么读才顺？',
+  }
+  const before = invocations.length
+  await api(owner, 'trial', { ...question, model: 'local-fixture' }, 409)
+  await api(owner, 'trial', { ...question, modelId: 'missing' }, 409)
+  await api(owner, 'trial', { ...question, apiUrl: 'http://localhost' }, 422)
+  assert.equal(invocations.length, before)
+  const answer = await api(owner, 'trial', question)
+  assert.equal(answer.model, model)
+  assert.equal(invocations.at(-1).auth, 'Bearer vision-grant')
+  const prompt = invocations.at(-1).request
+  assert.equal(prompt.model, model)
+  assert.match(prompt.messages[0].content, /【对白打磨】/u)
+  assert.deepEqual(prompt.messages.slice(1,3), [
+    { role: 'user', content: '收信人是谁？' },
+    { role: 'assistant', content: '阿禾' },
+  ])
+  assert.match(prompt.messages.at(-1).content, /我会留下/u)
+  assert.doesNotMatch(JSON.stringify(prompt.messages), /\/works\/|vision-grant|workspace/u)
+  assert.equal(answer.limits.default.free, 0)
+  log('✓ 写作模型切换、失效选项、跨模型额度与 Pinax 写作方法及续聊')
 }
 
 async function readerDiscovery(api, reader, owner, writer) {

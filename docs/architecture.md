@@ -17,6 +17,9 @@
 | `manuscriptWorld.js`、`worldPassages.js`、`worldEvidence.js` | 用作品和世界书 ID 定位设定，装配 Core 世界书动作。按单元、段落身份、原句指纹和分支核对出处。人物所知通过 Core 见闻重放和当前稿件位置共同裁剪。改场景时间用更正事件保留原始见闻。 |
 | `selectedEvidence.js`、`useManuscriptTrial.js` | 依据在本机筛选。发送、返回和采用时复核书章、选区、设定与引用版本。私稿请求复用 `/trial` 的身份与额度，`community/server/manuscriptTrial.mjs` 限制字段及核对结果中的原句编号和材料编号。核对没有写入动作。 |
 | `CreativeTools.vue`、`Discussion.vue`、`useTrialSession.js` | 写作页不读取上次落笔的章节。选择采用后才用现有写作库创建速记。章节与速记沿用当前编辑器的选区和撤销。投稿与私稿复用会话请求，服务端按 `kind` 检查来源和授权。 |
+| `useWritingModels.js`、`AssistantModels.vue` | 读取服务端可选项。本机按服务和账号记住模型编号、模型名和常用项。附图只改变本次路由。 |
+| `community/server/writingModels.mjs`、`assistantTurn.mjs` | 服务端解析模型编号并核对模型名。讨论使用 Pinax Core 写作回合，输入限于本次选取的材料及有界历史。文字模型用请求级配置，图文问答复用视觉服务。 |
+| `shared/pinaxCompletionStream.js` | 网关和手机读取同一事件格式。增量用于预览，收到与全文一致的完成回执后才保存。面板关闭时中止当前请求。 |
 | `discussion.js`、`writingStorage.js` | 本机按书检索及按版本重读引文。Dexie v3 的 `discussions` 按服务、账号和目标隔离，每处留最近 20 轮。追加时比较上轮 ID，删稿时同事务清理。对话不进私稿 ZIP、原生恢复文件或跨端接力。 |
 
 私稿在设备或浏览器站点内共享，切换社区账号不迁移、不上传。旧作品键、旧工作区 ZIP、同账号待传投稿由作者确认导入。当前数据与旧工作区并行保留，回退旧包前先将私稿 ZIP 存到应用外。

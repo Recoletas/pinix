@@ -128,7 +128,6 @@ export function useDiscussion(props) {
     const picture = frame.value.split(',')[1]
     const input = {
       instruction: prompt,
-      model: quota.value.model,
       picture,
       text: include.value ? here : '',
       ...Object.fromEntries(
@@ -146,8 +145,10 @@ export function useDiscussion(props) {
       id: crypto.randomUUID(),
       question: prompt,
       answer: result.text,
-      model: input.model,
+      model: result.model,
       tokens: result.tokens,
+      elapsedMs: result.elapsedMs,
+      inputChars: result.inputChars,
       image: Boolean(picture),
     }
     const last = messages.value.at(-1)?.id

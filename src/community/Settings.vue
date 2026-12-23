@@ -1,7 +1,7 @@
 <script setup>
-import { computed, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { ChevronRight, BookOpen, PenLine, Orbit, X, ShieldCheck } from 'lucide-vue-next'
+import { ChevronRight, ChevronLeft, MessageSquareText, BookOpen, PenLine, Orbit, X, ShieldCheck } from 'lucide-vue-next'
 import { showConfirmDialog } from 'vant'
 import {
   me,
@@ -26,7 +26,11 @@ import {
 import { kinds, tagList } from '../../community/content.mjs'
 import { isNativePlatform } from '../platform/runtime'
 import StudyReport from './StudyReport.vue'
+import Sheet from './Sheet.vue'
 import { study } from './readingStudy'
+const AssistantModels = defineAsyncComponent(() => import('./writing/AssistantModels.vue'))
+const modelSheet = ref(false)
+const modelMenu = ref()
 const router = useRouter()
 const development = import.meta.env.DEV
 const prefs = computed(() => data.value.preferences)
@@ -155,6 +159,17 @@ function labelOf({ type, id }) {
         </form>
       </template>
     </section>
+    <section class="section">
+      <button class="open-models" @click="modelSheet = true">
+        <MessageSquareText />助手模型<ChevronRight />
+      </button>
+      <Sheet :show="modelSheet" :title="modelMenu?.title || '助手模型'" :go-back="modelMenu?.back" @close="modelSheet = false">
+        <template v-if="modelMenu?.back" #leading>
+          <button aria-label="上一级" @click="modelMenu.back"><ChevronLeft /></button>
+        </template>
+        <AssistantModels v-if="modelSheet" ref="modelMenu" @close="modelSheet = false" />
+      </Sheet>
+    </section>
     <template v-if="me">
       <details class="section">
         <summary><PenLine /> 创作偏好</summary>
@@ -276,6 +291,17 @@ function labelOf({ type, id }) {
   </main>
 </template>
 <style scoped>
+.open-models {
+  width: 100%;
+  gap: 10px;
+  padding: 0;
+}
+.open-models svg {
+  color: var(--text-secondary);
+}
+.open-models svg:last-child {
+  margin-left: auto;
+}
 .settings > section,
 .settings > details {
   border-bottom: 1px solid var(--hairline-soft);

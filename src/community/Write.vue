@@ -7,7 +7,7 @@ import {
   ImagePlus,
   Layers,
   PenLine,
-  Sparkles,
+  MessageSquareText,
   ChevronLeft,
   ChevronRight,
   X,
@@ -79,7 +79,7 @@ const headings = {
   options: '作品信息',
   reference: '设定参考',
   archive: '公开档案',
-  trial: '写作助手',
+  trial: '助手',
   alternatives: '私人试读稿',
   media: '插画与配图',
   draw: '试画',
@@ -88,7 +88,7 @@ const headings = {
   chapters: '章节',
   import: '导入角色与世界书',
 }
-const heading = computed(() => headings[panel.value])
+const heading = computed(() => trialPanel.value?.title || headings[panel.value])
 const {
   images,
   uploading,
@@ -336,7 +336,7 @@ function merge() {
       <button @click="panel = isOriginal ? 'archive' : 'reference'">
         <Layers />{{ isOriginal ? '档案' : '参考' }}
       </button>
-      <button v-if="permitted.ai" @pointerdown.prevent @click="startTrial"><Sparkles />助手</button>
+      <button v-if="permitted.ai" @pointerdown.prevent @click="startTrial"><MessageSquareText />助手</button>
       <small>{{ chapter.body.trim().length }} 字</small>
     </footer>
     <Sheet

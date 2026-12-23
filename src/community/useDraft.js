@@ -1,5 +1,6 @@
 import { ref, computed, watch, nextTick, onMounted, onBeforeUnmount } from 'vue'
 import { onBeforeRouteLeave, useRouter, useRoute } from 'vue-router'
+import { useAssistantBack } from './usePageViewport'
 import { me, card, data, api, refresh, newDraft, notice, sessionScope } from './state'
 import { isCircleRoot, fandomList } from '../../community/fandoms.mjs'
 import { publicConnections, publicationTags } from '../../shared/publicConnections'
@@ -371,6 +372,7 @@ export function useDraft() {
       e.returnValue = true
     }
   }
+  useAssistantBack()
   onBeforeRouteLeave(async () => {
     if (busy.value && !done) return false
     if (done || (!dirty && !saving)) return true

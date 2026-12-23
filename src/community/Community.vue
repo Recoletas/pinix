@@ -2,7 +2,18 @@
 import { computed, ref, watch, onMounted, onBeforeUnmount, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Popup, Loading } from 'vant'
-import { BookOpen, LibraryBig, Compass, Search, Bell, Settings, ChevronLeft, X, SquarePen, CircleUserRound } from 'lucide-vue-next'
+import {
+  BookOpen,
+  LibraryBig,
+  Compass,
+  Search,
+  Bell,
+  Settings,
+  ChevronLeft,
+  X,
+  SquarePen,
+  CircleUserRound,
+} from 'lucide-vue-next'
 import {
   ui,
   data,
@@ -19,6 +30,7 @@ import {
   signedIn,
 } from './state'
 import ItemMenu from './ItemMenu.vue'
+import { channels, channelOf } from './readingChannels'
 const route = useRoute(),
   router = useRouter()
 const tabs = [
@@ -123,24 +135,39 @@ function messages() {
   <div class="pinix" :class="{ 'has-tabs': top }">
     <header v-if="!standalone" class="bar mainbar">
       <template v-if="top">
-        <router-link to="/" class="brand"
+        <nav v-if="channels[route.path]" :aria-label="top[1]" class="channels">
+          <button
+            v-for="(label, i) of channels[route.path]"
+            :key="label"
+            :aria-pressed="channelOf(route) === label"
+            @click="router.replace({ path: route.path, query: i ? { tab: label } : {} })"
+          >
+            {{ label }}
+          </button>
+        </nav>
+        <router-link v-else to="/" class="brand"
           ><img src="/pinax-icon-192.png" width="25" height="25" alt="" />Pinix</router-link
         >
         <div class="spacer"></div>
-        <router-link v-if="!preview && route.path==='/' && (!route.query.tab || route.query.tab==='选读')" :to="{path:'/',query:{tab:'发现'}}" class="discovery-link">发现</router-link>
         <button v-if="preview" class="quiet" @click="router.push('/settings')">离线试读</button>
         <button aria-label="搜索" @click="router.push('/search')"><Search /></button>
-        <button aria-label="消息" class="bell" @click="messages"><Bell /><i v-if="unread" /></button>
+        <button v-if="!preview" aria-label="消息" class="bell" @click="messages">
+          <Bell /><i v-if="unread" />
+        </button>
         <button v-if="route.path === '/shelf'" aria-label="设置" @click="router.push('/settings')">
           <Settings />
         </button>
-        <button v-else aria-label="偏好与账号" @click="router.push('/settings')"><CircleUserRound /></button>
+        <button v-else-if="!preview" aria-label="偏好与账号" @click="router.push('/settings')">
+          <CircleUserRound />
+        </button>
       </template>
       <template v-else>
         <button aria-label="返回" @click="back()"><ChevronLeft /></button>
-        <strong>{{ route.name==='fandom'?'同人圈':titles[route.path] || '个人主页' }}</strong>
+        <strong>{{ route.name === 'fandom' ? '同人圈' : titles[route.path] || '个人主页' }}</strong>
         <div class="spacer"></div>
-        <button v-if="route.name==='fandom'" aria-label="搜索同人圈" @click="router.push('/search')"><Search /></button>
+        <button v-if="route.name === 'fandom'" aria-label="搜索同人圈" @click="router.push('/search')">
+          <Search />
+        </button>
         <button v-if="me && route.path.startsWith('/profile/')" @click="router.push('/settings')">
           <Settings />
         </button>
@@ -148,7 +175,9 @@ function messages() {
     </header>
     <div v-if="!local && !ui.ready" class="empty"><Loading /></div>
     <section
-      v-else-if="!local && ui.problem && !data.feed.length && route.path !== '/settings' && route.path !== '/write'"
+      v-else-if="
+        !local && ui.problem && !data.feed.length && route.path !== '/settings' && route.path !== '/write'
+      "
       class="empty"
     >
       <p>社区连接暂时不可用</p>

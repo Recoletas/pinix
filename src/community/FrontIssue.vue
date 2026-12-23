@@ -1,75 +1,55 @@
-<script>
-import { sampleArt } from '../../community/sampleArt.mjs'
-
-const selections = [
-  {
-    id: 'hogsmeade-mending',
-    image: sampleArt.window,
-    category: '短篇',
-    quote: '“多比付了三个纳特，”他说，\n“是请您把洞往旁边挪一挪。”',
-  },
-  {
-    id: 'winter',
-    image: sampleArt.cover,
-    category: '节选两章',
-    quote:
-      '十二月的最后一天，\n有人送来一只不走的钟。\n母亲让我把它送回去。她说，\n城里还没有穷到要卖时间的地步。',
-  },
-  { id: 'beika-owl', category: '推理' },
-  { id: 'owl-post', image: sampleArt.marble, category: '书信' },
-]
-export function inIssue(w) {
-  return w.sample && w.version === w.id + '-1' && selections.some((s) => s.id === w.id)
-}
-</script>
 <script setup>
 import { computed, onMounted } from 'vue'
 import { issueVisit } from './readingStudy'
-import { ArrowRight, Bookmark, BookmarkCheck } from 'lucide-vue-next'
-import { authorship } from '../../community/content.mjs'
-import { card, fromProgress, latestPosition, options, react, reacted, readLink, temporary } from './state'
+import { ArrowRight, Bookmark, BookmarkCheck, Ellipsis, ChevronRight } from 'lucide-vue-next'
+import { authorship, kinds } from '../../community/content.mjs'
+import { menu, react, reacted, temporary } from './state'
+import { startReading, selection } from './readingChannels'
 import Cover from './Cover.vue'
+
+const props = defineProps({ items: Array, current: Object })
 const front = computed(() =>
-  selections
-    .flatMap((selection) => {
-      const work = card(selection.id)
-      if (!work || !inIssue(work)) return []
-      const recent = !temporary.value && latestPosition(work)
-      const chapter = recent ? fromProgress(work) : work.chapters[0]?.id
-      const next = work.chapters.find((c) => !c.read)
-      const current = work.chapters.find((c) => c.id === chapter)
-      const advance = current?.read && next && work.chapters.indexOf(next) > work.chapters.indexOf(current)
-      return [
-        {
-          ...selection,
-          work,
-          link: readLink(work, advance ? next.id : chapter),
-          action: advance ? '读下一章' : recent ? '继续读' : work.chapters.length > 1 ? '读第一章' : '读全文',
-        },
-      ]
-    })
-    .map((entry, i) => ({ ...entry, link: { ...entry.link, state: { issueLead: i === 0 } } })),
+  props.items.map((work, i) => {
+    const pick = selection(work)
+    const { link, action } = startReading(work)
+    return {
+      work,
+      action,
+      link: { ...link, state: { issueLead: i === 0 } },
+      image: work.thumbnail || work.cover || pick?.image,
+      category:
+        pick?.category || (work.kind === 'world' ? (work.complete ? '完结' : '连载') : kinds[work.kind]),
+      quote: pick?.quote || work.excerpt,
+    }
+  }),
 )
 onMounted(issueVisit)
 </script>
 <template>
-  <section class="front" aria-label="本期选读">
+  <section class="front" aria-label="推荐阅读">
+    <router-link v-if="current" :to="startReading(current).link" class="continue">
+      <span>接着读</span><strong>{{ current.title }}</strong
+      ><ChevronRight />
+    </router-link>
     <article
       v-for="({ work, image, category, quote, link, action }, i) in front"
       :key="work.id"
       :class="{ lead: i === 0 }"
     >
       <router-link :to="link" class="feature-main" :aria-label="'读《' + work.title + '》'">
-        <Cover v-if="image && !options.pure" :source="image" :loading="i === 0 ? 'eager' : 'lazy'" />
-        <div class="byline">{{ work.fandoms.join(' × ') || '原创连载' }} <span>·</span> {{ category }}</div>
+        <Cover :source="image" :loading="i === 0 ? 'eager' : 'lazy'" />
+        <div class="byline">
+          {{ work.fandoms.join(' × ') || (work.id === work.world ? '原创' : work.worldTitle) }} <span>·</span>
+          {{ category }}
+        </div>
         <h2>{{ work.title }}</h2>
-        <p>{{ quote || work.excerpt }}</p>
+        <p>{{ quote }}</p>
       </router-link>
       <div class="credits">
         <router-link :to="link">{{ action }} <ArrowRight :size="16" /></router-link>
-        <small
+        <router-link class="credit" :to="'/profile/' + work.authorId"
           >{{ work.author
-          }}<template v-if="work.ai !== 'human'"> · {{ authorship[work.ai] }}</template></small
+          }}<template v-if="work.ai !== 'human'"> · {{ authorship[work.ai] }}</template></router-link
         >
         <button
           v-if="!temporary"
@@ -79,12 +59,12 @@ onMounted(issueVisit)
         >
           <BookmarkCheck v-if="reacted('save', work.id)" /><Bookmark v-else />
         </button>
+        <button v-if="!temporary" :aria-label="'更多关于《' + work.title + '》'" @click="menu(work)">
+          <Ellipsis />
+        </button>
       </div>
+      <small class="why" v-if="work.score && !temporary">{{ work.reason }}</small>
     </article>
-    <p v-if="!front.length" class="empty">本期暂无可见选文</p>
-    <router-link class="row listing" :to="{ path: '/', query: { tab: '发现' } }"
-      >发现更多作品 <ArrowRight
-    /></router-link>
   </section>
 </template>
 <style scoped>
@@ -139,6 +119,10 @@ onMounted(issueVisit)
   text-spacing-trim: trim-start;
   line-break: strict;
   text-wrap: pretty;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 5;
+  overflow: hidden;
 }
 .lead p {
   font-size: clamp(17px, 4.55vw, 20px);
@@ -146,7 +130,7 @@ onMounted(issueVisit)
 .credits {
   display: flex;
   align-items: center;
-  gap: clamp(9px, 3vw, 16px);
+  gap: 6px;
   margin-top: 7px;
 }
 .credits a {
@@ -158,9 +142,36 @@ onMounted(issueVisit)
   color: var(--accent);
   white-space: nowrap;
 }
-.credits small {
+.credits .credit {
+  color: var(--text-secondary);
   flex: 1;
+  min-width: 0;
+  margin-left: 6px;
   font-size: 12px;
+  white-space: normal;
+  line-height: 1.4;
+}
+.front .why {
+  font-size: 12px;
+}
+.continue {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  margin-bottom: 8px;
+  gap: 12px;
+  font-size: 14px;
+}
+.continue span,
+.continue svg {
+  color: var(--text-secondary);
+}
+.continue strong {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
 }
 .credits button {
   margin-right: -10px;

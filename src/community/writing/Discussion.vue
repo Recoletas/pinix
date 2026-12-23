@@ -63,6 +63,11 @@ const {
   clear,
 } = useDiscussion(props)
 const section = ref('')
+let methodParent = ''
+function openMethods() {
+  methodParent = section.value
+  section.value = 'methods'
+}
 const picker = ref()
 const previewOpen = inject('pinixSheetPreview')
 watch(frame, () => {
@@ -93,13 +98,14 @@ async function method(label) {
 const insertion = ref('')
 const search = ref()
 const feed = ref()
+let readingTop = 0
 const original = props.chapter?.kind === 'chapter'
 const back = computed(() => {
   if (picker.value?.back) return picker.value.back
   if (!section.value) return
   if (section.value === 'find') return () => search.value?.back()
   return () => {
-    section.value = section.value === 'methods' ? 'add' : ''
+    section.value = section.value === 'methods' ? methodParent : ''
   }
 })
 const title = computed(
@@ -182,17 +188,26 @@ watch(
     if (list === feed.value) list.scrollTop = list.scrollHeight
   },
 )
-watch([messages, pending, section], async () => {
+watch(section, (next) => {
+  if (next && feed.value) readingTop = feed.value.scrollTop
+})
+watch([messages, pending, section], async ([turns, running], [previous, wasSending]) => {
   await nextTick()
   const list = feed.value
   if (!list || section.value) return
+  if (turns === previous && !running && !wasSending) {
+    list.scrollTop = readingTop
+    return
+  }
   const latest = list.querySelector('.reply:last-child .answer')
-  list.scrollTop = pending.value ? list.scrollHeight : latest ? latest.offsetTop - 10 : 0
+  // A streamed reply should never force the reader back to the first line.
+  if (wasSending && latest && !running && turns !== previous) return
+  list.scrollTop = running ? list.scrollHeight : latest ? latest.offsetTop - 10 : 0
 })
 </script>
 
 <template>
-  <div class="discussion" :class="{ 'at-rest': !section && !messages.length && !pending }">
+  <div class="discussion">
     <small v-if="issue" role="alert">{{ issue }}</small>
     <AssistantModels
       v-if="section === 'models'"
@@ -209,7 +224,7 @@ watch([messages, pending, section], async () => {
       <FramePicker v-else :disabled="processing" @frame="attach" @working="processing = $event" />
       <button v-if="chapter" @click="sketch('draw')"><Palette />{{ include ? '画这一场' : '试画' }}</button>
       <button v-if="chapter" @click="sketch('write')"><PenLine />看图试写</button>
-      <button v-if="session.models.catalog?.methods?.length" @click="section = 'methods'">
+      <button v-if="session.models.catalog?.methods?.length" @click="openMethods">
         <BookMarked />写作方法<ChevronRight />
       </button>
       <div v-if="messages.length && $slots.shortcuts" class="writing-shortcuts" @click="section = ''">
@@ -329,20 +344,33 @@ watch([messages, pending, section], async () => {
           <small role="status" v-else>正在回复…</small>
         </template>
       </div>
-      <div class="chat-footer">
-        <div v-if="include && !messages.length && !pending" class="excerpt-clip">
-          <button type="button" aria-label="查看选段" :disabled="sending" @click="section = 'materials'">
-            <span>{{ here }}</span>
-          </button>
+      <div v-else-if="include" class="excerpt-clip">
+        <div class="row">
+          <small>{{ session.hasSelection ? '选中文字' : '当前段落' }}</small>
           <button
             :disabled="sending"
             class="quote-control"
             aria-label="管理引用"
             @click="section = 'materials'"
           >
-            <ChevronRight />
+            管理引用<ChevronRight />
           </button>
         </div>
+        <button type="button" aria-label="查看选段" :disabled="sending" @click="section = 'materials'">
+          <span>{{ here }}</span>
+        </button>
+      </div>
+      <div v-else class="chat-start">
+        <h3>{{ frame ? '想了解画面里的什么？' : '接下来，想写什么？' }}</h3>
+        <div v-if="!frame && standalone">
+          <button v-if="session.models.catalog?.methods?.length" @click="openMethods">
+            <BookMarked />写作方法
+          </button>
+          <button @click="sketch('write')"><PenLine />看图试写</button>
+          <button @click="sketch('draw')"><Palette />试画</button>
+        </div>
+      </div>
+      <div class="chat-footer">
         <div
           v-if="frame || attached.length || quote || picked.length || history.length || messages.length"
           class="chat-refs"

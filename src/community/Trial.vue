@@ -78,15 +78,16 @@ const chat = reactive({
 })
 const choosing = ref(false)
 const picker = ref()
-const back = computed(() =>
-  choosing.value
-    ? picker.value?.back ||
-      (() => {
-        choosing.value = false
-      })
-    : discussion.value?.back || (sending.value ? session.stop : undefined),
+const back = computed(() => {
+  if (choosing.value) return picker.value?.back || (() => { choosing.value = false })
+  if (discussion.value?.back) return discussion.value.back
+  if (sending.value) return session.stop
+  return active.value === 'trial' && !working.value ? () => switchTool('ask') : undefined
+})
+const title = computed(
+  () => picker.value?.title || discussion.value?.title || (active.value === 'trial' ? '改写与续写' : ''),
 )
-defineExpose({ back, title: computed(() => picker.value?.title || discussion.value?.title) })
+defineExpose({ back, title })
 function switchTool(tab) {
   active.value = tab
   secret.value = ''

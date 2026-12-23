@@ -38,13 +38,16 @@
 
 ## 社区运行边界
 
-选读、阅读与发布共用 Core 的公开版本和段落定位。阅读器使用 Marked 逐句识别行内强调，再在文字片段中标记已解锁的人物。正文、图注和链接文字交给 Vue 文本节点，保留原文供段评和接读核对。移动构建目标为 ES2020。
+推荐、探索、阅读与发布共用 Core 的公开版本和段落定位。阅读器使用 Marked 逐句识别行内强调，再在文字片段中标记已解锁的人物。正文、图注和链接文字交给 Vue 文本节点，保留原文供段评和接读核对。移动构建目标为 ES2020。
 
 | 入口 | 可见范围 |
 | --- | --- |
 | `shared/publicConnections.js`、`PublicationLinks.vue` | 手机和桌面共用显式选择。人物、关系、主题、标签有各自的公开章节。公开人物编号和书内对象编号独立。 |
 | `community/server/discovery.mjs`、`community/content.mjs` | 010 迁移保留各版关系参与者和情节原点。聚合、搜索、接读与消息使用同一读者投影。阅读进度清空时重新计算。 |
 | `src/community/writing/PublishChapters.vue` | 读取选章和公开简介，私图在确认前只使用本机 URL。上传、发布和读取回执按登录账号隔离。 |
+| `src/community/Reading.vue`、`readingChannels.js` | 读取 `home` 的推荐分、关注、书签和版本，按频道组织可见作品。写作、登录和进度继续由各自的服务负责。 |
+| `community/content.mjs`、`readingMoments.js` | `readerArchive` 只给已显示的段落附加可见插图的缩略图与位置。离线试读和服务端走同一裁切。跨版本接续需要服务确认的新段落。 |
+| `src/community/Sheet.vue`、`usePageViewport.js` | 全屏助手与稿件共享键盘可视区。先处理当前工具的返回，再由稿件决定是否保存并退出。 |
 | `src/community/readingStudy.js` | 试读者开启后按当前设备和资料范围累计数字。临时阅读、暂停学习时停记。与可选的服务端阅读汇总分开。 |
 
 | 入口 | 所有权和数据流 |

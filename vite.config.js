@@ -88,7 +88,7 @@ export default defineConfig(({ mode }) => ({
   },
   build: {
     // Keep the community shell and its lazy pages within the mobile JS budget.
-    ...(mode === 'production' && { minify: 'terser', terserOptions: { maxWorkers: 3 } }),
+    ...(mode === 'production' && { minify: 'terser', terserOptions: { maxWorkers: 3, compress: { passes: 2 } } }),
     // The mobile reader already uses matchAll and optional chaining in its runtime.
     target: mode === 'authoring-smoke' ? 'modules' : 'es2020',
     outDir: mode === 'ime-probe' ? 'out/ime-probe/public' : mode === 'mobile' ? nativeConfig.webDir : 'dist',
@@ -101,6 +101,7 @@ export default defineConfig(({ mode }) => ({
         manualChunks: {
           // Vue 核心
           'vue-vendor': ['vue', 'vue-router'],
+          icons: ['lucide-vue-next'],
           ...(mode === 'authoring-smoke' ? { markdown: ['marked', 'dompurify'] } : {}),
         },
       },

@@ -1,20 +1,3 @@
-.sheet.stretch:not(.expanded):has(.talking:only-child, .assistant-models) {
-  height: auto;
-}
-.sheet.stretch:not(.expanded):has(.talking:only-child, .assistant-models) .scroll {
-  flex: 0 1 auto;
-  display: flex;
-  flex-direction: column;
-  overflow-y: auto;
-}
-.sheet.stretch:not(.expanded) .talking,
-.sheet.stretch:not(.expanded) .discussion {
-  height: auto;
-  flex: 0 1 auto;
-}
-.sheet.stretch:not(.expanded) .discussion :is(.thread, .chat-context, .assistant-models) {
-  flex: 0 1 auto;
-}
 .writing-trial.talking,
 .discussion {
   display: flex;
@@ -37,35 +20,60 @@
   flex: 1;
   padding-block: 10px;
 }
-.discussion.at-rest {
-  flex: 0 1 auto;
+.discussion .chat-start {
+  flex: 1;
+  min-height: 0;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding-bottom: min(7dvh, 60px);
+}
+.discussion .chat-start h3 {
+  font-size: clamp(21px, 5.6vw, 26px);
+  letter-spacing: 0.01em;
+  font-weight: 540;
+  margin-bottom: 10px;
+}
+.discussion .chat-start > div {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  color: var(--text-secondary);
+  column-gap: clamp(8px, 4vw, 24px);
+}
+.discussion .chat-start button {
+  padding: 0;
+}
+.discussion .chat-start svg {
+  width: 16px;
 }
 .discussion .excerpt-clip {
-  display: flex;
-  align-items: flex-start;
-  margin-bottom: 4px;
+  overflow-y: auto;
+  min-height: 0;
+  flex: 1;
+  padding-bottom: 1em;
+}
+.excerpt-clip .row {
   color: var(--text-secondary);
 }
-.excerpt-clip button:first-child {
-  flex: 1;
-  min-width: 0;
-  padding: 3px 0;
+.excerpt-clip .quote-control {
+  padding-right: 0;
+  gap: 2px;
+  font-size: 13px;
+}
+.excerpt-clip .quote-control svg {
+  width: 16px;
+}
+.excerpt-clip > button {
+  width: 100%;
+  padding: 0.5em 0;
   justify-content: flex-start;
-  white-space: normal;
-  text-align: left;
-}
-.excerpt-clip span {
-  display: -webkit-box;
-  -webkit-line-clamp: 3;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
   white-space: pre-wrap;
-  font: 16px/1.75 var(--font-body);
-  border-left: 2px solid var(--border);
-  padding-left: 12px;
-}
-.excerpt-clip button:last-child {
-  margin-right: -10px;
+  text-align: left;
+  text-spacing-trim: trim-start;
+  font: 17px/1.95 var(--font-body);
 }
 .discussion .writing-shortcuts {
   display: flex;
@@ -325,10 +333,24 @@
     max-height: 80px;
     padding-top: 8px;
   }
-  .excerpt-clip span {
-    -webkit-line-clamp: 1;
+  .discussion .chat-start {
+    padding-bottom: 0;
+    overflow: hidden;
+  }
+  .discussion .chat-start h3 {
+    margin: 0;
   }
   .discussion .thread {
     padding-block: 0;
+  }
+}
+
+@media (max-height: 360px) {
+  .discussion .chat-start > div {
+    display: none;
+  }
+  .discussion .chat-composer textarea {
+    min-height: 32px;
+    max-height: 56px;
   }
 }

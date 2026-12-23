@@ -68,7 +68,7 @@ function disclosure(pic) {
       <p v-if="!diff.length">章节未变</p>
     </div>
     <div>
-      <h3>发现页摘录</h3>
+      <h3>公开摘录</h3>
       <p>{{ edition.excerpt }}</p>
     </div>
     <div>

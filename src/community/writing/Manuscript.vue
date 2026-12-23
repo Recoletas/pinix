@@ -29,8 +29,10 @@ import { displayDate, locationFor, recent } from './locations'
 import { useManuscript } from './useManuscript'
 import { trialEdit } from '../trialText'
 import Sheet from '../Sheet.vue'
+import { usePageViewport, useAssistantBack } from '../usePageViewport'
 import './writing.css'
 
+useAssistantBack()
 const router = useRouter()
 const FindPassage = defineAsyncComponent(() => import('./FindPassage.vue'))
 const WorldLookup = defineAsyncComponent(() => import('./WorldLookup.vue'))
@@ -72,7 +74,7 @@ const panel = ref(''),
   problem = ref('')
 const heads = shallowRef([]),
   withPhotos = ref(true),
-  viewport = ref(null),
+  viewport = usePageViewport(),
   resumeTyping = ref(false)
 const notes = computed(() => {
   return heads.value
@@ -105,13 +107,9 @@ const panelTitle = computed(
 const pageStyle = computed(() => ({
   '--writing-size': options.font + 'px',
   '--writing-leading': options.leading,
-  ...(viewport.value ? { height: viewport.value.height + 'px', top: viewport.value.top + 'px' } : {}),
+  ...viewport.value,
 }))
 
-function resize() {
-  const screen = window.visualViewport
-  if (screen && screen.scale === 1) viewport.value = { height: screen.height, top: screen.offsetTop }
-}
 function close() {
   panel.value = ''
   problem.value = ''
@@ -142,14 +140,9 @@ function systemBack(event) {
   void back()
 }
 onMounted(() => {
-  resize()
-  window.visualViewport?.addEventListener('resize', resize)
-  window.visualViewport?.addEventListener('scroll', resize)
   window.addEventListener('pinax:mobile-back', systemBack)
 })
 onBeforeUnmount(() => {
-  window.visualViewport?.removeEventListener('resize', resize)
-  window.visualViewport?.removeEventListener('scroll', resize)
   window.removeEventListener('pinax:mobile-back', systemBack)
 })
 
@@ -349,7 +342,9 @@ async function deleteChapter() {
       :show="!!panel"
       :title="panelTitle"
       :return-focus="resumeTyping ? input : null"
-      :stretch="['chapters', 'notes', 'world', 'trial', 'find'].includes(panel) || tool?.stretch"
+      :full="panel === 'trial' || (panel === 'pictures' && tool?.chat)"
+      :context="title"
+      :stretch="['chapters', 'notes', 'world', 'find'].includes(panel) || tool?.stretch"
       :go-back="tool?.back"
       @close="close"
     >

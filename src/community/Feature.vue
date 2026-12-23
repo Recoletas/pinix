@@ -2,16 +2,25 @@
 import { computed } from 'vue'
 import { Bookmark, Heart, MessageSquare, Ellipsis } from 'lucide-vue-next'
 import { useRouter } from 'vue-router'
+import { startReading } from './readingChannels'
 import Cover from './Cover.vue'
 import { circleLink } from '../../community/fandoms.mjs'
 import { options, readLink, reacted, react, menu, card } from './state'
 import { authorship, kinds } from '../../community/content.mjs'
-const props = defineProps({ item: { type: Object, required: true }, inside: Boolean, mini: Boolean })
+const props = defineProps({
+  item: { type: Object, required: true },
+  inside: Boolean,
+  mini: Boolean,
+  reading: Boolean,
+  updates: Boolean,
+})
 const router = useRouter()
 const target = computed(() =>
-  props.item.kind === 'world' && !props.item.fandoms?.length
-    ? '/world/' + props.item.id
-    : readLink(props.item),
+  props.reading
+    ? startReading(props.item).link
+    : props.item.kind === 'world' && !props.item.fandoms?.length
+      ? '/world/' + props.item.id
+      : readLink(props.item),
 )
 const label = computed(() => {
   const item = props.item
@@ -23,7 +32,7 @@ const label = computed(() => {
 const isArt = computed(() => ['comic', 'illustration'].includes(props.item.kind))
 </script>
 <template>
-  <article class="feature" :class="{ mini, art: isArt }">
+  <article class="feature" :class="{ mini, catalog: reading, art: isArt }">
     <div class="meta" v-if="!mini">
       <template v-if="!inside && item.fandoms?.length">
         <template v-for="(n, index) in item.fandoms" :key="n">
@@ -40,7 +49,10 @@ const isArt = computed(() => ['comic', 'illustration'].includes(props.item.kind)
       <span v-if="!inside && (item.world !== item.id || item.fandoms?.length)">·</span>
       <router-link :to="'/profile/' + item.authorId">{{ item.author }}</router-link>
       <span class="spacer"></span>
-      <span v-if="!inside && item.reason && item.reason !== '按发布时间排列'" class="reason">{{
+      <span v-if="updates" class="date">{{
+        new Date(item.date).toLocaleDateString('zh-CN', { month: 'short', day: 'numeric' })
+      }}</span>
+      <span v-else-if="!inside && item.reason && item.reason !== '按发布时间排列'" class="reason">{{
         item.reason
       }}</span>
       <span v-else class="light">{{ label }}</span>
@@ -71,6 +83,13 @@ const isArt = computed(() => ['comic', 'illustration'].includes(props.item.kind)
       {{ item.author }} · {{ label }}
       <span v-if="item.ai !== 'human'">{{ authorship[item.ai] }}</span>
     </div>
+    <div v-else-if="reading" class="book-info row">
+      <small
+        >{{ item.kind === 'world' && item.fandoms?.length ? '同人' : kinds[item.kind] }} ·
+        {{ item.complete ? '完结' : '连载中'
+        }}<template v-if="item.words"> · {{ item.words.toLocaleString() }} 字</template></small
+      ><button aria-label="更多" @click="menu(item)"><Ellipsis /></button>
+    </div>
     <footer v-else>
       <button aria-label="喜欢" :aria-pressed="reacted('like', item.id)" @click="react('like', item.id)">
         <Heart />{{ item.likes || '喜欢' }}
@@ -86,6 +105,13 @@ const isArt = computed(() => ['comic', 'illustration'].includes(props.item.kind)
   </article>
 </template>
 <style scoped>
+.catalog .excerpt {
+  -webkit-line-clamp: 2;
+}
+.book-info button {
+  color: var(--text-secondary);
+  margin-right: -10px;
+}
 blockquote,
 .answer {
   display: block;

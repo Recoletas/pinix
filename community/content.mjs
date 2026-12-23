@@ -6,7 +6,25 @@ export {
   publicPolicy,
 } from '@pinax/core/contracts/communityPublication'
 import { archiveAt } from '@pinax/core/contracts/communityPublication'
+import { visiblePictures } from '@pinax/core/contracts/communityPictures'
 import { projectEntities } from './discovery.mjs'
+
+// A moment can show the illustration at an already revealed passage. Resolve
+// its thumbnail through the same chapter and object visibility as the reader.
+export function readerArchive(work, seen, thumbnail = (id) => id) {
+  const archive = archiveAt(work, seen)
+  const chapters = new Map()
+  for (const object of archive.objects) {
+    for (const line of object.passages || []) {
+      if (!chapters.has(line.chapter)) {
+        chapters.set(line.chapter, visiblePictures(work, line.chapter, seen, archive.objects))
+      }
+      const picture = chapters.get(line.chapter).find((p) => p.after === line.paragraph && p.links.includes(object.id))
+      if (picture) line.picture = { placement: picture.placement, thumbnail: thumbnail(picture.id) }
+    }
+  }
+  return archive
+}
 
 // An original draft may use only entries revealed before this chapter.
 export function draftObjectsAt(draft, chapter) {

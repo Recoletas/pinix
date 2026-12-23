@@ -123,7 +123,8 @@ export function applyTheme() {
 }
 dark.addEventListener('change', applyTheme)
 export async function restoreScroll(to, from, saved) {
-  if (to.path === from.path && to.query.v === from.query.v && !saved) return false
+  const switchChannel = ['/', '/worlds'].includes(to.path) && to.fullPath !== from.fullPath
+  if (!switchChannel && to.path === from.path && to.query.v === from.query.v && !saved) return false
   await nextTick()
   if (saved) return saved
   if (to.hash === '#connection') return { el: to.hash, top: 55 }

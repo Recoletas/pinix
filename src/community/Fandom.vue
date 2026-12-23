@@ -145,7 +145,7 @@ function create(kind, prompt = '') {
       <button class="link" @click="create('world', circle.prompt)">用这个题目起稿 ›</button>
     </section>
     <p v-else-if="!all.length && !joint" class="section muted">
-      第一篇同人发布后，这个圈子就会出现在世界页。
+      第一篇同人发布后，可以在探索的「世界」里找到这个圈子。
     </p>
   </main>
   <div v-else class="empty">未找到这个同人圈</div>

@@ -7,6 +7,7 @@ import { readWorkPackage } from '@pinax/core/contracts/communityPublication'
 import { exportCard, exportLorebook, importTavern } from '@pinax/core/contracts/communityTavern'
 import { readCommunityCard } from '../../shared/readCommunityCard.js'
 import { sampler } from '../sampler.mjs'
+import { readingMoments } from '../../src/community/readingMoments.js'
 import { readKey } from '../content.mjs'
 
 const full = { fork: true, ai: true, export: true, tavern: true }
@@ -527,7 +528,7 @@ export async function runScenarios({ api, base, db, invocations }) {
   log('✓ collections, preference separation, learning opt-out, desktop consent, reversible exclusion')
   await pictureRights(api, base, owner, reader, judge, img)
   await m8Continuity(api, owner, writer, reader)
-  await m9WorldReading(api, owner, img)
+  await m9WorldReading(api, owner, img, files)
   await m10VisualConsistency(api, owner, reader, img, invocations)
   await m11m12Studio(api, owner, writer, reader)
   await readerDiscovery(api, await join('拾页', 'pages'), owner, writer)
@@ -584,7 +585,21 @@ async function readerDiscovery(api, reader, owner, writer) {
   const feed = (await home()).feed
   assert.equal(coins(feed).plot.paragraph, 3)
   assert.match(coins(feed).quotation, /多比付了三个纳特/u)
-  assert.deepEqual(coins(feed).plot, coins(sampler({ [readKey(socks, 'text')]: 1 }).feed).plot)
+  const sampleView = sampler({ 'winter:winter-1:bells': 1, [readKey(socks, 'text')]: 2 })
+  assert.deepEqual(coins(feed).plot, coins(sampleView.feed).plot)
+  const [scene, bridge] = readingMoments(sampleView)
+  assert.equal(scene.response.id, 'three-coins')
+  assert.equal(scene.paragraph, 3)
+  assert.deepEqual(bridge.links.map((o) => o.name), ['北桥', '玻璃市场'])
+  assert.equal(bridge.paragraph, 5)
+  assert.equal(bridge.picture.placement, 'north-bridge')
+  // A revised edition needs a confirmed new paragraph. Zero is the first paragraph.
+  scene.work.version = 'revised'
+  sampleView.progress[readKey(scene.work, 'text')] = 2
+  assert(!readingMoments(sampleView).some((m) => m.response))
+  scene.response.parent.currentVersion = 'revised'
+  scene.response.plot.currentParagraph = 0
+  assert.equal(readingMoments(sampleView)[0].paragraph, 0)
   assert((await api(reader, 'read/hogsmeade-mending')).siblingIds.includes('three-coins'))
   const answers = feed.filter((w) => w.parent?.id === 'owl-post')
   assert.deepEqual(
@@ -855,7 +870,7 @@ async function m8Continuity(api, owner, writer, reader) {
   )
 }
 
-async function m9WorldReading(api, owner, img) {
+async function m9WorldReading(api, owner, img, files) {
   const full = { fork: true, ai: true, export: true, tavern: false }
   const c1 = {
     id: 'm9c1',
@@ -936,10 +951,18 @@ async function m9WorldReading(api, owner, img) {
   })
   const explorer = { guest: randomUUID() }
   // Before reading Ch1, spoiler-gated Ch1 objects are still locked
+  const snapshot = async () => (await api(explorer, 'home')).worlds[world.id]
+  assert(!JSON.stringify(await snapshot()).includes('market_pic'))
   const beforeCh1 = await api(explorer, 'read/' + world.id + '?chapter=m9c1')
   assert(!beforeCh1.references?.objects?.some((o) => o.id === 'secret_tower'))
   // Finish Ch1 -> glass_market, liweide, brass_key auto-projected with map, picture, and itinerary/passages; Ch2 secret still locked
   await api(explorer, 'progress', { id: world.id, version: world.version, chapter: 'm9c1' })
+  const line = (await snapshot()).objects.find((o) => o.id === 'glass_market').passages[0]
+  assert.equal(line.paragraph, 0)
+  assert.equal(line.picture.placement, 'market_pic')
+  const thumb = await fetch(files + line.picture.thumbnail)
+  assert.equal(thumb.headers.get('content-type'), 'image/webp')
+  assert((await thumb.arrayBuffer()).byteLength)
   const afterCh1 = await api(explorer, 'read/' + world.id + '?chapter=m9c1')
   assert(afterCh1.references?.map)
   const market = afterCh1.references.objects.find((o) => o.id === 'glass_market')

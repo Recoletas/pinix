@@ -2,6 +2,9 @@
 
 ## 随身写作 · 2026-12-23
 
+- 全屏助手沿用 Vant Popup、Pinax 的 `trapFocusWithin` 和既有 `Trial`、`Discussion` 会话。稿件与助手共用 `usePageViewport`，系统返回沿用 `pinax:mobile-back`。模型授权、计费和稿件事务维持原有归属。
+- 推荐与关注共用社区 `home` 和阅读书签。「此刻」组合 Core 的 `archiveAt`、`visiblePictures`、`readKey` 与 `continuity.mjs` 已核对的原句位置。使用公开版本，无额外的进度或摘录存储。
+
 - 常用模型菜单来自 Pinax `388f6bea411907c7dd07419812f4a10a629c33cf` 的 `src/composables/useAssistantModelMenu.js`。Pinix `e7d5df3` 原样引入，移动适配另传服务与账号作为存储范围。
 - 对话调用 `@pinax/core` 的 `createAuthoringAgentTurn`、`createStoryAgentEngine`、`assistantContextMessages` 与写作方法目录。手机桥只读选定片段，采纳走已有正文事务。Electron 运行器、作品 MCP 与系统文件访问仍在桌面。
 - `shared/pinaxCompletionStream.js` 取自 Pinax `6a9bd84319f6df0611ee6909b76f8a6943d12140` 的 `server/services/kitModelGateway.js` 流式协议。移动对话只处理正文与结束回执，不执行工具。

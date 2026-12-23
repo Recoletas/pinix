@@ -187,13 +187,30 @@ body #app {
 .brand img {
   border-radius: 6px;
 }
-.pinix .discovery-link {
-  display: grid;
-  place-items: center;
-  min-height: 44px;
-  min-width: 48px;
-  font-size: 14px;
+.pinix .channels {
+  display: flex;
+  align-items: center;
+  gap: clamp(4px, calc(15vw - 44px), 22px);
+  margin-left: calc(var(--gutter) - 10px);
+}
+.channels button {
   color: var(--text-secondary);
+  font-size: 16px;
+  position: relative;
+}
+.channels button[aria-pressed='true'] {
+  color: var(--text-primary);
+  font-weight: 650;
+  font-size: 20px;
+}
+.channels button[aria-pressed='true']::after {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  width: 18px;
+  height: 2px;
+  background: var(--accent);
+  border-radius: 2px;
 }
 .pinix .bell {
   position: relative;

@@ -1,6 +1,6 @@
 import { visiblePictures } from '@pinax/core/contracts/communityPictures'
 import { samplePlates, editions as samples } from '../sampler.mjs'
-import { acl, archiveAt, discoveryFields, summary, readKey } from '../content.mjs'
+import { acl, archiveAt, readerArchive, discoveryFields, summary, readKey } from '../content.mjs'
 import { check, rows, one } from './database.mjs'
 import { fileLink } from './media.mjs'
 import { entityIndex } from './discovery.mjs'
@@ -186,7 +186,7 @@ export async function catalog(db, req) {
     }
   }
   function archive(row) {
-    const view = withVisual(row, archiveAt(row, seen))
+    const view = withVisual(row, readerArchive(row, seen, (id) => fileLink(id, row, true)))
     view.map = fileLink(view.map, row)
     return view
   }

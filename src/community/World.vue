@@ -44,6 +44,9 @@ function passageLink(line) {
   link.query.p = line.paragraph
   return link
 }
+function focusMap() {
+  if (route.hash === '#places') document.getElementById('places')?.scrollIntoView()
+}
 const tab = computed(() => route.query.tab || '精选')
 const isTalk = (row) => ['prompt', 'discussion', 'analysis', 'recommendation'].includes(row.kind)
 const creations = computed(() => data.value.feed.filter((item) => item.world === id && item.id !== id))
@@ -313,9 +316,10 @@ async function download(format) {
           </router-link>
         </template>
         <template v-if="archive.objects.some((o) => o.kind === 'place') || (archive.map && !options.pure)">
-          <h3><MapPinned /> 地点</h3>
+          <h3 id="places"><MapPinned /> 地点</h3>
           <Atlas
             v-if="archive.map && !options.pure"
+            @vue:mounted="focusMap"
             :key="JSON.stringify([archive.map, archive.objects.filter((o) => o.kind === 'place')])"
             :archive="archive"
             @select="selectObject(id, $event)"

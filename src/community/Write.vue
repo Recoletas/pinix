@@ -342,7 +342,8 @@ function merge() {
     <Sheet
       :show="!!panel"
       :title="heading"
-      :stretch="panel === 'trial'"
+      :full="panel === 'trial'"
+      :context="draft.title"
       :go-back="trialPanel?.back"
       @close="!busy && (panel = '')"
     >
@@ -547,7 +548,7 @@ function merge() {
         >
         <button v-if="draft.images.length" class="link" @click="panel = 'media'">核对配图与位置 ›</button>
         <label
-          >发现页摘录<textarea v-model="draft.excerpt" :placeholder="excerpt" maxlength="600"></textarea>
+          >公开摘录<textarea v-model="draft.excerpt" :placeholder="excerpt" maxlength="600"></textarea>
         </label>
         <div class="row">
           <select v-model="draft.ai" class="spacer" aria-label="创作方式">

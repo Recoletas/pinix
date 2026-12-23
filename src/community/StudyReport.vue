@@ -11,7 +11,7 @@ import { record, study, observing } from './readingStudy'
     <template v-else>
       <small v-if="!observing">记录已暂停</small>
       <dl>
-        <dt>选读首篇打开 / 到访</dt>
+        <dt>推荐首篇打开 / 到访</dt>
         <dd>{{ record.lead || 0 }} / {{ record.visits || 0 }}</dd>
         <dt>从选读到首次打开</dt>
         <dd>{{ record.first == null ? '—' : record.first + ' 秒' }}</dd>

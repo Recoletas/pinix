@@ -37,7 +37,8 @@ const title = computed(() => active.value?.title || (assistant.value ? '写作�
 defineExpose({
   title,
   back,
-  stretch: computed(() => assistant.value || props.start !== 'pictures' || gallery.value?.stretch),
+  chat: chatStarted,
+  stretch: computed(() => gallery.value?.stretch),
 })
 
 let alive = true

@@ -137,10 +137,15 @@ export function useDiscussion(props) {
       history: carry.value ? history.value : [],
     }
     pending.value = prompt
+    question.value = ''
     issue.value = ''
     const result = await session.exchange(input, sources)
     pending.value = ''
-    if (!result || !live || account.value !== owner) return
+    if (!live || account.value !== owner) return
+    if (!result) {
+      question.value = prompt
+      return
+    }
     const turn = {
       id: crypto.randomUUID(),
       question: prompt,

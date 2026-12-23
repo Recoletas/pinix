@@ -1,4 +1,5 @@
 <script setup>
+import { useAssistantBack } from '../usePageViewport'
 import { computed, defineAsyncComponent, onMounted, ref, shallowRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
@@ -29,6 +30,7 @@ import ImportManuscript from './ImportManuscript.vue'
 import { displayDate, locationFor, quickNote, recent } from './locations'
 import './writing.css'
 
+useAssistantBack()
 const CreativeTools = defineAsyncComponent(() => import('./CreativeTools.vue'))
 const tools = ref()
 const router = useRouter(),
@@ -254,7 +256,7 @@ function importDraft(id) {
     <Sheet
       :title="sheetTitle"
       :show="!!panel"
-      :stretch="panel === 'trial' || panel === 'draw'"
+      :full="panel === 'trial' || panel === 'draw'"
       :go-back="tools?.back"
       @close="panel = ''"
     >

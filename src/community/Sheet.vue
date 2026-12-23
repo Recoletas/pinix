@@ -1,17 +1,28 @@
 <script setup>
-import { provide, ref, watch, onBeforeUnmount, nextTick } from 'vue'
+import { provide, ref, watch, watchEffect, onBeforeUnmount, nextTick } from 'vue'
 import { Popup } from 'vant'
-import { X } from 'lucide-vue-next'
+import { ChevronLeft, X } from 'lucide-vue-next'
 import { ui } from './state'
+import { trapFocusWithin } from '../composables/useTransientLayer'
+import { usePageViewport } from './usePageViewport'
 
 const props = defineProps({
   show: Boolean,
   title: String,
   stretch: Boolean,
+  full: Boolean,
+  context: String,
   returnFocus: Object,
   goBack: Function,
 })
 const emit = defineEmits(['close', 'closed'])
+// The owner clears its tool name before Vant finishes closing. Keep the same
+// geometry until hidden so a full page never shrinks into a sheet on exit.
+const page = ref(false)
+watchEffect(() => {
+  if (props.show) page.value = props.full
+})
+const viewport = usePageViewport(() => page.value && props.show)
 const previewOpen = ref(false)
 provide('pinixSheetPreview', previewOpen)
 const tall = ref(false),
@@ -90,20 +101,33 @@ function closed() {
 <template>
   <Popup
     :show="show"
-    round
+    :round="!page"
+    :class="{ 'tool-page': page }"
+    :style="viewport"
+    :overlay="!page"
+    :duration="page ? 0 : undefined"
     position="bottom"
     :aria-label="title"
+    :aria-modal="page || undefined"
     :close-on-popstate="false"
     @click-overlay="emit('close')"
     @opened="opened"
     @closed="closed"
   >
-    <section class="sheet movable" :class="{ stretch, tall: tall || typing, expanded: tall }" @focusin="editing">
-      <div class="grip" @pointerdown="start" @pointerup="end" @dblclick="toggleSize"></div>
+    <section
+      class="sheet movable"
+      :class="{ stretch, tall: tall || typing, expanded: tall }"
+      @keydown="page && trapFocusWithin($event, $event.currentTarget)"
+      @focusin="editing"
+    >
+      <div v-if="!page" class="grip" @pointerdown="start" @pointerup="end" @dblclick="toggleSize"></div>
       <header>
-        <slot name="leading" />
+        <button v-if="page && !goBack" aria-label="关闭" @click="emit('close')"><ChevronLeft /></button>
+        <slot v-else name="leading" />
         <h2 tabindex="-1" ref="heading">{{ title }}</h2>
-        <slot name="heading" /><button aria-label="关闭" @click="emit('close')"><X /></button>
+        <slot name="heading" />
+        <small v-if="page && context" class="context">{{ context }}</small>
+        <button v-if="!page" aria-label="关闭" @click="emit('close')"><X /></button>
       </header>
       <div class="scroll"><slot /></div>
       <slot name="footer" />
@@ -160,6 +184,40 @@ function closed() {
   min-height: 0;
 }
 .stretch .scroll {
+  flex: 1;
+}
+.van-popup.tool-page {
+  top: 0;
+  bottom: auto;
+  height: 100dvh;
+  width: 100%;
+  max-width: none;
+  max-height: none;
+  overflow: hidden;
+}
+.tool-page .sheet.movable {
+  height: 100%;
+  max-height: none;
+  width: min(100%, var(--page));
+  margin: auto;
+  padding: env(safe-area-inset-top) max(var(--gutter), env(safe-area-inset-right))
+    max(12px, env(safe-area-inset-bottom)) max(var(--gutter), env(safe-area-inset-left));
+  transition: none;
+}
+.tool-page .movable header {
+  height: 50px;
+  margin: 0 0 4px;
+}
+.tool-page .movable header button {
+  margin: 0 -6px 0 -12px;
+}
+.tool-page .movable header .context {
+  max-width: 52%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.tool-page .scroll {
   flex: 1;
 }
 @media (max-height: 480px) {

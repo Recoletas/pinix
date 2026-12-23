@@ -4,7 +4,7 @@ import { fanSamples } from './fanSamples.mjs'
 import { bindings, plotKind } from './discovery.mjs'
 import { issueIndex, responses, sceneAt } from './readingIssue.mjs'
 import { sample, samplePolicy } from './sample.mjs'
-import { summary, discoveryFields, archiveAt, splitParagraphs, readKey } from './content.mjs'
+import { summary, discoveryFields, readerArchive, splitParagraphs, readKey } from './content.mjs'
 // The public pictures have the same placements offline and in the seeded community.
 export const samplePlates = {
   'green-marble-1': [
@@ -167,7 +167,7 @@ export function sampler(progress, id, chapter) {
     (row) => !row.parent?.chapter || seen(byId.get(row.parent.id), row.parent.chapter),
   )
   const roots = new Map(allowed.filter((w) => w.id === w.world).map((w) => [w.id, w]))
-  const worlds = Object.fromEntries([...roots].map(([key, row]) => [key, archiveAt(row, seen)]))
+  const worlds = Object.fromEntries([...roots].map(([key, row]) => [key, readerArchive(row, seen)]))
   const card = (row) => {
     const root = roots.get(row.world)
     const fields = discoveryFields(

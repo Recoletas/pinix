@@ -24,14 +24,15 @@ import { installMobileLifecycle } from '../platform/lifecycle/mobileLifecycle'
 import { isNativePlatform } from '../platform/runtime'
 import Community from './Community.vue'
 import Home from './Home.vue'
+import Reading from './Reading.vue'
 import World from './World.vue'
 import Reader from './Reader.vue'
 import { bindRouter, applyTheme, restoreScroll, notice } from './state'
 import { lastWritingRoute } from './writing/locations'
 
 const routes = [
-  ['/', Home],
-  ['/worlds', Home],
+  ['/', Reading],
+  ['/worlds', Reading],
   ['/fandom/:name', () => import('./Fandom.vue')],
   ['/search', Home],
   ['/shelf', Home],
@@ -47,11 +48,15 @@ const routes = [
   ['/writing/notes/:noteId', () => import('./writing/Manuscript.vue')],
   ['/writing/:bookId/:chapterId', () => import('./writing/Manuscript.vue')],
   ['/write', () => import('./Write.vue')],
-  ['/:pathMatch(.*)*', Home],
+  ['/:pathMatch(.*)*', Reading],
 ].map(([path, component]) => ({ path, component, ...(path==='/fandom/:name'?{name:'fandom'}:{}) }))
 // Read before hash history initializes an empty app launch to #/.
 const resume = location.hash ? null : localStorage.getItem(lastWritingRoute)
 const router = createRouter({ history: createWebHashHistory(), routes, scrollBehavior: restoreScroll })
+router.beforeEach(({ path, query }) => {
+  if (path === '/' && ['同人', '命题'].includes(query.tab)) return { path: '/worlds', query }
+  if (path === '/worlds' && query.tab === '关注') return { path: '/', query }
+})
 function writingShortcut(event) {
   if (event?.url === 'pinix://writing/assistant') return '/writing?tool=assistant'
   if (event?.url === 'pinix://writing/draw') return '/writing?tool=draw'

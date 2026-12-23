@@ -1,5 +1,5 @@
 import { computed, nextTick, ref, shallowRef, watchEffect } from 'vue'
-import { selectionBand } from './selectionBand'
+import { keepCaretVisible, selectionBand } from './selectionBand'
 
 export function useManuscriptDock({
   input,
@@ -16,6 +16,7 @@ export function useManuscriptDock({
   const target = shallowRef()
   const open = ref(false)
   const moved = ref(false)
+  const selected = ref(false)
   let serial = 0
   const changed = computed(() => {
     const original = target.value?.row
@@ -28,10 +29,13 @@ export function useManuscriptDock({
     )
   })
 
+  watchEffect((cleanup) => {
+    if (open.value && input.value) cleanup(keepCaretVisible(input.value))
+  })
   let band
   watchEffect(
     (cleanup) => {
-      if (!open.value || !input.value || moved.value || changed.value) return
+      if (!open.value || !input.value || composing.value || moved.value || changed.value) return
       const range = target.value.selection
       if (range.start === range.end || range.end - range.start > 3000) return
       band = selectionBand(input.value, range)
@@ -50,17 +54,22 @@ export function useManuscriptDock({
     const el = input.value
     return range && el && range.start === el.selectionStart && range.end === el.selectionEnd
   }
+  // Track the caret without opening a new session or flushing on every keystroke.
   function track() {
-    if (target.value) moved.value = !samePosition()
+    if (!target.value || !input.value) return
+    selected.value = input.value.selectionEnd > input.value.selectionStart
+    moved.value = !samePosition()
   }
-  async function start(draft = '') {
+  async function start(intent) {
     const el = input.value
     if (!el || loading.value || composing.value) return
-    const selection = { start: el.selectionStart, end: el.selectionEnd }
+    const previous = target.value
     loading.value = true
     try {
       if (!(await flush()) || input.value !== el || composing.value) return
-      target.value = { serial: ++serial, row: entry.value, selection, draft }
+      if (target.value !== previous || (intent && !open.value)) return
+      const selection = { start: el.selectionStart, end: el.selectionEnd }
+      target.value = { serial: ++serial, row: entry.value, selection, intent }
       track()
       open.value = true
     } finally {
@@ -105,6 +114,7 @@ export function useManuscriptDock({
     target,
     open,
     moved,
+    selected,
     changed,
     track,
     start,

@@ -4,6 +4,8 @@
 
 ## 当前基线
 
+- `fix/inline-editing` · [章节和速记底栏](src/community.md#和助手讨论)允许在原稿与问题框之间直接切换。回复不抢焦点，旧建议不能写进新位置。存稿走本机私稿库，模型与账号权限不变。[验证记录](community-development.md#本机阅读与稿件内助手)含网页和 Android 模拟器。实体机中文键盘与作者试用待验。
+
 - `feat/device-reading` · [书架](screenshots/pinix-device-shelf.png)导入 TXT，进度、书签、排版归本机阅读库。选句存速记后可回读。[稿件内助手](screenshots/pinix-assistant-dock.png)沿用试写、模型权限与私稿事务。独立助手和展开讨论保留。见[读写手册](src/community.md)。
 - 阅读分推荐和关注。[此刻](screenshots/pinix-moment.png)按进度串起原句、插图与档案，世界和书库分别找设定与作品。复用社区会话与档案裁切。
 

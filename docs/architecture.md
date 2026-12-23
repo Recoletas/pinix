@@ -27,7 +27,7 @@
 | `src/platform/storage/writingLedger.js` | Dexie v2 加入 Core 账本表。升级时一次补齐书章摘要，保留原记录版本和停笔位置。设定、见闻和场景在同一事务提交。Android 将该书账本随设定文件恢复，ZIP 按书和所属分支收录 v24 账本，排除全局偏好和对话回执。 |
 | `manuscriptWorld.js`、`worldPassages.js`、`worldEvidence.js` | 用作品和世界书 ID 定位设定，装配 Core 世界书动作。按单元、段落身份、原句指纹和分支核对出处。人物所知通过 Core 见闻重放和当前稿件位置共同裁剪。改场景时间用更正事件保留原始见闻。 |
 | `selectedEvidence.js`、`useManuscriptTrial.js` | 发送、回复、采用三次核对身份与已选依据。允许阅读旧选段的回复。发送与采用还需当前版本、原句、原选区全部匹配。 |
-| `ManuscriptDock.vue`、`useManuscriptDock.js` | 章节和速记持有选段与会话。输入框与结果占用键盘上方的布局空间。展开后复用同一对话，允许手动核对本轮材料。采用走 `applyTrial` 和原生撤销。 |
+| `ManuscriptDock.vue`、`useManuscriptDock.js` | 原稿与提问框可交替编辑。底栏分别跟踪当前选区和请求时的稿件快照。收到旧回复时可对照，采用前重新核对版本、选区与材料，通过后走 `applyTrial` 和原生撤销。 |
 | `CreativeTools.vue`、`Discussion.vue`、`useTrialSession.js` | 写作页不读取上次落笔的章节。选择采用后才用现有写作库创建速记。章节与速记沿用当前编辑器的选区和撤销。投稿与私稿复用会话请求，服务端按 `kind` 检查来源和授权。 |
 | `useWritingModels.js`、`AssistantModels.vue` | 读取服务端可选项。本机按服务和账号记住模型编号、模型名和常用项。附图只改变本次路由。 |
 | `community/server/writingModels.mjs`、`assistantTurn.mjs` | 服务端解析模型编号并核对模型名。讨论使用 Pinax Core 写作回合，输入限于本次选取的材料及有界历史。文字模型用请求级配置，图文问答复用视觉服务。 |

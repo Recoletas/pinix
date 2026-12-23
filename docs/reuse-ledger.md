@@ -3,7 +3,7 @@
 ## 随身写作 · 2026-12-23
 
 - 本机书籍导入复用 `@pinax/core/domain/encodingDetector`、`chapterDetector.findChapterMarks`、Dexie、Capacitor Filesystem 和现有阅读排版。只读文件的目录和定位由 `src/services/reading` 管理。保存想法走现有速记事务。
-- 稿件内工具栏和展开对话共用 `useManuscriptTrial`、`useDiscussion` 和 `useTrialSession`。本轮引用快照只留在当前会话。沿用 Pinax Core 写作回合和原有模型权限。
+- 稿件内工具栏和展开对话共用 `useManuscriptTrial`、`useDiscussion` 和 `useTrialSession`。本轮引用快照只留在当前会话。底栏变高时复用 `selectionBand.js` 的行位置测量，只滚动聚焦中的正文，保留原生输入与撤销。沿用 Pinax Core 写作回合和原有模型权限。
 - 移动私稿 ZIP 复用依赖树里的 `fflate`、`unzipit`、`crc-32`，直接声明依赖。工作区 ZIP 的文件白名单、架构和哈希检查共用 `inspectWorkspaceEntries`。原工作区工具保留按需加载的 JSZip，未提高移动构建预算。
 - 展开的助手沿用 Vant Popup、Pinax 的 `trapFocusWithin` 和既有 `Trial`、`Discussion` 会话。稿件与助手共用 `usePageViewport`，系统返回沿用 `pinax:mobile-back`。模型授权、计费和稿件事务维持原有归属。
 - 推荐与关注共用社区 `home` 和阅读书签。「此刻」组合 Core 的 `archiveAt`、`visiblePictures`、`readKey` 与 `continuity.mjs` 已核对的原句位置。使用公开版本，无额外的进度或摘录存储。

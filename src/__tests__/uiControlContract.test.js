@@ -1,5 +1,6 @@
-import { describe, it, expect } from 'vitest'
-import { ref } from 'vue'
+import { describe, it, expect, vi } from 'vitest'
+import { effectScope, ref } from 'vue'
+import { useManuscriptDock } from '../community/writing/useManuscriptDock.js'
 import { existsSync, readFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
@@ -758,6 +759,35 @@ expect(uiAudit).toContain("element.closest('[aria-hidden=\"true\"], [inert]')")
     const caret = { start: 7, end: 7 }
     expect(sketchPassage(note, caret).text).toBe('河上起了雾。')
     expect(sketchPassage(note, { start: 5, end: 7 }, true)).toMatchObject({ text: '', start: 7, end: 7 })
+
+    // The reply belongs to the original passage even after the author has
+    // continued writing. It can be read, but can no longer be inserted.
+    const area = document.createElement('textarea')
+    area.value = note.value.content
+    area.setSelectionRange(caret.start, caret.end)
+    const text = ref(area.value)
+    const scope = effectScope()
+    vi.stubGlobal('ResizeObserver', class {
+      observe() {}
+      disconnect() {}
+    })
+    try {
+      const dock = scope.run(() => useManuscriptDock({
+        input: ref(area), text, entry: ref({ ...note, key: 'note-1' }),
+        loading: ref(false), composing: ref(false), conflict: ref(false), flush: async () => true
+      }))
+      await dock.start()
+      expect(dock.matchesDock('adopt')).toBe(true)
+      area.setRangeText('新写的句子。')
+      text.value = area.value
+      dock.track()
+      expect(dock.open.value).toBe(true)
+      expect(dock.matchesDock('reply')).toBe(true)
+      await expect(dock.apply({ text: '旧建议' })).rejects.toThrow('原文或选区已变动')
+    } finally {
+      scope.stop()
+      vi.unstubAllGlobals()
+    }
     expect(getWritingDocumentMarkdown(roundTripped)).not.toContain('data:image')
     expect(writingDocumentSchema).toContain("const MEDIA_REFERENCE_PATTERN")
     expect(getAuthoringIllustrationSourceRefs({

@@ -84,6 +84,7 @@ const {
   target,
   open,
   moved,
+  selected,
   changed,
   track,
   start,
@@ -129,15 +130,11 @@ const pageStyle = computed(() => ({
 
 function editText(event) {
   edit(event)
-  dock.value?.fold()
+  track()
 }
 function cursorChanged() {
   queue(false)
   track()
-}
-function focusText() {
-  queue(false)
-  dock.value?.fold()
 }
 function close() {
   panel.value = ''
@@ -354,8 +351,8 @@ async function deleteChapter() {
         @beforeinput="beforeEdit"
         @input="editText"
         @selectionchange="cursorChanged"
-        @select="queue(false)"
-        @click="focusText"
+        @select="cursorChanged"
+        @click="cursorChanged"
         @scroll="queue(false)"
         @keyup="queue(false)"
         @blur="flush"
@@ -366,7 +363,8 @@ async function deleteChapter() {
         :key="target.serial"
         :chapter="target.row"
         :selection="target.selection"
-        :draft="target.draft"
+        :intent="target.intent"
+        :selected="selected"
         :open="open"
         :moved="moved"
         :changed="changed"

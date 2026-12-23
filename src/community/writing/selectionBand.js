@@ -4,7 +4,9 @@
 function measure(input, { start, end }) {
   const style = getComputedStyle(input)
   const mirror = document.createElement('div')
-  const text = document.createTextNode(input.value)
+  const text = document.createTextNode(
+    start === end && input.value.endsWith('\n') ? input.value + '\u200b' : input.value,
+  )
   Object.assign(mirror.style, {
     position: 'fixed',
     visibility: 'hidden',
@@ -45,6 +47,35 @@ function measure(input, { start, end }) {
   } finally {
     mirror.remove()
   }
+}
+
+// A streamed answer can take another line from the focused textarea.
+// Only compensate if the caret was on-screen before the resize. Moving the
+// selection or refocusing the field would disrupt an active IME composition.
+export function keepCaretVisible(input) {
+  let previous = input.clientHeight
+  const observer = new ResizeObserver(() => {
+    const height = input.clientHeight
+    const before = previous
+    previous = height
+    if (height >= before || document.activeElement !== input || !height) return
+    const end = input.selectionDirection === 'backward' ? input.selectionStart : input.selectionEnd
+    const top = input.scrollTop
+    if (end === input.value.length && input.scrollHeight <= top + before + 1) {
+      input.scrollTop = input.scrollHeight
+      return
+    }
+    const [line] = measure(input, { start: end, end })
+    if (!line) return
+    const bottom = line.y + line.height - top
+    if (bottom > height && bottom <= before + 1)
+      input.scrollTop += Math.min(
+        before - height,
+        bottom - height + parseFloat(getComputedStyle(input).paddingBottom),
+      )
+  })
+  observer.observe(input)
+  return () => observer.disconnect()
 }
 
 export function selectionBand(input, range) {

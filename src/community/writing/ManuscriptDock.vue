@@ -24,7 +24,8 @@ const CreativeTools = defineAsyncComponent(() => import('./CreativeTools.vue'))
 const props = defineProps({
   chapter: Object,
   selection: Object,
-  draft: String,
+  intent: Object,
+  selected: Boolean,
   matches: Function,
   apply: Function,
   photos: Function,
@@ -48,8 +49,9 @@ const trial = useManuscriptTrial({
 const session = reactive(trial)
 const conversation = useDiscussion({ ...props, session, inline: true })
 const chat = reactive(conversation)
-const typing = ref(Boolean(props.draft))
-chat.question = props.draft || ''
+const typing = ref(false)
+const detached = computed(() => props.changed || props.moved)
+const editMode = computed(() => (props.selected ? 'rewrite' : 'continue'))
 const panel = ref(''),
   child = ref(),
   prompt = ref(),
@@ -108,6 +110,7 @@ const hasWork = computed(() =>
   ),
 )
 const scope = computed(() => {
+  if (detached.value) return '原引用'
   if (ask.value) {
     const name = chat.include ? (session.hasSelection ? '选段' : '本段') : '引用'
     const count =
@@ -140,7 +143,7 @@ const sheetTitle = computed(
 const canSend = computed(
   () =>
     !composing.value &&
-    !props.changed &&
+    !detached.value &&
     session.ready &&
     !preview.value &&
     !session.preparing &&
@@ -149,10 +152,38 @@ const canSend = computed(
       (quota.value?.model && quota.value.remaining && (!keyNeeded.value || session.secret.trim()))) &&
     (ask.value ? chat.allowed : !!session.excerpt),
 )
-const canApply = computed(() => !props.changed && !props.moved && !busy.value)
+const canApply = computed(() => !detached.value && !busy.value)
 const adoption = computed(() => (session.mode === 'rewrite' ? '替换选段' : '插入正文'))
 const showResult = computed(() => !typing.value && !!reply.value)
+// A new position gets a fresh excerpt and evidence list. Never carry source
+// indices or a proposed edit to a different range.
+function restart(mode = ask.value ? 'ask' : session.checking ? 'check' : editMode.value) {
+  emit('restart', {
+    mode,
+    question: chat.question,
+    frame: chat.frame,
+    quote: chat.quote,
+    instruction: session.instruction,
+  })
+}
+if (props.intent) {
+  const { mode, question, frame, quote, instruction } = props.intent
+  chat.question = question
+  chat.frame = frame
+  chat.quote = quote
+  watch(
+    trial.ready,
+    () => {
+      if (!props.open || detached.value) return
+      if (mode === 'full') return openPanel(mode)
+      begin(mode)
+      if (mode !== 'ask') session.instruction = instruction
+    },
+    { once: true },
+  )
+}
 function begin(mode) {
+  if (detached.value) return restart(mode)
   session.choose(mode)
   chat.issue = ''
   if (mode === 'check' && session.excerpt) panel.value = 'refs'
@@ -243,13 +274,14 @@ defineExpose({ fold, goBack, hasWork, busy, panel, applying: trial.applying })
       <span class="spacer" role="status">{{ session.applying ? '正在保存…' : '正在回复…' }}</span>
       <button v-if="session.sending" aria-label="停止回复" @click="session.stop"><Square /></button>
     </div>
-    <div v-else-if="changed || moved" class="inline-actions">
-      <button aria-label="放弃本次建议" @click="emit('dismiss')"><X /></button>
+    <div v-else-if="showResult && detached" class="inline-actions">
+      <button aria-label="放弃本次建议" @click="discard"><X /></button>
       <span v-if="changed" class="quiet">原文已改</span>
       <button v-else class="link" @click="emit('locate')">回到原句</button>
-      <button class="grow" @click="emit('restart', chat.question)">用新位置</button>
+      <button class="grow" @click="restart()">用新位置</button>
       <button v-if="cited" aria-label="查看本次引用" @click="openPanel('cited')">引用</button>
-      <button v-if="reply" @click="openPanel('snapshot')" aria-label="查看回复"><Maximize2 /></button>
+      <button @click="openPanel('snapshot')" aria-label="查看回复"><Maximize2 /></button>
+      <button aria-label="收起助手" @click="fold"><ChevronDown /></button>
     </div>
     <div v-else-if="showResult" class="inline-actions">
       <button aria-label="放弃建议" @click="discard"><X /></button>
@@ -299,7 +331,16 @@ defineExpose({ fold, goBack, hasWork, busy, panel, applying: trial.applying })
         <button type="button" aria-label="选择模型" :title="modelLabel(quota)" @click="openPanel('model')">
           <MessageSquareText />
         </button>
-        <button type="submit" class="link" :aria-label="ask ? '发送提问' : '发送试写'" :disabled="!canSend">
+        <button v-if="detached" type="button" class="link retarget" :disabled="composing" @click="restart()">
+          {{ selected ? '用选段' : ask || session.checking ? '用本段' : '从此接写' }}
+        </button>
+        <button
+          v-else
+          type="submit"
+          class="link"
+          :aria-label="ask ? '发送提问' : '发送试写'"
+          :disabled="!canSend"
+        >
           <ArrowUp />
         </button>
       </div>
@@ -307,12 +348,8 @@ defineExpose({ fold, goBack, hasWork, busy, panel, applying: trial.applying })
     <div v-else class="inline-actions">
       <button aria-label="收起助手" @click="fold"><ChevronDown /></button>
       <button class="grow" @click="begin('ask')">问一句</button>
-      <button
-        class="grow"
-        :disabled="!session.ready"
-        @click="begin(session.hasSelection ? 'rewrite' : 'continue')"
-      >
-        {{ session.hasSelection ? '微调' : '接写' }}
+      <button class="grow" :disabled="!session.ready" @click="begin(editMode)">
+        {{ selected ? '微调' : '接写' }}
       </button>
       <button
         v-if="chapter.kind === 'chapter'"
@@ -322,7 +359,9 @@ defineExpose({ fold, goBack, hasWork, busy, panel, applying: trial.applying })
       >
         核对
       </button>
-      <button aria-label="展开助手" @click="openPanel('full')"><Maximize2 /></button>
+      <button aria-label="展开助手" @click="detached ? restart('full') : openPanel('full')">
+        <Maximize2 />
+      </button>
     </div>
   </section>
   <Sheet
@@ -420,6 +459,10 @@ defineExpose({ fold, goBack, hasWork, busy, panel, applying: trial.applying })
   color: var(--text-primary);
   white-space: nowrap;
 }
+.inline-actions .retarget {
+  font-size: 13px;
+  white-space: nowrap;
+}
 .inline-actions .scope {
   flex: none;
   color: var(--accent);
@@ -459,10 +502,9 @@ defineExpose({ fold, goBack, hasWork, busy, panel, applying: trial.applying })
 .dock-reply {
   font: 16px/1.65 var(--font-body);
   white-space: pre-wrap;
-  display: -webkit-box;
-  -webkit-line-clamp: 3;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
+  max-height: calc(4.95em + 9px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 .dock-reply.condensed {
   display: none;

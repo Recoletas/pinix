@@ -1,7 +1,7 @@
 <script setup>
-import { computed, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, ref, shallowRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ChevronRight, Search, X, SlidersHorizontal, Plus, RefreshCw, Trash2 } from 'lucide-vue-next'
+import { ChevronRight, Ellipsis, Check, Search, X, SlidersHorizontal, Plus, RefreshCw, Trash2 } from 'lucide-vue-next'
 import { PullRefresh, showConfirmDialog } from 'vant'
 import {
   data,
@@ -33,6 +33,8 @@ const route = useRoute(),
 const shelf = route.path === '/shelf',
   search = route.path === '/search',
   profile = route.params.user
+const DeviceShelf = defineAsyncComponent(() => import('./reading/DeviceShelf.vue'))
+const localShelf = ref(), onDevice = shallowRef([]), deviceOnly = ref(false)
 const groups = shelf
   ? ['在读', '收藏', '合集', '创作', '草稿']
   : profile
@@ -166,17 +168,19 @@ const results = computed(() => {
   if (search) return all.value.filter(matches)
   if (tab.value === '创作') return all.value.filter((w) => w.authorId === me.value?.id)
   if (tab.value === '收藏') return all.value.filter((w) => reacted('save', w.id))
-  return all.value.filter(lastRead).sort((a, b) => lastRead(b) - lastRead(a))
+  const time = item => item.device ? item.opened || item.added : lastRead(item)
+  const cloud = deviceOnly.value ? [] : all.value.filter(lastRead)
+  return [...onDevice.value, ...cloud].sort((a, b) => time(b) - time(a))
 })
 async function reload() {
   try {
-    await refresh()
+    await Promise.all([refresh(), localShelf.value?.load()])
   } finally {
     loading.value = false
   }
 }
 watch(
-  [tab, () => ui.search, criteria],
+  [tab, () => ui.search, criteria, deviceOnly],
   () => {
     limit.value = 12
   },
@@ -242,6 +246,8 @@ function addFilter() {
     </div>
     <header v-if="shelf" class="row section">
       <h1>书架</h1>
+      <DeviceShelf ref="localShelf" @items="onDevice = $event; if (!$event.length) deviceOnly = false" />
+      <span class="spacer" />
       <button @click="me ? router.push('/profile/' + me.id) : signedIn()">
         {{ me?.name || '登录' }}<ChevronRight />
       </button>
@@ -307,6 +313,13 @@ function addFilter() {
         {{ label }}
       </button>
     </nav>
+    <div v-if="shelf && tab === '在读' && !selectedList && (onDevice.length || ui.problem)" class="row shelf-filters">
+      <button v-if="onDevice.length" class="quiet" :aria-pressed="deviceOnly" @click="deviceOnly = !deviceOnly">
+        <Check v-if="deviceOnly" /> 仅本机
+      </button>
+      <span class="spacer" />
+      <button v-if="ui.problem && !deviceOnly" class="quiet" @click="reload">社区未连接 · 重试</button>
+    </div>
     <FandomDirectory v-if="hasMatchingCircle" :search="ui.search" />
     <div v-if="tab === '合集' && !selectedList">
       <button class="row listing" v-for="list in allLists" :key="list.id" @click="openList(list)">
@@ -336,7 +349,15 @@ function addFilter() {
       loading-text="刷新中"
     >
       <template v-for="w in results.slice(0, limit)" :key="w.id">
-        <router-link v-if="tab === '参与的世界'" :to="'/world/' + w.id" class="cover section">
+        <div v-if="w.device" class="row listing shelf-item">
+          <router-link class="spacer" :to="w.to">
+            <div class="row"><strong>{{ w.title }}</strong><small class="device-label">本机</small></div>
+            <small>{{ w.location }}</small>
+            <p v-if="w.position?.snippet && w.position.snippet.trim() !== w.position.chapter" class="shelf-snippet">{{ w.position.snippet }}</p>
+          </router-link>
+          <button :aria-label="'管理《' + w.title + '》'" @click="localShelf.manage(w)"><Ellipsis /></button>
+        </div>
+        <router-link v-else-if="tab === '参与的世界'" :to="'/world/' + w.id" class="cover section">
           <Cover :source="w.thumbnail || w.cover" loading="lazy" />
           <h1>{{ w.title }}</h1>
           <p>{{ w.excerpt }}</p>
@@ -366,18 +387,25 @@ function addFilter() {
       </template>
       <div class="empty" v-if="!results.length && !hasMatchingCircle">
         <span v-if="search">没有匹配的作品</span>
-        <span v-else-if="tab === '在读'">读过的章节会留在这里。</span>
+        <button v-else-if="shelf && tab === '在读'" class="link" :disabled="!localShelf" @click="localShelf.open()">
+          <Plus />导入本机书籍
+        </button>
         <span v-else>这里还没有内容</span>
         <button class="quiet" v-if="!search" @click="router.push('/worlds?tab=世界')">
           逛逛世界 <ChevronRight />
         </button>
       </div>
       <button class="listing quiet" v-if="limit < results.length" @click="limit += 12">继续浏览</button>
-      <button v-else-if="results.length" class="listing quiet" @click="reload"><RefreshCw />刷新</button>
+      <button v-else-if="results.length && !(shelf && tab === '在读' && (ui.problem || deviceOnly || results.every(w => w.device)))" class="listing quiet" @click="reload"><RefreshCw />刷新</button>
     </PullRefresh>
   </main>
 </template>
 <style scoped>
+.shelf-filters { padding: 0 var(--gutter); }
+.shelf-filters button { font-size: 13px; padding: 0; }
+.device-label { flex: none; margin-left: 6px; }
+.shelf-item strong { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.shelf-item .spacer { min-width: 0; }
 .shelf-item .row {
   gap: 8px;
 }

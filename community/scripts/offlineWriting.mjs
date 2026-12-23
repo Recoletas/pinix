@@ -108,15 +108,18 @@ export async function verifyOfflineWriting({ browser, page, base, capture }) {
   await back()
   await page.getByRole('button', { name: '关闭' }).waitFor({ state: 'hidden' })
   await click('助手')
-  await click('核对设定')
+  await click('核对')
   await page
     .getByText(/阿禾有船票/)
     .first()
     .waitFor()
   assert.equal(await page.getByText(/竹笛/).count(), 0)
-  await click('上一级')
+  await click('完成')
+  await click('返回助手操作')
+  await click('问一句')
   await page.getByLabel('问助手').waitFor()
-  await click('关闭')
+  await click('返回助手操作')
+  await click('收起助手')
   await click('章节')
   await click('新建章节')
   await page.getByLabel('章名', { exact: true }).fill('下一趟船')
@@ -146,17 +149,33 @@ export async function verifyOfflineWriting({ browser, page, base, capture }) {
   const download = page.waitForEvent('download')
   await click('备份私稿和参考图')
   const buffer = await readFile(await (await download).path())
-  const fresh = await browser.newPage({
+  const isolated = await browser.newContext({
     viewport: { width: 390, height: 844 },
     isMobile: true,
     hasTouch: true,
   })
+  const fresh = await isolated.newPage()
   try {
     fresh.on('request', watch)
     await fresh.goto(base + '/#/writing')
     const file = fresh.getByLabel('选择书稿或备份')
     const bundle = { name: '私稿.zip', mimeType: 'application/zip', buffer }
-    await file.setInputFiles(bundle)
+    const damaged = Buffer.from(buffer)
+    const offset = damaged.indexOf(Buffer.from('"pinix-writing"'))
+    assert.ok(offset > 0)
+    damaged[offset + 1] ^= 1
+    await file.setInputFiles({ ...bundle, buffer: damaged })
+    await fresh
+      .getByText(/备份内容校验失败/)
+      .first()
+      .waitFor()
+    // Earlier versions also wrote JSZip archives. Use DEFLATE to exercise
+    // WebView's native decompressor in addition to the current stored entries.
+    const previous = await JSZip.loadAsync(buffer)
+    await file.setInputFiles({
+      ...bundle,
+      buffer: await previous.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' }),
+    })
     await fresh.getByRole('button', { name: '确认导入' }).click()
     await fresh.locator('.continue').click()
     const restored = fresh.getByLabel('章节正文')
@@ -204,6 +223,7 @@ export async function verifyOfflineWriting({ browser, page, base, capture }) {
     assert.equal(account.status(), 200)
     await restored.evaluate((el) => el.setSelectionRange(2, 2))
     await tap('助手')
+    await tap('问一句')
     const compose = fresh.getByLabel('问助手')
     await compose.fill('保留对话')
     await tap('选择模型')
@@ -212,14 +232,20 @@ export async function verifyOfflineWriting({ browser, page, base, capture }) {
     await compose.waitFor()
     assert.equal(await compose.inputValue(), '保留对话')
     const viewport = fresh.viewportSize()
-    await fresh.setViewportSize({width:320,height:390})
-    await fresh.waitForFunction(()=>{
-      const sheet = document.querySelector('.tool-page .sheet')?.getBoundingClientRect()
+    await fresh.setViewportSize({ width: 320, height: 390 })
+    await fresh.waitForFunction(() => {
+      const original = document.querySelector('.writing-input')?.getBoundingClientRect()
       const question = document.querySelector('textarea[aria-label="问助手"]')?.getBoundingClientRect()
-      return sheet && sheet.top===0 && sheet.height===innerHeight && question?.bottom<=innerHeight
+      return (
+        original?.height > 185 &&
+        original.bottom <= question?.top &&
+        question.bottom <= innerHeight &&
+        !document.querySelector('.tool-page .sheet')
+      )
     })
     await fresh.setViewportSize(viewport)
-    await tap('试写下文')
+    await tap('返回助手操作')
+    await tap('接写')
     await tap('选择模型')
     await fresh.getByRole('button', { name: /vision-fixture/ }).click()
     const request = fresh.waitForRequest((r) => r.url().endsWith('/trial') && r.method() === 'POST')
@@ -230,7 +256,7 @@ export async function verifyOfflineWriting({ browser, page, base, capture }) {
     assert.equal(payload.before, '阿禾')
     assert.doesNotMatch(JSON.stringify(payload), /竹笛|船票|汽笛/u)
     await tap('插入正文')
-    await fresh.getByRole('button', { name: '插入正文' }).waitFor({ state: 'hidden' })
+    await fresh.locator('.manuscript-dock').waitFor({ state: 'detached' })
     assert.equal(await restored.inputValue(), '阿禾窗外，钟声迟了一拍。没有抬头。\n' + line)
     await tap('更多')
     await tap('撤销')
@@ -239,17 +265,20 @@ export async function verifyOfflineWriting({ browser, page, base, capture }) {
     // A picture question uses only the selected preview and never edits the chapter.
     await restored.evaluate((el) => el.setSelectionRange(2, 2))
     await tap('助手')
+    await tap('问一句')
     const ask = fresh.getByLabel('问助手')
     await ask.fill('画面里有什么？')
     await tap('选择模型')
     await fresh.getByRole('button', { name: /local-fixture/ }).click()
-    await tap('添加引用或图片')
+    await tap('本次引用')
     await tap('图片')
     await tap('附到提问')
-    await tap('试写下文')
-    await tap('讨论')
+    await tap('返回助手操作')
+    await tap('接写')
+    await tap('返回助手操作')
+    await tap('问一句')
     assert.equal(await ask.inputValue(), '画面里有什么？')
-    await tap('引用')
+    await tap('本次引用')
     await fresh.getByLabel('引用下文').check()
     await tap('完成')
     const trial = () => fresh.waitForRequest((r) => r.url().endsWith('/trial') && r.method() === 'POST')
@@ -260,11 +289,25 @@ export async function verifyOfflineWriting({ browser, page, base, capture }) {
     assert.match(question.picture, /^\/9j\//)
     assert.equal(question.key, undefined)
     assert.equal(question.after, line)
+    await fresh.locator('.dock-reply').waitFor()
+    await tap('查看本次引用')
+    const references = fresh.getByRole('dialog', { name: '本次引用' })
+    await references.getByAltText('本次附图').waitFor()
+    assert((await references.innerText()).includes(line))
+    assert(!(await references.innerText()).includes('竹笛'))
+    await tap('关闭')
+    await tap('展开讨论')
     await fresh.locator('.reply .answer').waitFor()
     await tap('关闭')
     await fresh.reload()
     await tap('助手')
+    await tap('展开助手')
     await fresh.locator('.reply .answer').waitFor()
+    await tap('添加引用或图片')
+    const history = fresh.getByLabel(/附最近 1 轮问答/)
+    assert.equal(await history.isChecked(), false)
+    await history.check()
+    await tap('完成')
     await ask.fill('再简短一点。')
     await fresh.getByLabel('本次密钥').fill('fixture-private')
     const chat = trial()
@@ -277,9 +320,13 @@ export async function verifyOfflineWriting({ browser, page, base, capture }) {
     assert.deepEqual(Object.keys(follow.history[0]).sort(), ['answer', 'question'])
     await fresh.locator('.reply .answer').nth(1).waitFor()
     await tap('关闭')
+    const settings = await isolated.newPage()
+    await settings.goto(base + '/#/settings')
+    await settings.getByRole('button', { name: '退出登录' }).click()
+    await fresh.locator('.manuscript-dock').waitFor({ state: 'detached' })
     assert.equal(await restored.inputValue(), before + line)
   } finally {
     page.off('request', watch)
-    await fresh.close()
+    await isolated.close()
   }
 }

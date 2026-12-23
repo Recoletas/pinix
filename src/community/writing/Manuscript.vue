@@ -26,6 +26,7 @@ import { chapterTitleOrdinal, chineseChapterNumber } from '../../services/writin
 import { library } from '../../services/writing/privateLibrary'
 import { notice, options } from '../state'
 import { displayDate, locationFor, recent } from './locations'
+import { useManuscriptDock } from './useManuscriptDock'
 import { useManuscript } from './useManuscript'
 import { trialEdit } from '../trialText'
 import Sheet from '../Sheet.vue'
@@ -34,8 +35,10 @@ import './writing.css'
 
 useAssistantBack()
 const router = useRouter()
+const ReadingOrigin = defineAsyncComponent(() => import('../reading/ReadingOrigin.vue'))
 const FindPassage = defineAsyncComponent(() => import('./FindPassage.vue'))
 const WorldLookup = defineAsyncComponent(() => import('./WorldLookup.vue'))
+const ManuscriptDock = defineAsyncComponent(() => import('./ManuscriptDock.vue'))
 const CreativeTools = defineAsyncComponent(() => import('./CreativeTools.vue'))
 const tool = ref(null)
 const selection = shallowRef(null)
@@ -76,6 +79,21 @@ const heads = shallowRef([]),
   withPhotos = ref(true),
   viewport = usePageViewport(),
   resumeTyping = ref(false)
+const {
+  dock,
+  target,
+  open,
+  moved,
+  changed,
+  track,
+  start,
+  showDock,
+  dismiss,
+  locate,
+  reveal,
+  matchesDock,
+  apply,
+} = useManuscriptDock({ input, entry, text, composing, conflict, loading, flush, selectSource, applyTrial })
 const notes = computed(() => {
   return heads.value
     .filter((h) => h.kind === 'note' && (!h.ideaBookId || h.ideaBookId === bookId))
@@ -101,7 +119,6 @@ const panelTitle = computed(
       more: isNote ? '速记' : '本章',
       pictures: tool.value?.title || '私密参考图',
       world: tool.value?.title || '本书设定',
-      trial: tool.value?.title || '助手',
     })[panel.value],
 )
 const pageStyle = computed(() => ({
@@ -110,6 +127,18 @@ const pageStyle = computed(() => ({
   ...viewport.value,
 }))
 
+function editText(event) {
+  edit(event)
+  dock.value?.fold()
+}
+function cursorChanged() {
+  queue(false)
+  track()
+}
+function focusText() {
+  queue(false)
+  dock.value?.fold()
+}
 function close() {
   panel.value = ''
   problem.value = ''
@@ -137,6 +166,11 @@ async function back() {
 function systemBack(event) {
   if (event.defaultPrevented || panel.value) return
   event.preventDefault()
+  if (open.value) {
+    if (dock.value) dock.value.goBack()
+    else dismiss()
+    return
+  }
   void back()
 }
 onMounted(() => {
@@ -228,7 +262,7 @@ function matches() {
   const el = input.value
   const { start, end } = selection.value
   return (
-    ['trial', 'pictures'].includes(panel.value) &&
+    panel.value === 'pictures' &&
     el &&
     !composing.value &&
     el.value === entry.value.value.content &&
@@ -236,7 +270,7 @@ function matches() {
     el.selectionEnd === end
   )
 }
-function applyTrial(item) {
+async function applyTrial(item, origin = selection.value) {
   const el = input.value
   const { start, end, replacement } = trialEdit({ ...item, value: item.text })
   if (el.value.slice(start, end) === replacement) throw Error('这次试写与原文相同。')
@@ -244,12 +278,12 @@ function applyTrial(item) {
   el.setSelectionRange(start, end)
   // One native edit is one undo step, including when the keyboard is closed.
   if (document.activeElement !== el || !document.execCommand('insertText', false, replacement)) {
-    el.setSelectionRange(selection.value.start, selection.value.end)
+    el.setSelectionRange(origin.start, origin.end)
     throw Error('当前输入方式无法撤销这次插入，原文未改动。')
   }
   resumeTyping.value = true
   close()
-  void flush()
+  await flush()
 }
 
 async function deleteChapter() {
@@ -284,6 +318,7 @@ async function deleteChapter() {
         <span>{{ title || '未命名章节' }}</span
         ><ChevronDown />
       </button>
+      <ReadingOrigin v-if="isNote && entry?.value.readingOrigin" :origin="entry.value.readingOrigin" />
       <span class="spacer"></span>
       <button
         v-if="entry"
@@ -317,19 +352,41 @@ async function deleteChapter() {
         @compositionstart="compositionStart"
         @compositionend="compositionEnd"
         @beforeinput="beforeEdit"
-        @input="edit"
-        @selectionchange="queue(false)"
+        @input="editText"
+        @selectionchange="cursorChanged"
         @select="queue(false)"
-        @click="queue(false)"
+        @click="focusText"
         @scroll="queue(false)"
         @keyup="queue(false)"
         @blur="flush"
       ></textarea>
-      <footer class="writing-tools">
+      <ManuscriptDock
+        v-if="target"
+        ref="dock"
+        :key="target.serial"
+        :chapter="target.row"
+        :selection="target.selection"
+        :draft="target.draft"
+        :open="open"
+        :moved="moved"
+        :changed="changed"
+        :matches="matchesDock"
+        :apply="apply"
+        :photos="updatePhotos"
+        :jump="jump"
+        @fold="open = false"
+        @dismiss="dismiss"
+        @locate="locate"
+        @reveal="reveal"
+        @restart="start"
+      />
+      <footer v-show="!open || !dock" class="writing-tools">
         <button v-if="!isNote" @click="show('chapters')"><List />章节</button>
         <button v-if="!isNote" @click="show('notes')"><NotebookPen />速记</button>
         <button v-if="!isNote" @click="show('world')"><BookOpen />设定</button>
-        <button @click="show('trial')"><MessageSquareText />助手</button>
+        <button @mousedown.prevent @click="showDock" :class="{ pending: dock?.hasWork }" aria-label="助手">
+          <MessageSquareText />助手
+        </button>
         <button aria-label="参考图" @click="show('pictures')">
           <Images />配图<small v-if="photos.length">{{ photos.length }}</small>
         </button>
@@ -342,7 +399,7 @@ async function deleteChapter() {
       :show="!!panel"
       :title="panelTitle"
       :return-focus="resumeTyping ? input : null"
-      :full="panel === 'trial' || (panel === 'pictures' && tool?.chat)"
+      :full="panel === 'pictures' && tool?.chat"
       :context="title"
       :stretch="['chapters', 'notes', 'world', 'find'].includes(panel) || tool?.stretch"
       :go-back="tool?.back"
@@ -360,7 +417,7 @@ async function deleteChapter() {
         @scene="setScene"
       />
       <CreativeTools
-        v-else-if="panel === 'trial' || panel === 'pictures'"
+        v-else-if="panel === 'pictures'"
         ref="tool"
         :start="panel"
         :chapter="entry"
@@ -520,6 +577,10 @@ async function deleteChapter() {
 .writing-input::placeholder {
   color: var(--text-muted);
 }
+.manuscript-page textarea.writing-input:not(:focus) {
+  --marked-line: color-mix(in srgb, var(--accent) 16%, transparent);
+  background: var(--marked-range, transparent);
+}
 .writing-input::selection {
   color: var(--text-primary);
   background: color-mix(in srgb, var(--accent) 28%, var(--surface-workbench));
@@ -555,6 +616,19 @@ async function deleteChapter() {
 }
 .writing-tools small {
   color: var(--text-secondary);
+}
+.writing-tools .pending {
+  position: relative;
+}
+.writing-tools .pending::after {
+  content: '';
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
 }
 .writing-tools svg {
   width: 18px;

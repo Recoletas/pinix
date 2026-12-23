@@ -5,7 +5,7 @@ import {
   BookMarked,
   ChevronDown,
   Plus,
-  Quote,
+  Ellipsis,
   BookOpen,
   ChevronRight,
   Copy,
@@ -36,8 +36,10 @@ const props = defineProps({
   incoming: Object,
   standalone: Boolean,
   apply: Function,
+  conversation: Object,
+  referencesOnly: Boolean,
 })
-const emit = defineEmits(['sketch'])
+const emit = defineEmits(['sketch', 'done'])
 const secret = defineModel('secret', { type: String })
 const {
   here,
@@ -61,8 +63,11 @@ const {
   send,
   take,
   clear,
-} = useDiscussion(props)
-const section = ref('')
+} = props.conversation || useDiscussion(props)
+const section = ref(props.referencesOnly ? 'materials' : '')
+watch(section, (area) => {
+  if (props.referencesOnly && !area) emit('done')
+})
 let methodParent = ''
 function openMethods() {
   methodParent = section.value
@@ -73,10 +78,6 @@ const previewOpen = inject('pinixSheetPreview')
 watch(frame, () => {
   secret.value = ''
 })
-const hasMaterials = computed(
-  () =>
-    here || nearby.length || quote.value || history.value.length || props.session.evidence?.sources.length,
-)
 const prompt = ref()
 const model = computed(() =>
   frame.value ? props.session.models.catalog?.vision : props.session.models.selected,
@@ -102,10 +103,15 @@ let readingTop = 0
 const original = props.chapter?.kind === 'chapter'
 const back = computed(() => {
   if (picker.value?.back) return picker.value.back
-  if (!section.value) return
+  if (!section.value || (props.referencesOnly && section.value === 'materials')) return
   if (section.value === 'find') return () => search.value?.back()
   return () => {
-    section.value = section.value === 'methods' ? methodParent : ''
+    section.value =
+      section.value === 'methods'
+        ? methodParent
+        : ['pictures', 'find'].includes(section.value)
+          ? 'materials'
+          : ''
   }
 })
 const title = computed(
@@ -218,10 +224,6 @@ watch([messages, pending, section], async ([turns, running], [previous, wasSendi
       @close="section = ''"
     />
     <div v-else-if="section === 'add'" class="chat-context attachment-menu">
-      <button v-if="hasMaterials" @click="section = 'materials'"><Quote />引用</button>
-      <button v-if="original" @click="section = 'find'"><Search />查前文</button>
-      <button v-if="chapter?.photos.length" @click="section = 'pictures'"><ImagePlus />图片</button>
-      <FramePicker v-else :disabled="processing" @frame="attach" @working="processing = $event" />
       <button v-if="chapter" @click="sketch('draw')"><Palette />{{ include ? '画这一场' : '试画' }}</button>
       <button v-if="chapter" @click="sketch('write')"><PenLine />看图试写</button>
       <button v-if="session.models.catalog?.methods?.length" @click="openMethods">
@@ -243,7 +245,7 @@ watch([messages, pending, section], async ([turns, running], [previous, wasSendi
       :chapter="chapter"
       :seed="session.hasSelection && here.length <= 40 ? here : ''"
       cite
-      @close="section = ''"
+      @close="section = 'materials'"
       @choose="askAbout"
     />
     <div v-else-if="section === 'pictures'" class="chat-context">
@@ -266,8 +268,14 @@ watch([messages, pending, section], async ([turns, running], [previous, wasSendi
       </div>
     </div>
     <div v-else-if="section === 'materials'" class="chat-context">
-      <div class="row">
-        <strong>本次引用</strong><span class="spacer" />
+      <div class="row material-actions">
+        <strong v-if="!referencesOnly">本次引用</strong>
+        <button v-if="original" class="link" @click="section = 'find'">
+          <Search />{{ quote ? '更换引文' : '查前文' }}
+        </button>
+        <button v-if="chapter?.photos.length" @click="section = 'pictures'"><ImagePlus />图片</button>
+        <FramePicker v-else :disabled="processing" @frame="attach" @working="processing = $event" />
+        <span class="spacer" />
         <button class="link" @click="section = ''">完成</button>
       </div>
       <label v-if="here.trim()">
@@ -293,8 +301,8 @@ watch([messages, pending, section], async ([turns, running], [previous, wasSendi
           >{{ quote.quote }}</span
         >
       </label>
-      <button v-if="original" class="link" @click="section = 'find'">
-        <Search />{{ quote ? '更换引文' : '查前文' }}
+      <button v-if="frame" class="frame-reference" @click="frame = ''" aria-label="移除附图">
+        <img :src="frame" alt="本次附图" width="48" /> 移除附图 <X />
       </button>
       <label v-for="(source, i) in session.evidence?.sources" :key="i">
         <input
@@ -310,7 +318,11 @@ watch([messages, pending, section], async ([turns, running], [previous, wasSendi
       </label>
       <label v-if="history.length">
         <input type="checkbox" v-model="carry" />
-        <span>附最近 {{ history.length }} 轮问答<small>不再附上之前的原文和图片</small></span>
+        <span
+          >附最近 {{ history.length }} 轮问答<small v-for="(turn, index) in history" :key="index"
+            >{{ turn.question }}<br />{{ turn.answer }}</small
+          ></span
+        >
       </label>
     </div>
     <template v-else>
@@ -333,7 +345,7 @@ watch([messages, pending, section], async ([turns, running], [previous, wasSendi
             <button v-if="chapter" :disabled="sending" @click="sketch('draw', turn.answer)">
               <ImagePlus />试画
             </button>
-            <button :disabled="sending" @click="edit(turn.answer)">
+            <button v-if="!conversation" :disabled="sending" @click="edit(turn.answer)">
               <NotebookPen />{{ standalone ? '存为速记' : '插入' }}
             </button>
           </div>
@@ -347,18 +359,8 @@ watch([messages, pending, section], async ([turns, running], [previous, wasSendi
       <div v-else-if="include" class="excerpt-clip">
         <div class="row">
           <small>{{ session.hasSelection ? '选中文字' : '当前段落' }}</small>
-          <button
-            :disabled="sending"
-            class="quote-control"
-            aria-label="管理引用"
-            @click="section = 'materials'"
-          >
-            管理引用<ChevronRight />
-          </button>
         </div>
-        <button type="button" aria-label="查看选段" :disabled="sending" @click="section = 'materials'">
-          <span>{{ here }}</span>
-        </button>
+        <p>{{ here }}</p>
       </div>
       <div v-else class="chat-start">
         <h3>{{ frame ? '想了解画面里的什么？' : '接下来，想写什么？' }}</h3>
@@ -372,9 +374,22 @@ watch([messages, pending, section], async ([turns, running], [previous, wasSendi
       </div>
       <div class="chat-footer">
         <div
-          v-if="frame || attached.length || quote || picked.length || history.length || messages.length"
+          v-if="
+            frame ||
+            attached.length ||
+            quote ||
+            picked.length ||
+            (include && messages.length) ||
+            (carry && history.length)
+          "
           class="chat-refs"
         >
+          <button v-if="picked.length" @click="picked = []" :disabled="sending">
+            设定 {{ picked.length }} <X />
+          </button>
+          <button v-if="carry && history.length" @click="carry = false" :disabled="sending">
+            {{ history.length }} 轮问答 <X />
+          </button>
           <template v-if="frame">
             <button @click="previewOpen = true" aria-label="查看本次图片" :disabled="sending">
               <img :src="frame" alt="" />
@@ -401,10 +416,6 @@ watch([messages, pending, section], async ([turns, running], [previous, wasSendi
           <button v-if="quote" :disabled="sending" @click="quote = null">
             <span>{{ quote.title }}</span
             ><X />
-          </button>
-          <button v-if="hasMaterials" class="link" @click="section = 'materials'" :disabled="sending">
-            {{ picked.length ? '设定 ' + picked.length : '引用' }}
-            {{ carry && history.length ? '· ' + history.length + ' 轮' : '' }}<ChevronRight />
           </button>
         </div>
         <div v-if="$slots.shortcuts && !pending && !messages.length" class="writing-shortcuts">
@@ -446,9 +457,18 @@ watch([messages, pending, section], async ([turns, running], [previous, wasSendi
               class="add-reference"
               aria-label="添加引用或图片"
               :disabled="sending"
-              @click="section = 'add'"
+              @click="section = 'materials'"
             >
               <Plus />
+            </button>
+            <button
+              v-if="chapter || messages.length || session.models.catalog?.methods?.length"
+              type="button"
+              aria-label="更多操作"
+              :disabled="sending"
+              @click="section = 'add'"
+            >
+              <Ellipsis />
             </button>
             <button
               type="button"

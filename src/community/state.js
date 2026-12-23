@@ -51,15 +51,28 @@ export const server = ref(
 )
 const storageName = (kind) => 'pinix.' + kind + ':' + (server.value || location.origin)
 const session = communitySession(server.value)
+// A same-origin login changes the HttpOnly cookie in every tab. Invalidate an
+// open private assistant immediately, without broadcasting an identity or text.
+const accounts = session.browser ? new BroadcastChannel('pinix.account') : null
+accounts?.addEventListener('message', () => {
+  if (preview.value || !router.currentRoute.value.path.startsWith('/writing')) return
+  forgetAccount()
+  ui.ready = false
+})
 const readingName = storageName('temporary')
 export const sessionScope = () => storageName('position') + ':' + (me.value?.id || 'guest')
 export const temporary = ref(sessionStorage.getItem(readingName) || '')
 export async function setSession(token) {
   await session.save(token)
+  accounts?.postMessage(null)
   if (!temporary.value) removeBookmarks(storageName('position') + ':guest')
 }
-export async function clearSession() {
+export async function clearSession(announce = true) {
   await session.save('')
+  if (announce) accounts?.postMessage(null)
+  forgetAccount()
+}
+function forgetAccount() {
   sessionStorage.removeItem(readingName)
   temporary.value = ''
   data.value = empty()
@@ -112,8 +125,8 @@ export function saveOptions() {
   applyTheme()
 }
 const dark = window.matchMedia('(prefers-color-scheme: dark)')
-export function applyTheme() {
-  const on = options.theme === 'dark' || (options.theme === 'auto' && dark.matches)
+export function applyTheme(theme = options.theme) {
+  const on = theme === 'dark' || (theme === 'auto' && dark.matches)
   const root = document.documentElement
   root.classList.toggle('theme-dark', on)
   root.classList.toggle('theme-light', !on)
@@ -121,7 +134,7 @@ export function applyTheme() {
     .getPropertyValue('--bg-secondary')
     .trim()
 }
-dark.addEventListener('change', applyTheme)
+dark.addEventListener('change', () => applyTheme())
 export async function restoreScroll(to, from, saved) {
   const switchChannel = ['/', '/worlds'].includes(to.path) && to.fullPath !== from.fullPath
   if (!switchChannel && to.path === from.path && to.query.v === from.query.v && !saved) return false
@@ -317,14 +330,18 @@ export async function api(path, body, signal, keepalive = false, onDelta) {
   if (!result.ok) {
     if (result.status === 401 && token === (await session.read())) {
       if (token || me.value) {
-        await clearSession()
+        await clearSession(false)
         void refresh()
       }
-      if (path !== '/home' && !router.currentRoute.value.path.startsWith('/writing')) ui.panel = 'account'
+      if (path !== '/home' && !router.currentRoute.value.path.startsWith('/writing') && !router.currentRoute.value.path.startsWith('/local-read/')) ui.panel = 'account'
     }
     throw Object.assign(Error(value.error || '请求未完成'), { status: result.status })
   }
   return value
+}
+function onDevicePage() {
+  const { path } = router.currentRoute.value
+  return path.startsWith('/writing') || path.startsWith('/local-read/') || path === '/shelf'
 }
 let serial = 0
 export async function refresh() {
@@ -340,7 +357,7 @@ export async function refresh() {
   } catch (e) {
     if (request !== serial) return
     ui.problem = e.message
-    if (ui.ready && !router.currentRoute.value.path.startsWith('/writing')) notice(e.message)
+    if (ui.ready && !onDevicePage()) notice(e.message)
   } finally {
     if (request === serial) ui.ready = true
   }

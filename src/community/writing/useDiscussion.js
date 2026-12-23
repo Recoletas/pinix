@@ -40,7 +40,8 @@ export function useDiscussion(props) {
   const frame = ref('')
   const picked = ref([])
   const quote = shallowRef()
-  const carry = ref(true)
+  const carry = ref(!props.inline)
+  const reply = shallowRef()
   const messages = shallowRef([])
   const pending = ref('')
   const processing = ref(false)
@@ -51,7 +52,8 @@ export function useDiscussion(props) {
   const account = computed(() => (me.value ? sessionScope() : ''))
   const quota = computed(() => (frame.value ? session.quota?.vision : session.quota))
   const requiresKey = computed(() => quota.value?.byok && !quota.value.free)
-  const history = computed(() => followUp(messages.value))
+  // An explicit follow-up in the dock carries this exchange, not earlier selections.
+  const history = computed(() => followUp(props.inline && reply.value ? [reply.value] : messages.value))
   const sending = computed(() => session.sending || saving.value)
   const allowed = computed(
     () =>
@@ -74,7 +76,9 @@ export function useDiscussion(props) {
       cleanup(() => {
         cancelled = true
       })
+      reply.value = null
       if (previous) {
+        carry.value = !props.inline
         frame.value = pending.value = question.value = issue.value = ''
         quote.value = null
         attached.value = picked.value = []
@@ -110,7 +114,10 @@ export function useDiscussion(props) {
     saving.value = true
     try {
       if (target) await library.changeDiscussion({ owner, target, last })
-      if (owner === account.value) messages.value = []
+      if (owner === account.value) {
+        messages.value = []
+        reply.value = null
+      }
       issue.value = ''
     } catch (e) {
       issue.value = e.message
@@ -136,6 +143,8 @@ export function useDiscussion(props) {
       quote: quote.value?.quote || '',
       history: carry.value ? history.value : [],
     }
+    const previous = reply.value
+    reply.value = null
     pending.value = prompt
     question.value = ''
     issue.value = ''
@@ -143,6 +152,7 @@ export function useDiscussion(props) {
     pending.value = ''
     if (!live || account.value !== owner) return
     if (!result) {
+      reply.value = previous
       question.value = prompt
       return
     }
@@ -158,6 +168,21 @@ export function useDiscussion(props) {
     }
     const last = messages.value.at(-1)?.id
     messages.value = [...messages.value, turn].slice(-20)
+    // Review what was sent without adding the manuscript or picture to the saved thread.
+    if (props.inline) {
+      const excerpts = [
+        ['上文', input.before],
+        [session.hasSelection ? '选段' : '本段', input.text],
+        ['下文', input.after],
+        [quote.value?.title, input.quote],
+        ...sources
+          .filter((s) => s.payload)
+          .map((s) => [s.payload.kind === 'fact' ? '事实' : '人物所知', s.payload.text]),
+        ...input.history.map((t) => [t.question, t.answer]),
+      ].filter(([, text]) => text)
+      reply.value = { ...turn, excerpts, picture: frame.value }
+    }
+    carry.value = true
     question.value = frame.value = ''
     attached.value = picked.value = []
     quote.value = null
@@ -194,6 +219,7 @@ export function useDiscussion(props) {
     picked,
     carry,
     messages,
+    reply,
     pending,
     processing,
     saving,

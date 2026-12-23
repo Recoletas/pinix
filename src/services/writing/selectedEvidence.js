@@ -92,15 +92,19 @@ export async function assistantContext(row, selection) {
   }
 }
 
-export function checkSelection(world, sources) {
+// A reply may describe the selection as it was sent. Access to the book and
+// every cited source must still be valid. Writes always require the live revision.
+export function checkSelection(world, sources, { priorText = false } = {}) {
   return library.inspectWorld(async (tx) => {
     if (world.target.noteKey) {
       const saved = await tx.read(world.target.noteKey)
-      if (saved?.value?.revision !== world.target.noteRevision || (saved && !saved.value))
+      if ((saved && !saved.value) || (!saved && world.target.noteRevision != null))
+        throw Error('速记已移除，请重新选择。')
+      if (!priorText && saved?.value?.revision !== world.target.noteRevision)
         throw Error('速记已改动，请重新打开助手。')
       return
     }
-    await readTarget(tx, world.target)
+    await readTarget(tx, world.target, { priorText })
     for (const { passage } of sources) {
       const row = await tx.read(chapterKey(world.target.bookId, passage.chapterId))
       if (row?.value?.revision !== passage.revision) throw Error('引用的原文已更新，请重新核对。')

@@ -41,7 +41,8 @@ const tabs = [
 ]
 const titles = { '/settings': '偏好与账号', '/search': '搜索', '/messages': '消息', '/write': '创作' }
 const top = computed(() => tabs.find(([path]) => route.path === path))
-const local = computed(() => route.path === '/writing' || route.path.startsWith('/writing/'))
+const local = computed(() => route.path === '/writing' || route.path.startsWith('/writing/') || route.path.startsWith('/local-read/'))
+const needsCommunity = computed(() => !local.value && route.path !== '/shelf')
 const standalone = computed(() => local.value || ['/read/', '/world/'].some((p) => route.path.startsWith(p)))
 const account = ref({ name: '', email: '', password: '', invite: '' })
 const error = ref(''),
@@ -173,10 +174,10 @@ function messages() {
         </button>
       </template>
     </header>
-    <div v-if="!local && !ui.ready" class="empty"><Loading /></div>
+    <div v-if="needsCommunity && !ui.ready" class="empty"><Loading /></div>
     <section
       v-else-if="
-        !local && ui.problem && !data.feed.length && route.path !== '/settings' && route.path !== '/write'
+        needsCommunity && ui.problem && !data.feed.length && route.path !== '/settings' && route.path !== '/write'
       "
       class="empty"
     >
@@ -189,7 +190,7 @@ function messages() {
     <router-view v-else v-slot="{ Component }">
       <component :is="Component" :key="route.path + String(route.query.v || '')" />
     </router-view>
-    <button v-if="!local && ui.problem && data.feed.length" class="connection-warning" @click="refresh">
+    <button v-if="needsCommunity && ui.problem && data.feed.length" class="connection-warning" @click="refresh">
       连接中断，点此重新连接
     </button>
     <nav v-if="top" class="dock" aria-label="主导航">

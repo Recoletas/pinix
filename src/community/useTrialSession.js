@@ -86,8 +86,8 @@ export function useTrialSession({ matches, reset } = {}) {
       void prepare(false)
     }
   })
-  async function verify(sources) {
-    const current = await matches(sources)
+  async function verify(sources, phase = 'adopt') {
+    const current = await matches(sources, phase)
     if (disposed || !current || owner !== sessionScope()) throw Error('选段或账号已变动，请重新打开助手。')
   }
   async function exchange(input, sources) {
@@ -105,7 +105,7 @@ export function useTrialSession({ matches, reset } = {}) {
     }
     secret.value = ''
     try {
-      await verify(sources)
+      await verify(sources, 'send')
       if (signal.aborted) return
       const stream = input.mode === 'ask' && !input.picture
       const append = (chunk) => {
@@ -114,7 +114,7 @@ export function useTrialSession({ matches, reset } = {}) {
       const result = await trialText(payload, signal, stream ? append : undefined)
       if (signal.aborted) return
       models.debit(result, input.picture)
-      await verify(sources)
+      await verify(sources, 'reply')
       if (signal.aborted) return
       if (payload.mode === 'check' ? !Array.isArray(result.findings) : !result.text?.trim())
         throw Error('没有收到有效结果。')

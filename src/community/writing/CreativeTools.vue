@@ -15,6 +15,8 @@ const props = defineProps({
   apply: Function,
   applyTrial: Function,
   jump: Function,
+  controller: Object,
+  conversation: Object,
 })
 const router = useRouter()
 const standalone = !props.chapter
@@ -71,6 +73,8 @@ function usePhotos(change) {
   <ManuscriptTrial
     v-if="chatStarted"
     :incoming="incoming"
+    :controller="controller"
+    :conversation="conversation"
     v-show="assistant"
     ref="trial"
     :chapter="current"

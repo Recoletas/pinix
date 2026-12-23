@@ -27,6 +27,8 @@ import { detectSourceKind, parseSourceFiles } from '@/services/worldbook/worldbo
 import { selectSourceChunks } from '@/services/worldbook/worldbookSourceSelection'
 import { extractEpub } from '@/services/writing/epubAdapter'
 
+import { indexText, openText, probeText } from '../services/reading/textIndex.js'
+
 // ---------- 编码 fixture 构造（无新依赖，纯手工字节表） ----------
 
 const GB18030_TABLE = {
@@ -106,6 +108,35 @@ const utf8 = new TextEncoder().encode(SIMPLIFIED_SAMPLE)
     expect(big5Result.encoding).toBe('big5')
     const big5AsGb = big5Result.candidates.find((candidate) => candidate.encoding === 'gb18030')
     expect(big5AsGb.score).toBeLessThan(big5Result.candidates[0].score)
+
+    // The reader seeks directly into the original bytes; BOM length or a
+    // multibyte character on a block boundary must not shift the next chapter.
+    const read = async (bytes) => {
+      const source = { size: bytes.length, read: (offset, length) => bytes.subarray(offset, offset + length) }
+      const { encoding } = probeText(bytes.subarray(0, 65536), source.size)
+      return openText(source, await indexText(source, encoding))
+    }
+    for (const [bytes, text] of [
+      [bomUtf8, SIMPLIFIED_SAMPLE], [utf16le, SIMPLIFIED_SAMPLE], [utf16be, SIMPLIFIED_SAMPLE],
+      [encodeWithTable(SIMPLIFIED_SAMPLE, GB18030_TABLE), SIMPLIFIED_SAMPLE],
+      [encodeWithTable(traditional, BIG5_TABLE), traditional],
+    ]) {
+      const book = await read(bytes)
+      expect(book.chapters.map(c => c.offset)).toEqual([0, text.indexOf('第二章')])
+      expect((await book.lines(0)).map(p => p.line).join('\n')).toBe(text)
+    }
+    const preface = '雨'.repeat(49151) + '灯🕯' + '夜'.repeat(16384)
+    const literal = preface + '\r\n\r\n　　**“一句。”**\r\n'
+    const flat = await read(new TextEncoder().encode(literal))
+    expect(flat.chapters).toEqual([])
+    expect(flat.length).toBe(literal.replace(/\r\n/g, '\n').length)
+    expect((await flat.search('灯🕯夜').next()).value.offset).toBe(preface.indexOf('灯'))
+    expect(await flat.relocate([
+      { before: '雨', snippet: '灯🕯', after: '夜' },
+      { before: '', snippet: '雨雨', after: '' },
+      { before: '', snippet: '落雪', after: '' },
+    ])).toEqual([preface.indexOf('灯'), null, null])
+    expect((await flat.lines(flat.blocks.length - 1)).at(-1).line).toBe('　　**“一句。”**')
 
     // 纯西文文本在三个候选下得分并列时必须保持 utf-8 优先。
     const english = detectEncodingFromBytes(new TextEncoder().encode('Chapter 1 The Tide\nThe harbour slept under fog.'))

@@ -305,7 +305,7 @@ export function createPrivateLibrary(options = {}) {
 
   async function save(
     base,
-    { content, title, cursor, photos = base.photos, origins, originals, offset, restore },
+    { content, title, cursor, photos = base.photos, origins, originals, offset, restore, readingOrigin },
   ) {
     const old = base.value
     const edited =
@@ -369,7 +369,7 @@ export function createPrivateLibrary(options = {}) {
       } else if (stored) {
         await valueOf(port.notes.update(base.id, { content, title: deriveNoteTitle(content) }))
       } else {
-        await valueOf(port.notes.create({ id: base.id, content }))
+        await valueOf(port.notes.create({ id: base.id, content, extra: readingOrigin ? { readingOrigin } : undefined }))
       }
       return saved
     }, originals)

@@ -1,4 +1,5 @@
 import { chromium } from 'playwright'
+import { verifyOfflineReading } from './offlineReading.mjs'
 import { verifyOfflineWriting } from './offlineWriting.mjs'
 import assert from 'node:assert/strict'
 import { log, error } from 'node:console'
@@ -380,6 +381,8 @@ export async function checkMobile({ base, owner, writer, api }) {
     assert.deepEqual(errors, [])
     log('✓ 320/390/landscape, dark mode, offline cold reload, sample isolation, public-only asset cache')
     await verifyOfflineWriting({ browser, page, base, capture })
+    await verifyOfflineReading({ page, base, capture })
+    log('✓ 离线长篇导入、冷启动、跳读回位、同文件去重与私人速记回读')
     assert.deepEqual(errors, [])
     log('✓ 离线速记、章节与设定、造型图、见闻、跨设备恢复、光标试写与单步撤销、配图提问和重开追问')
   } catch (e) {
@@ -579,7 +582,8 @@ async function verifyFandom(browser, base, api, writer) {
   )
   assert.equal(await device.evaluate(() => scrollY), 0)
   await device.goto(base + '/#/shelf')
-  await device.getByText('读过的章节会留在这里。').waitFor()
+  await device.getByRole('button', {name:'导入本机书籍', exact:true}).waitFor()
+  assert.equal(await device.locator('.shelf-item').count(),0)
   assert.deepEqual((await api(writer, 'home')).positions, {})
   await device.goto(base + '/#/' + characterSearch)
   await device.getByText('没有匹配的作品', { exact: true }).waitFor()

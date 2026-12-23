@@ -2,7 +2,7 @@
 import { computed, nextTick, reactive, ref, watch } from 'vue'
 import { ArrowUpRight, ChevronRight, ChevronDown, BookOpenCheck } from 'lucide-vue-next'
 import { preview } from '../state'
-import { claimText } from '../../services/writing/worldEvidence'
+import TrialMaterials from './TrialMaterials.vue'
 import { useManuscriptTrial } from './useManuscriptTrial'
 import Discussion from './Discussion.vue'
 import AssistantModels from './AssistantModels.vue'
@@ -17,9 +17,11 @@ const props = defineProps({
   jump: Function,
   standalone: Boolean,
   incoming: Object,
+  controller: Object,
+  conversation: Object,
 })
 const emit = defineEmits(['sketch'])
-const trial = useManuscriptTrial(props)
+const trial = props.controller || useManuscriptTrial(props)
 const session = reactive(trial)
 const discussion = ref()
 const {
@@ -77,15 +79,6 @@ const host = ref(null)
 const online = computed(() => quota.value?.provider && quota.value?.model)
 const requiresKey = computed(() => quota.value?.byok && !quota.value.free)
 const selected = computed(() => (mode.value === 'continue' ? '已写文字' : '核对原文'))
-const materials = computed(() =>
-  evidence.value.sources
-    .map((source, i) => ({
-      source,
-      i,
-      issue: checking.value ? evidence.value.issues.find((item) => item.source === source) : null,
-    }))
-    .sort((a, b) => Number(!!b.issue) - Number(!!a.issue)),
-)
 const enabled = computed(
   () =>
     ready.value &&
@@ -174,49 +167,7 @@ watch([candidate, error, mode], async () => {
           rows="2"
           :placeholder="hint"
         />
-        <div v-if="!checking || quota">
-          <template v-for="side in ['before', 'after']" :key="side">
-            <div class="trial-option" v-if="excerpt[side]">
-              <details>
-                <summary>{{ side === 'before' ? '上文' : '下文' }} · {{ excerpt[side].length }} 字符</summary>
-                <p class="trial-text">{{ excerpt[side] }}</p>
-              </details>
-              <label v-if="side === 'before'"
-                >附上<input type="checkbox" v-model="before" aria-label="附上上文" :disabled="sending"
-              /></label>
-              <label v-else
-                >附上<input type="checkbox" v-model="after" aria-label="附上下文" :disabled="sending"
-              /></label>
-            </div>
-          </template>
-        </div>
-        <div v-if="evidence.sources.length">
-          <article class="trial-option" v-for="{ source, i, issue } in materials" :key="i">
-            <div>
-              <template v-if="issue">
-                <h3>{{ issue.other ? '设定互相矛盾' : '明确矛盾' }}</h3>
-                <p v-if="issue.other">{{ claimText(issue.other) }}</p>
-                <p v-else-if="issue.quote !== excerpt.text.trim()">「{{ issue.quote }}」</p>
-              </template>
-              <p>{{ source.payload.text }}</p>
-              <button class="source-line" type="button" :disabled="sending" @click="reveal(source)">
-                <span>{{ source.passage.title }} · {{ source.passage.quote }}</span
-                ><ArrowUpRight />
-              </button>
-            </div>
-            <label
-              ><input
-                type="checkbox"
-                :aria-label="'附上材料 ' + (i + 1)"
-                v-model="marked"
-                :value="i"
-                :disabled="sending || (!marked.includes(i) && marked.length >= 6)"
-            /></label>
-          </article>
-          <small class="muted" v-if="!preview"
-            >{{ checking ? '勾选要复核的依据' : '可勾选随附设定' }}，最多六条。出处原文留在本机。</small
-          >
-        </div>
+        <TrialMaterials :trial="trial" />
         <template v-if="!checking || (excerpt.text.trim() && evidence.sources.length)">
           <router-link v-if="preview" to="/settings#connection" class="link"
             >连接社区以使用模型<ChevronRight
@@ -287,6 +238,7 @@ watch([candidate, error, mode], async () => {
       :chapter="chapter"
       :session="session"
       :incoming="incoming"
+      :conversation="conversation"
       :standalone="standalone"
       :apply="apply"
       @sketch="emit('sketch', $event)"
@@ -336,36 +288,5 @@ watch([candidate, error, mode], async () => {
 }
 .trial-actions button {
   flex: 1;
-}
-.trial-option {
-  display: flex;
-  align-items: flex-start;
-  gap: 4px;
-  border-bottom: 1px solid var(--hairline-soft);
-}
-.trial-option > div,
-.trial-option > details {
-  min-width: 0;
-  flex: 1;
-}
-.trial-option > div {
-  padding-top: 10px;
-}
-.trial-option label,
-.writing-trial summary {
-  min-height: 44px;
-  line-height: 44px;
-  font-size: 14px;
-}
-.trial-option label {
-  min-width: 44px;
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 8px;
-  color: var(--text-secondary);
-}
-.trial-option input {
-  margin: 0;
 }
 </style>

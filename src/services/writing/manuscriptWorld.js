@@ -58,14 +58,14 @@ async function mutate(row, id, fields) {
   }
 }
 
-export async function readTarget(tx, target) {
+export async function readTarget(tx, target, { priorText = false } = {}) {
   const { bookId, chapterId, chapterRevision, worldbookId, worldRevision, bookRevision } = target
   const book = (await tx.read(keyFor('book', bookId)))?.value
   const chapter = await tx.read(chapterKey(bookId, chapterId))
   const world = book?.worldbookId && (await tx.read(worldKey(bookId, book.worldbookId)))
   if (
     !chapter?.value ||
-    chapter.value.revision !== chapterRevision ||
+    (!priorText && chapter.value.revision !== chapterRevision) ||
     !book?.chapterIds.includes(chapterId) ||
     (bookRevision !== undefined &&
       (book.revision !== bookRevision ||

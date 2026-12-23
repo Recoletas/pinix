@@ -36,6 +36,7 @@ const routes = [
   ['/fandom/:name', () => import('./Fandom.vue')],
   ['/search', Home],
   ['/shelf', Home],
+  ['/local-read/:book', () => import('./reading/DeviceReader.vue')],
   ['/profile/:user', Home],
   ['/world/:id', World],
   ['/world/:id/:object', World],
@@ -77,13 +78,15 @@ if (isNativePlatform() || resume) {
       const shortcut = writingShortcut(await CapacitorApp.getLaunchUrl())
       if (shortcut) return shortcut
     }
-    if (to.path === '/' && (resume === '/writing' || resume?.startsWith('/writing/'))) return resume
+    if (to.path === '/' && (resume === '/writing' || resume?.startsWith('/writing/') || resume?.startsWith('/local-read/') || resume === '/shelf')) return resume
   })
 }
 router.afterEach((to, from, failure) => {
   if (failure) return
   if (to.path.startsWith('/writing')) {
     localStorage.setItem(lastWritingRoute, to.path === '/writing/relay' || to.path.startsWith('/writing/release/') || (to.params.noteId && to.query.new) ? '/writing' : to.path)
+  } else if (to.path === '/shelf' || to.path.startsWith('/local-read/')) {
+    localStorage.setItem(lastWritingRoute, to.path)
   } else localStorage.removeItem(lastWritingRoute)
 })
 bindRouter(router)

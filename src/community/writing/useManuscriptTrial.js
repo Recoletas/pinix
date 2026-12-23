@@ -12,7 +12,7 @@ export function useManuscriptTrial(props) {
   const mode = ref('ask')
   const evidence = shallowRef({ sources: [], issues: [] })
   const marked = ref([]),
-    candidate = shallowRef(null)
+    candidate = ref(null)
   const applying = ref(false)
   const instruction = ref(''),
     ready = ref(false),
@@ -22,12 +22,13 @@ export function useManuscriptTrial(props) {
   let world,
     applied = false
   const session = useTrialSession({
-    async matches(sources) {
-      await checkSelection(world, sources)
-      return props.matches()
+    async matches(sources, phase) {
+      await checkSelection(world, sources, { priorText: props.inline && phase === 'reply' })
+      return props.matches(phase)
     },
     reset() {
       candidate.value = null
+      instruction.value = ''
     },
   })
   const { quota, sending, preparing, secret, error, prepare, stop, verify } = session
@@ -43,7 +44,7 @@ export function useManuscriptTrial(props) {
     instruction.value = ''
     marked.value = []
     secret.value = ''
-    before.value = !hasSelection && action === 'continue'
+    before.value = !hasSelection && action === 'continue' && start > 0
     after.value = false
     if (action === 'ask') return
     try {
@@ -112,7 +113,6 @@ export function useManuscriptTrial(props) {
       await props.apply(item)
       applied = true
     } catch (e) {
-      candidate.value = null
       error.value = e.message
     } finally {
       applying.value = false

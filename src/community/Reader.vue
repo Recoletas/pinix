@@ -1,4 +1,5 @@
 <script setup>
+import ReadingType from './ReadingType.vue'
 import { computed, ref, nextTick, onMounted, onBeforeUnmount, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Loading } from 'vant'
@@ -489,13 +490,7 @@ onBeforeUnmount(() => {
     <FandomNext v-if="!next && row.fandoms?.length && !row.plot" :row="row" />
     <Sheet :title="anchorTitle" :show="Boolean(anchorTitle)" @close="panel = ''">
       <section v-if="panel === 'text'" class="stack" @change="saveOptions">
-        <label class="row"
-          >字号&emsp;{{ options.font }}<input v-model.number="options.font" type="range" min="15" max="28"
-        /></label>
-        <label class="row"
-          >行距&emsp;{{ options.leading
-          }}<input v-model.number="options.leading" type="range" min="1.4" max="2.4" step=".05"
-        /></label>
+        <ReadingType v-model:font="options.font" v-model:leading="options.leading" />
         <label class="row">段末气泡<input type="checkbox" v-model="options.bubbles" /></label>
         <label class="row">纯文字<input type="checkbox" v-model="options.pure" /></label>
         <select aria-label="外观" v-model="options.theme">
@@ -565,29 +560,9 @@ onBeforeUnmount(() => {
 .heading .meta {
   font-size: 13px;
 }
-.reader .prose-reading-plane {
-  padding-inline: var(--gutter);
-  text-spacing-trim: trim-start;
-  text-autospace: no-autospace;
-  --experience-block-gap: 0.82em;
-  line-break: strict;
-  word-break: normal;
-}
 .reader .prose-reading-plane p.prose {
-  font-size: inherit !important;
-  text-indent: 2em;
-  touch-action: pan-y pinch-zoom;
   -webkit-touch-callout: none;
   user-select: none;
-  white-space: pre-wrap;
-  line-height: inherit;
-  position: relative;
-  letter-spacing: 0.015em;
-  text-align: justify;
-  text-wrap: pretty;
-  scroll-margin-block-start: 0.65em;
-  overflow-wrap: break-word;
-  outline: none;
 }
 /* Keep the reading position and Enter shortcut, with focus outside the text measure. */
 .reader .prose:focus-visible:not(.marked)::before {

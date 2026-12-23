@@ -1,4 +1,6 @@
-import JSZip from 'jszip'
+import { zipSync, strToU8 } from 'fflate'
+import { unzipRaw } from 'unzipit'
+import { buf as crc32 } from 'crc-32'
 import { readPlacement } from './chapterPictures'
 import { normalizeChapterRecord } from '@pinax/core/domain/chapter'
 import { normalizeBookRecord } from '@pinax/core/domain/book'
@@ -54,7 +56,7 @@ export async function exportLibrary() {
     )
   })
   if (!entries.length) throw Error('还没有可备份的作品或速记。')
-  const zip = new JSZip()
+  const files = Object.create(null)
   const assets = new Map()
   const items = entries.map(({ kind, bookId, value, cursor, opened, photos, ledger }) => {
     for (const photo of photos) assets.set(photo.hash, photo)
@@ -76,15 +78,15 @@ export async function exportLibrary() {
   })
   for (const [hash, photo] of assets) {
     const blob = await checkedPhoto(await library.readPhoto(photo), photo)
-    zip.file('images/' + hash, await blob.arrayBuffer())
+    files['images/' + hash] = new Uint8Array(await blob.arrayBuffer())
   }
   const version = items.some((i) => i.photos.some((p) => p.placements))
     ? 3
     : items.some((i) => i.ledger)
       ? 2
       : 1
-  zip.file(manifest, JSON.stringify({ format: 'pinix-writing', version, items }))
-  const bytes = await zip.generateAsync({ type: 'uint8array' })
+  files[manifest] = strToU8(JSON.stringify({ format: 'pinix-writing', version, items }))
+  const bytes = zipSync(files, { level: 0 })
   return exported(
     await downloadBinaryFile(
       bytes,
@@ -207,15 +209,23 @@ export function fromSubmission(draft, scope) {
 }
 
 async function openArchive(file) {
-  const bytes = await file.arrayBuffer()
-  const zip = await JSZip.loadAsync(bytes, { checkCRC32: true })
-  if (!zip.file(manifest)) {
-    const { inspectWorkspaceBackup } = await import('../storage/workspaceBackupBundle')
-    const result = await inspectWorkspaceBackup(bytes)
+  const { entries } = await unzipRaw(file)
+  const zip = new Map()
+  for (const entry of entries) {
+    if (entry.isDirectory) continue
+    if (zip.has(entry.name)) invalid('备份中有重名文件。')
+    // unzipit 2.0.0 exposes the central-directory checksum on the raw record.
+    const bytes = new Uint8Array(await entry.arrayBuffer())
+    if ((crc32(bytes) >>> 0) !== entry._rawEntry.crc32) invalid('备份内容校验失败。')
+    zip.set(entry.name, entry)
+  }
+  if (!zip.has(manifest)) {
+    const { inspectWorkspaceEntries } = await import('../storage/workspaceBackupBundle')
+    const result = await inspectWorkspaceEntries(zip)
     if (!result.valid) invalid(result.errors.join('、'))
-    const { keys } = JSON.parse(await zip.file('local-storage.json').async('string'))
-    const ledger = zip.file('ledger/fact-ledger.json')
-    const selection = legacy(keys, ledger ? JSON.parse(await ledger.async('string')) : undefined)
+    const { keys } = await zip.get('local-storage.json').json()
+    const ledger = zip.get('ledger/fact-ledger.json')
+    const selection = legacy(keys, await ledger?.json())
     selection.skipped = [...result.media.add, ...result.media.skip, ...result.media.overwrite].map(
       (asset) => asset.name || asset.title || asset.id,
     )
@@ -223,7 +233,7 @@ async function openArchive(file) {
     if (skipped.length) selection.warning += ' 备份缺少或无法读取的媒体编号为 ' + skipped.join('、')
     return selection
   }
-  const payload = JSON.parse(await zip.file(manifest).async('string'))
+  const payload = await zip.get(manifest).json()
   if (
     payload.format !== 'pinix-writing' ||
     ![1, 2, 3].includes(payload.version) ||
@@ -336,9 +346,9 @@ export async function acceptImport(groups, zip) {
   for (const row of selected) {
     for (const photo of row.photos) {
       if (originals.has(photo.hash)) continue
-      const entry = zip?.file('images/' + photo.hash)
+      const entry = zip?.get('images/' + photo.hash)
       if (!entry) invalid('找不到备份中的参考图。')
-      const blob = new Blob([await entry.async('arraybuffer')], { type: photo.type })
+      const blob = await entry.blob(photo.type)
       originals.set(photo.hash, await checkedPhoto(blob, photo))
     }
   }

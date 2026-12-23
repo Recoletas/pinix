@@ -354,3 +354,23 @@
     max-height: 56px;
   }
 }
+
+.discussion .material-actions {
+  flex-wrap: wrap;
+  gap: 2px 14px;
+}
+.discussion .material-actions :is(button, label) {
+  min-height: 44px;
+}
+.discussion .excerpt-clip p {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font: 16px/1.65 var(--font-body);
+}
+.discussion .frame-reference img {
+  width: 42px;
+  height: 42px;
+  object-fit: cover;
+}

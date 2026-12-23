@@ -1,4 +1,3 @@
-import JSZip from 'jszip'
 import { STORAGE_KEYS } from '../../composables/useStorage'
 import { downloadBinaryFile } from '../../utils/download'
 import {
@@ -153,6 +152,7 @@ function isAllowedBinaryPath(path) {
 }
 
 async function readEntryBytes(entry) {
+  if (entry.arrayBuffer) return new Uint8Array(await entry.arrayBuffer())
   // 与写入侧约定一致：二进制条目以 base64 存取（uint8array 直读在 jsdom 不可用）
   const base64 = await entry.async('base64')
   return base64ToBytes(base64)
@@ -161,14 +161,19 @@ async function readEntryBytes(entry) {
 async function readZipEntries(bytes) {
   let zip
   try {
+    const { default: JSZip } = await import('jszip')
     zip = await JSZip.loadAsync(bytes)
   } catch {
     return { error: '备份不是有效的 ZIP 文件' }
   }
+  return { files: Object.entries(zip.files) }
+}
+
+function checkZipEntries(files) {
   const entries = new Map()
   const unknownPaths = []
-  for (const [path, entry] of Object.entries(zip.files)) {
-    if (entry.dir) continue
+  for (const [path, entry] of files) {
+    if (entry.dir || entry.isDirectory) continue
     const originalPath = entry.unsafeOriginalName || path
     if (originalPath !== path || !ZIP_ENTRY_WHITELIST.has(path) && !isAllowedBinaryPath(path)) {
       unknownPaths.push(originalPath)
@@ -183,7 +188,7 @@ async function readJsonEntry(entries, path) {
   const entry = entries.get(path)
   if (!entry) return { missing: true }
   try {
-    return { value: JSON.parse(await entry.async('string')) }
+    return { value: JSON.parse(await (entry.text ? entry.text() : entry.async('string'))) }
   } catch {
     return { error: `${path} 不是有效 JSON` }
   }
@@ -296,6 +301,7 @@ export async function buildWorkspaceBackupBundle({
     warnings: []
   }
 
+  const { default: JSZip } = await import('jszip')
   const zip = new JSZip()
   // jsdom 兼容：文本条目以字符串写入；二进制条目以 base64 写入（uint8array 直写在 jsdom 读不回）
   const addTextFile = (path, text) => {
@@ -394,12 +400,19 @@ function diffRecordSets(incomingRecords, currentRecords) {
 
 export async function inspectWorkspaceBackup(input, { storage = localStorage, signal } = {}) {
   assertLive(signal)
-  const warnings = []
   const bytes = await toUint8(input)
   assertLive(signal)
-
-  const { entries, unknownPaths, error: zipError } = await readZipEntries(bytes)
+  const { files, error: zipError } = await readZipEntries(bytes)
   if (zipError) return invalidInspection([zipError])
+  return inspectWorkspaceEntries(files, { storage, signal })
+}
+
+// The mobile reader already has verified entries. Share the same allow-list,
+// hashes and schema checks without decoding the ZIP a second time.
+export async function inspectWorkspaceEntries(files, { storage = localStorage, signal } = {}) {
+  assertLive(signal)
+  const warnings = []
+  const { entries, unknownPaths } = checkZipEntries(files)
   if (unknownPaths.length > 0) {
     return invalidInspection([`备份包含未知文件：${unknownPaths.slice(0, 3).join('、')}`])
   }
@@ -601,6 +614,7 @@ export async function restoreWorkspaceBackupBundle(input, {
   }
 
   const bytes = await toUint8(input)
+  const { default: JSZip } = await import('jszip')
   const zip = await JSZip.loadAsync(bytes)
   assertLive(signal)
 

@@ -4,7 +4,8 @@
 
 ## 当前基线
 
-- `feat/immersive-reading` · [写作助手](screenshots/pinix-assistant-selection.png)全屏讨论，键盘和二级操作逐层返回。阅读分推荐和关注。[此刻](screenshots/pinix-moment.png)按进度串起原句、插图与档案，世界和书库分别找设定与作品。启动见[读写手册](src/community.md)。复用社区会话、档案裁切及私稿事务，数据库无迁移。
+- `feat/device-reading` · [书架](screenshots/pinix-device-shelf.png)导入 TXT，进度、书签、排版归本机阅读库。选句存速记后可回读。[稿件内助手](screenshots/pinix-assistant-dock.png)沿用试写、模型权限与私稿事务。独立助手和展开讨论保留。见[读写手册](src/community.md)。
+- 阅读分推荐和关注。[此刻](screenshots/pinix-moment.png)按进度串起原句、插图与档案，世界和书库分别找设定与作品。复用社区会话与档案裁切。
 
 - `feat/assistant-models` · [助手模型](screenshots/pinix-assistant-models.png)可在输入框或「书架 → 设置」切换。使用 Pinax Core 写作回合与常用项。需要社区能力 `assistant-models`。本机只启用本地模型，实测见[写作对话](community-development.md#写作对话)。
 
@@ -59,6 +60,7 @@
 
 | 项目 | 状态 |
 |---|---|
+| 2026-12-23 本机阅读与助手 | 20 文件 200 项、生产构建、34 组联合验证、Android 同步和调试包验签通过。模拟器飞行模式导入 615 章、强停重开与转屏回位，拼音选词、真实问答及跨段改写撤销见[实测](community-development.md#本机阅读与稿件内助手)。 |
 | 2026-12-23 全屏与探索 | 20 文件 200 项、生产构建与 33 组联合验证通过。Android 同步及两个 APK 验签通过。Android 16 模拟器覆盖安装后验证[键盘避让](screenshots/pinix-assistant-keyboard.png)、逐层返回、此刻插图、世界地图及书库。网页用本机 Qwen2.5 1.5B 核对选段问答。待实体手机输入法与自主试读。 |
 | 2026-12-23 写作对话 | 200 项单测、32 组联合验证通过。Android 16 模拟器覆盖安装后旧文和对话可读，已验证[带图提问和看图模型](community-development.md#写作对话)。[选段界面](screenshots/pinix-assistant-selection.png)另测深色、窄屏与软键盘。 |
 | 2026-12-23 中文输入 | 200 项单测、32 组联合验证、Android 同步、两个 APK 构建及签名验证通过。Android 16 模拟器上用 Fcitx5 拼音检查[候选词](screenshots/pinix-writing-pinyin.png)、收键盘、切后台、撤销与强停恢复。实体机及其他输入法待测。 |
@@ -94,5 +96,6 @@
 
 ## 下一步领取
 
+- 按[试用目标](PLAN.md#随身写作-2026-12-23)安排 5 位写作者在手机上独立完成两项任务，记录续写中断、模型误判与查证路径。
 - P1 用实体机对比系统拼音和第三方拼音在文本框、Tiptap 上的连打、引号、合段、撤销和后台恢复。记录 WebView 与输入法版本，另验系统强停、相册和文件选择器。
 - 邀请读者后，在同意的前提下记录首次选文、从结尾接读的选择和中途停读原因。自动化通过情况单独记录。

@@ -501,3 +501,27 @@ body #app {
   white-space: nowrap;
   font-size: 14px;
 }
+
+/* Shared measure and Chinese typography for shelf files and published work. */
+.pinix .reader .prose-reading-plane {
+  padding-inline: var(--gutter);
+  text-spacing-trim: trim-start;
+  text-autospace: no-autospace;
+  --experience-block-gap: 0.82em;
+  line-break: strict;
+  word-break: normal;
+}
+.pinix .reader .prose-reading-plane p.prose {
+  font-size: inherit !important;
+  text-indent: 2em;
+  touch-action: pan-y pinch-zoom;
+  white-space: pre-wrap;
+  line-height: inherit;
+  position: relative;
+  letter-spacing: 0.015em;
+  text-align: justify;
+  text-wrap: pretty;
+  scroll-margin-block-start: 0.65em;
+  overflow-wrap: break-word;
+  outline: none;
+}

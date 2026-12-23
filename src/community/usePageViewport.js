@@ -24,10 +24,10 @@ export function usePageViewport(active = () => true) {
 
 // Register before the editor's leave guard. Browser Back, like Android Back, should
 // first dismiss the active tool. "Save as note" and other in-app links still navigate.
-export function useAssistantBack() {
+export function useAssistantBack(active = () => true) {
   const history = useRouter().options.history
   function back(to, from) {
-    if (history.location !== to.fullPath || history.state.forward !== from.fullPath) return
+    if (!active() || history.location !== to.fullPath || history.state.forward !== from.fullPath) return
     const event = new CustomEvent('pinax:mobile-back', { cancelable: true })
     if (!window.dispatchEvent(event)) return false
   }

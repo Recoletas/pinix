@@ -1,4 +1,5 @@
 import { createApp } from 'vue'
+import { App as CapacitorApp } from '@capacitor/app'
 import { createRouter, createWebHashHistory } from 'vue-router'
 import 'vant/lib/style/base.css'
 import 'vant/lib/overlay/index.css'
@@ -25,7 +26,7 @@ import Community from './Community.vue'
 import Home from './Home.vue'
 import World from './World.vue'
 import Reader from './Reader.vue'
-import { bindRouter, applyTheme, restoreScroll } from './state'
+import { bindRouter, applyTheme, restoreScroll, notice } from './state'
 import { lastWritingRoute } from './writing/locations'
 
 const routes = [
@@ -51,10 +52,27 @@ const routes = [
 // Read before hash history initializes an empty app launch to #/.
 const resume = location.hash ? null : localStorage.getItem(lastWritingRoute)
 const router = createRouter({ history: createWebHashHistory(), routes, scrollBehavior: restoreScroll })
-if (resume === '/writing' || resume?.startsWith('/writing/')) {
-  const unbind = router.beforeEach((to) => {
+function writingShortcut(event) {
+  if (event?.url === 'pinix://writing/assistant') return '/writing?tool=assistant'
+  if (event?.url === 'pinix://writing/draw') return '/writing?tool=draw'
+}
+if (isNativePlatform()) {
+  void CapacitorApp.addListener('appUrlOpen', (event) => {
+    const path = writingShortcut(event)
+    if (!path) return
+    // An open sheet can hold an unsent question or an unconfirmed edit.
+    if (document.body.classList.contains('van-overflow-hidden')) return notice('请先处理当前面板中的内容。')
+    void router.push(path)
+  })
+}
+if (isNativePlatform() || resume) {
+  const unbind = router.beforeEach(async (to) => {
     unbind()
-    if (to.path === '/') return resume
+    if (isNativePlatform()) {
+      const shortcut = writingShortcut(await CapacitorApp.getLaunchUrl())
+      if (shortcut) return shortcut
+    }
+    if (to.path === '/' && (resume === '/writing' || resume?.startsWith('/writing/'))) return resume
   })
 }
 router.afterEach((to, from, failure) => {

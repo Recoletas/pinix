@@ -4,7 +4,7 @@
 
 ## 当前基线
 
-- `feat/writing-assistant` · [写作页](screenshots/pinix-writing-assistant.png)直接打开助手或试画，速记和章节均有「助手」「配图」。[查前文、看图提问和存为速记](src/community.md#和助手讨论)可用。配套服务能力为 `writing-assistant`。
+- `feat/writing-assistant` · [写作页](screenshots/pinix-writing-assistant.png)或[长按 Android 图标](screenshots/pinix-android-shortcuts.png)可直接打开助手或试画，速记和章节均有「助手」「配图」。[查前文、看图提问和存为速记](src/community.md#和助手讨论)可用。配套服务能力为 `writing-assistant`。
 
 - `fix/writing-ime` · 修复速记、章节和对照页在取消中文选词时留下拼音或覆盖原选区的问题。停笔位置与已上屏文字仍由本机写作库持久化。见[模拟器输入结果](community-development.md#模拟器中文软键盘)。未更换日常输入控件。
 

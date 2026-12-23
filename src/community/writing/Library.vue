@@ -1,5 +1,5 @@
 <script setup>
-import { computed, defineAsyncComponent, onMounted, ref, shallowRef } from 'vue'
+import { computed, defineAsyncComponent, onMounted, ref, shallowRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
   ArrowRight,
@@ -103,6 +103,18 @@ function refresh() {
   })
 }
 onMounted(refresh)
+// Consume the shortcut once. A normal reopen still goes to the writing library.
+watch(
+  () => route.query.tool,
+  (tool) => {
+    if (tool !== 'assistant' && tool !== 'draw') return
+    if (!panel.value) panel.value = tool === 'assistant' ? 'trial' : 'draw'
+    const query = { ...route.query }
+    delete query.tool
+    void router.replace({ query })
+  },
+  { immediate: true },
+)
 function showOptions(item) {
   selected.value = item
   panel.value = 'options'

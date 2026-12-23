@@ -25,6 +25,10 @@
 
 ## 写作对话
 
+本机可直接打开 [写作助手](http://127.0.0.1:5182/#/writing?tool=assistant) 和 [试画](http://127.0.0.1:5182/#/writing?tool=draw)。PWA 先更新离线资源，开着旧页时保存后重新打开即可，无需清除站点数据。快捷链接不接受稿件或提问参数，进入后清除 `tool`，关闭后再打开回到写作页。
+
+Android 日常包首开时用 [ShortcutManager](https://developer.android.com/reference/android/content/pm/ShortcutManager) 在后台注册两个[动态快捷方式](https://developer.android.com/develop/ui/compose/system/shortcuts/managing-shortcuts)。显式目标为本应用已有的 MainActivity。Android 16 模拟器从[图标菜单](screenshots/pinix-android-shortcuts.png)实测冷启动试画和后台唤起助手。另在章节保存中触发试画，核对新增句子仍在，打开中的描述框保留未发送内容。对照包不注册。
+
 社区健康检查的 `capabilities` 包含 `writing-assistant`。前端与服务要配套更新。沿用现有文字、看图、试画配置与额度。数据库不增加服务端对话表。
 
 - `POST /api/community/trial` 的 `mode: ask` 接受本次问题、选段、勾选的上下文、另一条引文、至多六项依据、最近三轮问答和一张长边至多 1024 像素的 JPEG。带图时使用看图模型，不传个人密钥。服务只处理本轮请求。问答文字可能含有原文。

@@ -1,6 +1,8 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
     <string name="app_name">Pinix</string>
+    <string name="writing_assistant">写作助手</string>
+    <string name="writing_draw">试画</string>
     <string name="title_activity_main">Pinix</string>
     <string name="package_name">dev.pinix.mobile</string>
     <string name="custom_url_scheme">dev.pinix.mobile</string>

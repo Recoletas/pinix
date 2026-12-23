@@ -27,6 +27,8 @@
 
 ### 和助手讨论
 
+Android 首次打开新版后，长按 [Pinix 图标](../screenshots/pinix-android-shortcuts.png)可选「写作助手」或「试画」。若桌面没有显示快捷菜单，打开应用底部的「写作」。
+
 在[写作页右上方](../screenshots/pinix-writing-assistant.png)点「助手」就能提问，不用先建书。满意的回答点「存为速记」，改好再存。想从画面起笔，点旁边的「试画」，写下场景。结果可以[拿去问助手](../screenshots/pinix-assistant-picture.png)，也可以存为图片速记。
 
 在速记或章节里，选一句话再点底部的[助手](../screenshots/pinix-assistant-selection.png)。没有选字时，输入框上方会显示「当前段」。点 × 可以去掉它。

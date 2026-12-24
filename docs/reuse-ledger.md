@@ -1,9 +1,31 @@
 # Pinax 复用台账
 
+## 私稿助手与地图 · 2026-12-24
+
+| 已有实现 | 手机适配 |
+| --- | --- |
+| Core 的 `requestModelConfig`、`createStoryAgentEngine`、`createAuthoringAgentTurn`、`carrierToolLoop`、`assistantEditProposal` | 个人 API 和服务模型共用写作回合，设备按授权查本书，原文修改仍经现有稿件事务。手机不继承桌面凭据。 |
+| `useAssistantModelMenu`、`privateLibrary`、`selectedEvidence` 与 `discussion` | 个人目录和社区模型共享选择器，保留本机检索、版本核对与手动引用。 |
+| `eventsource-parser`、Capacitor SecureStorage、D3 Zoom 与 Selection | 解析流式回复，Android 密钥沿用系统安全存储。世界地图使用 SVG 视野变换和原有地名避让。许可见 `THIRD_PARTY_NOTICES.md`。 |
+
+## 世界、原稿与速记 · 2026-12-24
+
+- 页面共用现有世界入口、搜索、Vant 弹层、读者档案和评论串。首页、地图、图册和讨论回原句沿用阅读器的版本与段落定位。地图调焦用 OpenLayers 的 `View.adjustResolution`，地名排布沿用 `atlasLabels.js`。
+- 速记、私人档案及首章沿用写作库、世界书动作与备份清单。助手和速记插入共用正文选区、历史记录和本机提交。离线样章复用现有 PWA 预缓存与浏览器的 gzip 解压。未增加第三方依赖。
+- 应用界面和验证样例见[使用说明](src/community.md#从原句探索)和[验收记录](community-development.md#world-check)。
+
+## 黑白读写与世界 · 2026-12-24
+
+- 本轮改动前工作树内容与 `fix/inline-editing` 的 `75942dc` 一致。四页沿用 Pinax F 版 `src/styles/themes/legacy.css` 的纸面、墨色和主操作色。浮层与看图沿用 Vant Popup、FloatingPanel 和 ImagePreview。地图沿用 OpenLayers 图片坐标系和现有公开底图。
+- 主导航与编辑工具从 Phosphor Icons 2.1.1 取用 SVG 符号，其他通用工具沿用 Lucide。书名和宋体正文使用 Noto Serif SC 2.02 字形子集，见[第三方声明](../THIRD_PARTY_NOTICES.md)。网页预览的 `PhonePreview.vue` 内嵌正式入口，数据、导航和编辑仍归现有应用。
+- 公开作品沿用 `@pinax/core@0.52.2-pinix.5` 的 `archiveAt`、`visiblePictures` 和 `readKey`。按章缩小范围及反查公开关系在社区层完成。保留发布版本、原章 ID、段号与图片放置 ID。无新迁移。
+- 改句比较用现有 `diffChars`。键盘操作沿用原生输入、`usePreedit`、`selectionBand` 和本机私稿事务。旧工作区导入共用 `inspectWorkspaceEntries`，只在整库备份时装入整库写入模块。模型权限不变。
+- 将锁文件已有的 `@vueuse/core@12.8.2` 列为直接运行依赖，复用 `useManualRefHistory` 隔离私稿与提问。历史条数、字符预算取 `shared/writingBlockHistoryContract.js`，一次选词只提交最终文本。
+
 ## 随身写作 · 2026-12-23
 
 - 本机书籍导入复用 `@pinax/core/domain/encodingDetector`、`chapterDetector.findChapterMarks`、Dexie、Capacitor Filesystem 和现有阅读排版。只读文件的目录和定位由 `src/services/reading` 管理。保存想法走现有速记事务。
-- 稿件内工具栏和展开对话共用 `useManuscriptTrial`、`useDiscussion` 和 `useTrialSession`。本轮引用快照只留在当前会话。底栏变高时复用 `selectionBand.js` 的行位置测量，只滚动聚焦中的正文，保留原生输入与撤销。沿用 Pinax Core 写作回合和原有模型权限。
+- 稿件内工具栏和展开对话共用 `useManuscriptTrial`、`useDiscussion` 和 `useTrialSession`。本轮引用快照只留在当前会话。底栏变高时复用 `selectionBand.js` 的行位置测量，只滚动聚焦中的正文，保留原生输入。沿用 Pinax Core 写作回合和原有模型权限。
 - 移动私稿 ZIP 复用依赖树里的 `fflate`、`unzipit`、`crc-32`，直接声明依赖。工作区 ZIP 的文件白名单、架构和哈希检查共用 `inspectWorkspaceEntries`。原工作区工具保留按需加载的 JSZip，未提高移动构建预算。
 - 展开的助手沿用 Vant Popup、Pinax 的 `trapFocusWithin` 和既有 `Trial`、`Discussion` 会话。稿件与助手共用 `usePageViewport`，系统返回沿用 `pinax:mobile-back`。模型授权、计费和稿件事务维持原有归属。
 - 推荐与关注共用社区 `home` 和阅读书签。「此刻」组合 Core 的 `archiveAt`、`visiblePictures`、`readKey` 与 `continuity.mjs` 已核对的原句位置。使用公开版本，无额外的进度或摘录存储。
@@ -13,7 +35,7 @@
 - `shared/pinaxCompletionStream.js` 取自 Pinax `6a9bd84319f6df0611ee6909b76f8a6943d12140` 的 `server/services/kitModelGateway.js` 流式协议。移动对话只处理正文与结束回执，不执行工具。
 
 - 私稿和投稿的对话共用 `Discussion.vue`、`useTrialSession.js` 与 `/trial`。带图提问复用视觉模型、缩图和额度。原来 F 版 `authoringProjectSearch.js` 里的逐字匹配与摘录提取到 `authoringSearchText.js`，供本机章节定位和查前文共用，手机不引入桌面索引。
-- 中文输入对照包与日常文本框共用 `src/community/writing/usePreedit.js`。文本框沿用 WebView 撤销，Tiptap 对照页用现有 ProseMirror history 的 `closeHistory` 和 `undoNoScroll`，复用正文的 Pinix Punctuation。Fcitx5 仅安装在断网验收模拟器中。
+- 中文输入对照包与日常文本框共用 `src/community/writing/usePreedit.js`。Tiptap 对照页用现有 ProseMirror history 的 `closeHistory` 和 `undoNoScroll`，复用正文的 Pinix Punctuation。Fcitx5 仅安装在断网验收模拟器中。
 - 选章发布沿用 F 版的 `shared/publicConnections.js`、`src/components/community/PublicationLinks.vue` 和 Core 的公开档案契约。私稿和公开稿分别用 `@pinax/core/contracts/communityPictures` 定位与校验图文，读者可见范围按公开版本计算。
 - 选段试画与图文对照复用 `src/community/useVisualJobs.js` 和 `community/server/visualInputs.mjs`。候选与已采用的原图分开管理，试写采用走现有文本编辑与撤销。
 - 图文接力与 F 版共用 `shared/relayPictures.js` 和 `src/components/community/RelayPictures.vue`。扩展现有私稿文件目录，复用 Sharp 生成临时预览，原件按 SHA-256 核对。手机端沿用章节附件，F 版沿用本书素材库。

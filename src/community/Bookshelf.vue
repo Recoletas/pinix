@@ -1,0 +1,418 @@
+<script setup>
+import { computed, defineAsyncComponent, nextTick, ref, shallowRef, watch } from 'vue'
+import { useRouter } from 'vue-router'
+import InkIcon from './InkIcon.vue'
+import { PullRefresh } from 'vant'
+import {
+  ArrowDownAZ,
+  Bell,
+  BookOpen,
+  Bookmark,
+  Check,
+  ChevronDown,
+  CircleUserRound,
+  Clock3,
+  Ellipsis,
+  Folder,
+  FileInput,
+  HardDrive,
+  LayoutGrid,
+  List,
+  ListChecks,
+  Search,
+  Settings,
+  X,
+} from 'lucide-vue-next'
+import {
+  data,
+  fromProgress,
+  latestPosition,
+  me,
+  menu,
+  options,
+  preview,
+  reacted,
+  readLink,
+  refresh,
+  saveOptions,
+  signedIn,
+  temporary,
+  ui,
+  unread,
+} from './state'
+import { illustratedWorks, lastRead, selection, startReading } from './readingChannels'
+import BookCover from './BookCover.vue'
+import InkMenu from './InkMenu.vue'
+
+const DeviceShelf = defineAsyncComponent(() => import('./reading/DeviceShelf.vue'))
+const props = defineProps({ tab: String })
+const router = useRouter()
+const localShelf = ref(),
+  onDevice = shallowRef([]),
+  loaded = ref(false)
+const query = ref(''),
+  field = ref(),
+  searching = ref(false),
+  managing = ref(false)
+const local = ref(false),
+  loading = ref(false),
+  limit = ref(24)
+const saved = computed(() => props.tab === '收藏')
+const title = computed(() => (saved.value ? '收藏' : '书架'))
+const samples = computed(() => illustratedWorks(data.value.feed).slice(0, 3))
+const list = computed(() => managing.value || options.shelfList)
+const matches = (value) => value?.toLocaleLowerCase().includes(query.value.trim().toLocaleLowerCase())
+
+function localBooks(rows) {
+  onDevice.value = rows
+  loaded.value = true
+  if (!rows.length) local.value = false
+}
+function cloudBook(row, time) {
+  const id = fromProgress(row)
+  const idx = row.chapters.findIndex((ch) => ch.id === id)
+  const ch = row.chapters[idx]
+  const pos = latestPosition(row)
+  const ratio = pos?.chapter === id ? Math.round(pos.ratio * 100) : 0
+  const progress = ratio > 0 && ratio < 100 ? ratio + '%' : ''
+  const where = ch?.title && ch.title !== row.title ? ch.title : '第 ' + (idx + 1) + ' 章'
+  const done = row.chapters.every((c) => c.read)
+  const more = row.chapters.slice(idx + 1).filter((c) => !c.read).length
+  const line = progress && row.chapters.length === 1 ? progress : done && !progress ? '已读完' : where
+  return {
+    row,
+    time,
+    to: readLink(row, id),
+    image: row.thumbnail || row.cover || selection(row)?.image,
+    line: time ? line : '',
+    full: time ? [where, progress || (done ? '已读完' : '')].filter(Boolean).join(' · ') : '',
+    unread: time && more ? more : 0,
+  }
+}
+const books = computed(() => {
+  const rows = []
+  if (!saved.value) {
+    for (const row of onDevice.value) {
+      rows.push({
+        row,
+        time: row.opened || row.added,
+        to: row.to,
+        line: row.position?.offset > 0 ? row.location : '',
+        full: row.position?.offset > 0 ? row.location : '',
+      })
+    }
+  }
+  if (!local.value || saved.value) {
+    for (const row of data.value.feed) {
+      const time = lastRead(row)
+      if (saved.value ? reacted('save', row.id) : time) rows.push(cloudBook(row, time))
+    }
+  }
+  const titles = new Set()
+  const duplicate = new Set()
+  for (const { row } of rows) {
+    if (titles.has(row.title)) duplicate.add(row.title)
+    titles.add(row.title)
+  }
+  for (const entry of rows) entry.duplicate = duplicate.has(entry.row.title)
+  return rows.sort((a, b) =>
+    options.shelfByTitle
+      ? a.row.title.localeCompare(b.row.title, 'zh-CN', { numeric: true })
+      : b.time - a.time,
+  )
+})
+const results = computed(() =>
+  query.value
+    ? books.value.filter(
+        ({ row }) => matches(row.title) || matches(row.author) || (row.device && matches('本机')),
+      )
+    : books.value,
+)
+function toggle(key) {
+  options[key] = !options[key]
+  saveOptions()
+}
+function manage(row) {
+  if (row.device) localShelf.value.manage(row)
+  else menu(row)
+}
+function find() {
+  searching.value = !searching.value
+  if (searching.value) nextTick(() => field.value?.focus())
+  else query.value = ''
+}
+async function reload() {
+  try {
+    await Promise.all([localShelf.value?.load(), refresh()])
+  } finally {
+    loading.value = false
+  }
+}
+watch(
+  () => props.tab,
+  () => {
+    managing.value = local.value = searching.value = false
+    query.value = ''
+  },
+)
+watch([local, query, () => props.tab, () => options.shelfByTitle], () => {
+  limit.value = 24
+  window.scrollTo(0, 0)
+})
+</script>
+<template>
+  <main class="shelf">
+    <header class="bar">
+      <h1 v-if="!searching">{{ title }}</h1>
+      <label v-else class="searchbox">
+        <Search /><input
+          type="search"
+          placeholder="书名、作者"
+          aria-label="查找架上图书"
+          ref="field"
+          v-model="query"
+        />
+      </label>
+      <span class="spacer" v-if="!searching" />
+      <button v-if="managing" @click="managing = false">完成</button>
+      <template v-else>
+        <button :aria-label="searching ? '结束搜索' : '搜索书架'" @click="find">
+          <InkIcon :name="searching ? 'x' : 'magnifying-glass'" />
+        </button>
+
+      </template>
+      <DeviceShelf ref="localShelf" @items="localBooks" />
+      <button
+        v-if="!searching && !managing"
+        aria-label="导入书籍"
+        :disabled="!localShelf"
+        @click="localShelf.open()"
+      >
+        <InkIcon name="plus" />
+      </button>
+      <InkMenu v-if="!searching && !managing" label="书架选项">
+        <router-link :to="saved ? '/shelf' : '/shelf?tab=收藏'">
+          <BookOpen v-if="saved" /><Bookmark v-else />{{ saved ? '回到书架' : '收藏' }}
+        </router-link>
+        <router-link to="/shelf?tab=合集"><Folder />合集</router-link>
+        <button v-if="!saved && onDevice.length" @click="local = !local">
+          <HardDrive />仅本机<Check class="checked" v-if="local" />
+        </button>
+        <hr />
+        <button @click="toggle('shelfByTitle')">
+          <Clock3 v-if="options.shelfByTitle" /><ArrowDownAZ v-else />
+          {{ options.shelfByTitle ? '按最近阅读排序' : '按书名排序' }}
+        </button>
+        <button @click="toggle('shelfList')">
+          <LayoutGrid v-if="list" /><List v-else />{{ list ? '切换为网格' : '切换为列表' }}
+        </button>
+        <button v-if="books.length" @click="managing = true"><ListChecks />管理书籍</button>
+        <hr />
+        <button v-if="!preview" @click="me ? router.push('/profile/' + me.id) : signedIn()">
+          <CircleUserRound />{{ me?.name || '登录' }}
+        </button>
+        <button v-if="!preview" @click="signedIn() && router.push('/messages')">
+          <Bell />消息<span v-if="unread">({{ unread }})</span>
+        </button>
+        <router-link to="/settings"><Settings />偏好与账号</router-link>
+      </InkMenu>
+    </header>
+    <nav v-if="local || saved || temporary || ui.problem" class="active">
+      <router-link v-if="saved" to="/shelf"><X />收藏</router-link>
+      <button v-if="local" @click="local = false">仅本机<X /></button>
+      <router-link v-if="temporary" to="/settings">临时阅读 · 返回日常书架</router-link>
+      <button v-if="ui.problem && !local" @click="reload">社区未连接 · 重试</button>
+    </nav>
+    <PullRefresh
+      v-model="loading"
+      @refresh="reload"
+      pulling-text="下拉刷新"
+      loosing-text="松开刷新"
+      loading-text="刷新中"
+    >
+      <section class="books" :class="{ list }" v-if="results.length" aria-label="架上图书">
+        <div
+          class="shelf-item"
+          v-for="{ row, to, image, line, full, unread: more, duplicate } in results.slice(0, limit)"
+          :key="(row.device ? 'file' : 'story') + row.id"
+        >
+          <component
+            :is="managing ? 'button' : 'router-link'"
+            class="book"
+            :to="managing ? undefined : to"
+            @contextmenu.prevent="manage(row)"
+            @click="managing && manage(row)"
+          >
+            <BookCover :source="image" :title="row.title" />
+            <span class="caption">
+              <strong>{{ row.title }}</strong>
+              <small v-if="duplicate || managing">{{ row.device ? '本机' : row.author }}</small>
+              <small v-if="line" class="location"
+                ><span>{{ list ? full : line }}</span>
+                <i v-if="more" :aria-label="more + ' 章未读'">{{ list ? more + ' 章未读' : '' }}</i>
+              </small>
+            </span>
+          </component>
+          <button v-if="list && !managing" :aria-label="'管理《' + row.title + '》'" @click="manage(row)">
+            <Ellipsis />
+          </button>
+        </div>
+      </section>
+      <template v-else-if="loaded && (ui.ready || ui.problem || local || query)">
+        <div v-if="query" class="empty">没有找到这本书</div>
+        <div v-else-if="saved" class="empty">
+          还没有收藏的作品
+          <router-link class="find" to="/"><BookOpen />去找书</router-link>
+        </div>
+        <section v-else class="start">
+          <button class="action" @click="localShelf.open()"><FileInput />导入本机书籍</button>
+          <div class="row">
+            <h2 v-if="samples.length">试读</h2>
+            <router-link class="find" to="/"><BookOpen />去找书</router-link>
+          </div>
+          <div class="books" v-if="samples.length">
+            <router-link v-for="w in samples" :key="w.id" :to="startReading(w).link">
+              <BookCover :title="w.title" :source="w.cover || selection(w)?.image" />
+              <span class="caption"
+                ><strong>{{ w.title }}</strong></span
+              >
+            </router-link>
+          </div>
+        </section>
+      </template>
+      <button v-if="limit < results.length" class="listing quiet" @click="limit += 24">
+        更多书籍<ChevronDown />
+      </button>
+    </PullRefresh>
+  </main>
+</template>
+<style scoped>
+.shelf .bar {
+  height: calc(64px + var(--safe-top));
+  padding-inline: var(--gutter) calc(var(--gutter) - 11px);
+}
+.shelf h1 {
+  font: 760 27px/1.35 var(--book-type);
+}
+.shelf .start .action {
+  display: flex;
+  margin: clamp(36px, 9svh, 100px) auto;
+  border-radius: 24px;
+  padding-inline: 20px;
+}
+.start .row {
+  margin-inline: var(--gutter);
+  padding-top: 10px;
+  border-top: 1px solid var(--hairline-soft);
+}
+.start h2 {
+  font: 720 20px/1.4 var(--book-type);
+}
+.start .find {
+  color: var(--text-secondary);
+  font-size: 13px;
+  margin-left: auto;
+}
+.shelf .searchbox {
+  min-width: 0;
+  flex: 1;
+}
+.books {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 24px clamp(12px, 3.6vw, 18px);
+  padding: 12px var(--gutter) 30px;
+}
+.shelf-item .book,
+.caption {
+  display: block;
+  min-width: 0;
+  text-align: left;
+  padding: 0;
+}
+.caption {
+  margin-top: 9px;
+}
+.caption strong {
+  display: -webkit-box;
+  text-wrap: balance;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  font-weight: 540;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.caption small {
+  display: block;
+  margin-top: 3px;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.caption .location {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+}
+.location i {
+  font-style: normal;
+  flex-shrink: 0;
+}
+.books:not(.list) .location span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.books:not(.list) i {
+  height: 6px;
+  width: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.books.list {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
+}
+.list .caption {
+  margin: 0;
+}
+.list strong {
+  display: block;
+  font-size: 16px;
+}
+.list small {
+  font-size: 13px;
+}
+.list .shelf-item {
+  display: flex;
+  align-items: center;
+}
+.list .shelf-item .book {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 58px minmax(0, 1fr);
+  align-items: center;
+  gap: 15px;
+}
+.list button:not(.book) {
+  margin-right: -10px;
+  color: var(--text-secondary);
+}
+.active {
+  display: flex;
+  padding: 0 var(--gutter);
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.active :is(button, a),
+.find {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 44px;
+  font-size: 14px;
+}
+.active svg {
+  width: 16px;
+}
+</style>

@@ -2,8 +2,10 @@
 
 ## Pinix 社区
 
-- 应用入口与主题在 `src/community/main.js`。阅读流和书架在 `Home.vue`，世界与地图在 `World.vue`、`Atlas.vue`，正文与讨论在 `Reader.vue`、`Comments.vue`。
-- 创作入口为 `Write.vue`。草稿修订、选段试读、公开档案、上传配图分别在 `useDraft.js`、`Trial.vue`、`ArchiveEditor.vue` 和 `DraftMedia.vue`。
+- 入口 `src/community/main.js`，导航 `Community.vue`、`dock.js`，主题 `community.css`，浮层 `Sheet.vue`。推荐见 `Home.vue`、`FrontIssue.vue`，书架见 `Bookshelf.vue`、`reading/DeviceShelf.vue`。
+- 世界选书和已读范围见 `ReadingMoments.vue`。正文资料和世界共用 `WorldScene.vue`。地点、图册和人物事件分别见 `SceneMap.vue`、`SceneGallery.vue`、`WorldRecord.vue`。底图及标注在 `Atlas.vue`、`atlasLabels.js`。
+- 正文、回读定位、段评见 `Reader.vue`、`useReaderViewport.js`、`Comments.vue`。可见范围和资料关联见 `community/content.mjs`、`community/readingReferences.mjs`。
+- 私稿见 `writing/Library.vue`、`writing/Manuscript.vue`、`writing/ManuscriptDock.vue`。社区投稿见 `Write.vue`、`useDraft.js`、`Trial.vue`、`ArchiveEditor.vue` 和 `DraftMedia.vue`。
 - 服务见 `community/server/`，隔离验收见 `community/scripts/`，使用步骤见[阅读与创作](community.md)。
 
 > 目标是快速找到行为负责人，不在这里复述实现细节。

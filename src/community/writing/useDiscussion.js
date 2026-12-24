@@ -5,6 +5,10 @@ import { followUp } from '../../services/writing/discussion'
 import { sketchPassage } from '../../services/writing/sceneSketch'
 import { me, sessionScope } from '../state'
 
+// Unsent questions stay in memory, scoped to the active account and manuscript.
+// Never restore attachments, model credentials or a previous source selection.
+const pendingQuestions = new Map()
+
 export function useDiscussion(props) {
   const { chapter, selection, session } = props
   const passage = chapter ? sketchPassage(chapter, selection) : selection
@@ -43,17 +47,42 @@ export function useDiscussion(props) {
   const carry = ref(!props.inline)
   const reply = shallowRef()
   const messages = shallowRef([])
+  const lookups = shallowRef(new Map())
   const pending = ref('')
   const processing = ref(false)
   const saving = ref(false)
   const issue = ref('')
   const loading = ref(false)
   const target = props.standalone ? 'writing' : chapter?.seq ? chapter.key : null
-  const account = computed(() => (me.value ? sessionScope() : ''))
+  const account = computed(() => (me.value || session.models.selected?.personal ? sessionScope() : ''))
+  if (props.inline && chapter) {
+    let key = JSON.stringify([sessionScope(), chapter.key])
+    question.value = pendingQuestions.get(key) || ''
+    watch(
+      sessionScope,
+      (owner, previous) => {
+        // The first quota refresh can identify the writer after they start typing.
+        const keep =
+          previous.endsWith(':guest') && previous.slice(0, -5) === owner.slice(0, owner.lastIndexOf(':') + 1)
+        if (keep) pendingQuestions.delete(key)
+        key = JSON.stringify([owner, chapter.key])
+        if (keep && question.value) pendingQuestions.set(key, question.value)
+        else question.value = pendingQuestions.get(key) || ''
+      },
+      { flush: 'sync' },
+    )
+    watch(
+      question,
+      (value) => {
+        if (value) pendingQuestions.set(key, value)
+        else pendingQuestions.delete(key)
+      },
+      { flush: 'sync' },
+    )
+  }
   const quota = computed(() => (frame.value ? session.quota?.vision : session.quota))
   const requiresKey = computed(() => quota.value?.byok && !quota.value.free)
-  // An explicit follow-up in the dock carries this exchange, not earlier selections.
-  const history = computed(() => followUp(props.inline && reply.value ? [reply.value] : messages.value))
+  const history = computed(() => followUp(messages.value))
   const sending = computed(() => session.sending || saving.value)
   const allowed = computed(
     () =>
@@ -77,9 +106,11 @@ export function useDiscussion(props) {
         cancelled = true
       })
       reply.value = null
-      if (previous) {
+      lookups.value = new Map()
+      if (previous && previous !== sessionScope()) {
         carry.value = !props.inline
-        frame.value = pending.value = question.value = issue.value = ''
+        frame.value = pending.value = issue.value = ''
+        if (!chapter || !props.inline) question.value = ''
         quote.value = null
         attached.value = picked.value = []
       }
@@ -88,7 +119,14 @@ export function useDiscussion(props) {
       if (!loading.value) return
       try {
         const turns = await library.discussion(owner, target)
-        if (!cancelled) messages.value = turns
+        if (!cancelled) {
+          messages.value = turns
+          const resume = props.intent?.turnId && turns.find((t) => t.id === props.intent.turnId)
+          if (resume) {
+            reply.value = { ...resume, excerpts: [] }
+            carry.value = true
+          }
+        }
       } catch (e) {
         if (!cancelled) issue.value = '读取本机对话失败。' + e.message
       } finally {
@@ -117,6 +155,7 @@ export function useDiscussion(props) {
       if (owner === account.value) {
         messages.value = []
         reply.value = null
+        lookups.value = new Map()
       }
       issue.value = ''
     } catch (e) {
@@ -130,6 +169,35 @@ export function useDiscussion(props) {
     if (!session.quota) return session.prepare()
     const owner = account.value
     const prompt = question.value.trim()
+    const destination = session.destination
+    const prior = carry.value ? history.value : []
+    if (
+      destination &&
+      prior.length &&
+      messages.value.slice(-prior.length).some((m) => m.destination !== destination)
+    ) {
+      processing.value = true
+      try {
+        const label = quota.value.provider || quota.value.model
+        await showConfirmDialog({
+          title: '带上之前的对话？',
+          message:
+            '将把最近 ' +
+            prior.length +
+            ' 轮问答发给 ' +
+            label +
+            '。\n' +
+            prior.map((t) => '「' + t.question.slice(0, 26) + '」').join('\n'),
+          confirmButtonText: '继续发送',
+          cancelButtonText: '返回',
+        })
+      } catch {
+        return
+      } finally {
+        processing.value = false
+      }
+      if (!live || !allowed.value || owner !== account.value || session.destination !== destination) return
+    }
     const sources = picked.value.map((i) => session.evidence.sources[i])
     if (quote.value) sources.push({ passage: quote.value })
     const picture = frame.value.split(',')[1]
@@ -141,7 +209,7 @@ export function useDiscussion(props) {
         nearby.filter((item) => attached.value.includes(item.side)).map((item) => [item.side, item.text]),
       ),
       quote: quote.value?.quote || '',
-      history: carry.value ? history.value : [],
+      history: prior,
     }
     const previous = reply.value
     reply.value = null
@@ -161,6 +229,9 @@ export function useDiscussion(props) {
       question: prompt,
       answer: result.text,
       model: result.model,
+      provider: result.provider,
+      destination,
+      usage: result.usage,
       tokens: result.tokens,
       elapsedMs: result.elapsedMs,
       inputChars: result.inputChars,
@@ -168,6 +239,11 @@ export function useDiscussion(props) {
     }
     const last = messages.value.at(-1)?.id
     messages.value = [...messages.value, turn].slice(-20)
+    if (result.lookup?.records.length) {
+      lookups.value.set(turn.id, result.lookup)
+      for (const id of lookups.value.keys())
+        if (!messages.value.some((m) => m.id === id)) lookups.value.delete(id)
+    }
     // Review what was sent without adding the manuscript or picture to the saved thread.
     if (props.inline) {
       const excerpts = [
@@ -180,7 +256,7 @@ export function useDiscussion(props) {
           .map((s) => [s.payload.kind === 'fact' ? '事实' : '人物所知', s.payload.text]),
         ...input.history.map((t) => [t.question, t.answer]),
       ].filter(([, text]) => text)
-      reply.value = { ...turn, excerpts, picture: frame.value }
+      reply.value = { ...turn, excerpts, lookup: lookups.value.get(turn.id), picture: frame.value }
     }
     carry.value = true
     question.value = frame.value = ''
@@ -209,6 +285,12 @@ export function useDiscussion(props) {
     }
   }
   return {
+    lookup: computed({
+      get: () => session.lookup,
+      set: (value) => {
+        session.lookup = value
+      },
+    }),
     here,
     nearby,
     attached,
@@ -219,6 +301,7 @@ export function useDiscussion(props) {
     picked,
     carry,
     messages,
+    lookups,
     reply,
     pending,
     processing,

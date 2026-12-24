@@ -177,6 +177,10 @@ function addChapter() {
   panel.value = ''
 }
 function preview() {
+  if (draft.value.kind === 'discussion' && !draft.value.title.trim()) {
+    const first = draft.value.chapters[0].body.trim().match(/^[^。！？!?\n]+[。！？!?]?/u)?.[0]
+    if (first) draft.value.title = Array.from(first).slice(0, 36).join('')
+  }
   if (stalePicture.value) {
     notice('请重新选择插图所在的段落。')
     panel.value = 'media'
@@ -297,7 +301,7 @@ function merge() {
         aria-label="作品标题"
         v-model="draft.title"
         maxlength="160"
-        placeholder="标题"
+        :placeholder="draft.kind === 'discussion' ? '标题（留空取正文首句）' : '标题'"
         autocomplete="off"
       />
       <input
@@ -609,7 +613,7 @@ function merge() {
   line-height: 1.9;
 }
 .manuscript {
-  min-height: calc(100dvh - var(--bar-height) - env(safe-area-inset-bottom));
+  min-height: calc(100dvh - var(--bar-height) - var(--safe-bottom));
   display: flex;
   flex-direction: column;
 }
@@ -686,7 +690,7 @@ function merge() {
   align-items: center;
   gap: 8px;
   border-top: 1px solid var(--hairline-soft);
-  padding: 4px var(--gutter) env(safe-area-inset-bottom);
+  padding: 4px var(--gutter) var(--safe-bottom);
   font-size: 14px;
   background: var(--surface-workbench);
   position: sticky;

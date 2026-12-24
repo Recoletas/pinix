@@ -1,6 +1,6 @@
 // A textarea stops painting its selection when the question field takes focus.
 // Measure the native text wrapping once and paint only the selected lines as a
-// scrolling background. Keep one editable control, native IME and undo stack.
+// scrolling background. Keep a single manuscript control and the native IME.
 function measure(input, { start, end }) {
   const style = getComputedStyle(input)
   const mirror = document.createElement('div')

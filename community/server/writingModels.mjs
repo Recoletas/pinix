@@ -4,6 +4,8 @@ import { readCompletionStream } from '../../shared/pinaxCompletionStream.js'
 import { z } from 'zod'
 import { env, check } from './database.mjs'
 import { availableModels } from './visualModels.mjs'
+import { bookTools, lookupInstruction } from '../bookTools.mjs'
+import { collect, requestBody, usageOf } from '../modelProtocol.mjs'
 
 // URLs and secrets belong to the operator. Phones can only select a published profile.
 const localHost = (url) => ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)
@@ -22,6 +24,7 @@ function endpoint(value) {
 const runtime = env.PINIX_PINAX_ENDPOINT && endpoint(env.PINIX_PINAX_ENDPOINT)
 const byok = env.PINIX_ALLOW_BYOK !== 'false'
 const profile = z.strictObject({
+  tools: z.boolean().optional(),
   id: z.string().regex(/^[a-z0-9_-]{1,64}$/u),
   name: z.string().trim().min(1).max(80).optional(),
   provider: z
@@ -87,6 +90,7 @@ export function writingCatalog(usage) {
     name: item.name || item.model,
     model: item.model,
     local: localHost(item.url),
+    tools: item.tools ?? (!runtime || localHost(item.url)),
     byok: item.personal,
     provider: item.personal ? item.url.origin : item.url.hostname,
     ...allowance(usage, item),
@@ -141,9 +145,45 @@ export async function modelHealth({ signal }) {
   return status
 }
 
+// The kit completion endpoint is text-only. Structured tool turns use the
+// operator's published API, with explicit opt-in for non-local kit profiles.
+async function toolStep(selected, config, input, signal, messages) {
+  check(
+    selected.tools ?? (!runtime || localHost(selected.url)),
+    '此服务只提供文字回复，请改用手动引用。',
+    422,
+  )
+  const anthropic = selected.api === 'anthropic-messages'
+  messages[0].content += '\n' + lookupInstruction
+  const body = requestBody(config, [...messages, ...input.lookup], {
+    anthropic,
+    stream: false,
+    tools: bookTools,
+    maxOutput: 1200,
+  })
+  const response = await fetch(selected.url, {
+    method: 'POST',
+    signal,
+    redirect: 'error',
+    headers: {
+      'Content-Type': 'application/json',
+      ...(anthropic
+        ? { 'anthropic-version': '2023-06-01', 'x-api-key': config.apiKey }
+        : { Authorization: 'Bearer ' + config.apiKey }),
+    },
+    body: JSON.stringify(body),
+  })
+  check(response.ok, '本次工具请求未完成，请核对模型是否支持工具调用。', 502)
+  const collector = collect(anthropic)
+  collector.accept(await response.json())
+  const result = collector.finish()
+  return { ...result, tokens: result.usage?.totalTokens }
+}
+
 export async function completeText({ selected, config, input, signal, messages, onDelta }) {
   // The desktop kernel would otherwise use its global model, which can be a paid provider.
   check(config?.model === selected.model, '本次未指定所选模型。', 409)
+  if (input.lookup) return toolStep(selected, config, input, signal, messages)
   const temperature =
     input.mode === 'check'
       ? 0
@@ -191,5 +231,6 @@ export async function completeText({ selected, config, input, signal, messages, 
     '模型回复不完整，原文保持不变。',
     502,
   )
-  return { text, tokens: (runtime ? result.usage?.totalTokens : result.usage?.total_tokens) || null }
+  const usage = runtime ? result.usage : usageOf(result.usage, false)
+  return { text, usage, tokens: usage?.totalTokens || null }
 }

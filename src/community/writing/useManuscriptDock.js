@@ -67,7 +67,7 @@ export function useManuscriptDock({
     loading.value = true
     try {
       if (!(await flush()) || input.value !== el || composing.value) return
-      if (target.value !== previous || (intent && !open.value)) return
+      if (target.value !== previous || (intent && !intent.turnId && !open.value)) return
       const selection = { start: el.selectionStart, end: el.selectionEnd }
       target.value = { serial: ++serial, row: entry.value, selection, intent }
       track()
@@ -106,7 +106,7 @@ export function useManuscriptDock({
   }
   async function apply(item) {
     if (!matchesDock()) throw Error('原文或选区已变动，请重新选取。')
-    await applyTrial(item, target.value.selection)
+    await applyTrial(item)
     dismiss()
   }
   return {

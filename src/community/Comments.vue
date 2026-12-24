@@ -7,10 +7,11 @@ import Sheet from './Sheet.vue'
 const props = defineProps({
   row: Object,
   paragraph: Number,
+  subject: String,
   focusComment: { type: String, default: '' },
   show: Boolean,
 })
-const emit = defineEmits(['close', 'reload'])
+const emit = defineEmits(['close', 'closed', 'reload', 'position'])
 const commentRefs = new Map()
 const body = ref(''),
   reply = ref(null),
@@ -20,9 +21,18 @@ const body = ref(''),
   busy = ref(false),
   target = ref(null),
   reason = ref('')
+const authorOnly = ref(false)
+const items = computed(() => props.row.comments.filter((c) => c.paragraph === props.paragraph))
+const byAuthor = (message) => !message.folded && message.authorId === props.row.authorId
+const canFilter = computed(
+  () => props.subject && items.value.some(byAuthor) && items.value.some((m) => !m.folded && !byAuthor(m)),
+)
 const threads = computed(() => {
-  const items = props.row.comments.filter((c) => c.paragraph === props.paragraph)
-  return items.filter((c) => !c.reply).map((c) => [c, ...items.filter((r) => r.reply === c.id)])
+  const groups = items.value
+    .filter((c) => !c.reply)
+    .map((c) => [c, ...items.value.filter((r) => r.reply === c.id)])
+  if (!canFilter.value || !authorOnly.value) return groups
+  return groups.map((group) => group.filter(byAuthor)).filter((group) => group.length)
 })
 const fragment = computed(() => props.row.paragraphs[props.paragraph])
 watch(
@@ -30,21 +40,39 @@ watch(
   async ([on, focusId]) => {
     if (on) {
       target.value = null
+      authorOnly.value = false
       reply.value = null
       body.value = ''
       spoilerAt.value = ''
       quote.value = false
       if (focusId) {
         await nextTick()
-        commentRefs.get(focusId)?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+        commentRefs.get(focusId)?.scrollIntoView({ block: 'center' })
       }
     }
   },
   { immediate: true },
 )
-function answer(parent, comment) {
+function close() {
+  if (target.value) {
+    target.value = null
+    return
+  }
+  const visible =
+    props.subject &&
+    items.value.findLast((c) => {
+      const element = commentRefs.get(c.id)
+      if (c.folded || !element) return false
+      const rect = element.getBoundingClientRect()
+      const panel = element.closest('.scroll').getBoundingClientRect()
+      return rect.bottom > panel.top && rect.top < panel.bottom
+    })
+  if (visible) emit('position', visible.id)
+  emit('close')
+}
+function answer(comment) {
   if (!signedIn()) return
-  reply.value = parent
+  reply.value = comment.reply ? items.value.find((m) => m.id === comment.reply) : comment
   body.value = '@' + comment.author + ' '
   nextTick(() => input.value?.focus())
 }
@@ -94,8 +122,14 @@ async function moderate(action) {
     :show="props.show"
     stretch
     :title="target ? '管理评论' : fragment ? '段评' : '讨论'"
-    @close="target ? (target = null) : emit('close')"
+    @close="close"
+    @closed="emit('closed')"
   >
+    <template #heading v-if="!target && canFilter">
+      <button class="author-filter" :aria-pressed="authorOnly" @click="authorOnly = !authorOnly">
+        {{ authorOnly ? '看全部' : '只看楼主' }}
+      </button>
+    </template>
     <template v-if="target">
       <form class="stack" @submit.prevent="moderate('report')">
         <button
@@ -113,23 +147,26 @@ async function moderate(action) {
       </form>
     </template>
     <template v-else>
+      <h3 v-if="subject" class="subject">{{ subject }}</h3>
       <section v-if="!threads.length" class="quiet">还没有人留言。</section>
       <section v-for="thread in threads" :key="thread[0].id" class="thread">
         <div
           v-for="msg in thread"
           :key="msg.id"
           :ref="(el) => (el ? commentRefs.set(msg.id, el) : commentRefs.delete(msg.id))"
-          :class="{ reply: msg.reply, focused: props.focusComment === msg.id }"
+          :class="{ reply: msg.reply && thread[0] !== msg, focused: props.focusComment === msg.id }"
         >
           <div v-if="msg.folded" class="quiet folded">涉及未读章节，已折叠</div>
           <template v-else>
             <div class="row">
-              <router-link :to="'/profile/' + msg.authorId" class="muted">{{ msg.author }}</router-link>
+              <router-link :to="'/profile/' + msg.authorId" class="muted"
+                >{{ msg.author }}<small v-if="subject && byAuthor(msg)">楼主</small></router-link
+              >
               <button aria-label="管理评论" @click="signedIn() && (target = msg)"><Ellipsis /></button>
             </div>
             <blockquote v-if="msg.quote">{{ fragment }}</blockquote>
             <p>{{ msg.text }}</p>
-            <button class="quiet" @click="answer(thread[0], msg)"><CornerDownRight />回复</button>
+            <button class="quiet" @click="answer(msg)"><CornerDownRight />回复</button>
           </template>
         </div>
       </section>
@@ -150,10 +187,17 @@ async function moderate(action) {
             回复 {{ reply.author }} <X />
           </button>
           <label v-else-if="fragment"><input type="checkbox" v-model="quote" /> 引用原句</label>
-          <span v-else>可用 @ 提醒读者</span>
-          <select class="simple" v-if="props.row.chapters.length > 1" v-model="spoilerAt" aria-label="剧透标记">
+          <span v-else-if="!subject">可用 @ 提醒读者</span>
+          <select
+            class="simple"
+            v-if="props.row.chapters.length > 1"
+            v-model="spoilerAt"
+            aria-label="剧透标记"
+          >
             <option value="">无后文剧透</option>
-            <option v-for="(c, i) in props.row.chapters" :value="c.id" :key="c.id">涉及第 {{ i + 1 }} 章</option>
+            <option v-for="(c, i) in props.row.chapters" :value="c.id" :key="c.id">
+              涉及第 {{ i + 1 }} 章
+            </option>
           </select>
         </div>
         <div class="row">
@@ -176,6 +220,24 @@ async function moderate(action) {
   </Sheet>
 </template>
 <style scoped>
+.author-filter {
+  width: auto;
+  font-size: 14px;
+  color: var(--text-secondary);
+  flex: none;
+}
+.thread .muted small {
+  display: inline;
+  margin-left: 7px;
+  font-size: 12px;
+}
+.subject {
+  font: 600 18px/1.5 var(--book-type);
+  margin: 6px 0 14px;
+}
+.compose .row:empty {
+  display: none;
+}
 .thread {
   border-bottom: 1px solid var(--hairline-soft);
   padding-right: 5px;

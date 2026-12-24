@@ -1,11 +1,12 @@
 import { visiblePictures } from '@pinax/core/contracts/communityPictures'
 import { samplePlates, editions as samples } from '../sampler.mjs'
-import { acl, archiveAt, readerArchive, discoveryFields, summary, readKey } from '../content.mjs'
+import { readingReferences } from '../readingReferences.mjs'
+import { acl, archiveAt, readerArchive, chapterWindow, discoveryFields, summary, readKey } from '../content.mjs'
 import { check, rows, one } from './database.mjs'
 import { fileLink } from './media.mjs'
 import { entityIndex } from './discovery.mjs'
 
-const editionsSql = `SELECT w.id,w.owner AS "authorId",w.world_id AS world, w.current_version=e.id AS head, w.hidden,w.featured,
+const editionsSql = `SELECT w.id,w.owner AS "authorId",w.world_id AS world, w.current_version=e.id AS head, (w.hidden OR w.withdrawn_at IS NOT NULL) AS hidden,w.featured,
  r.name AS author,r.sample,e.id AS version,e.base_snapshot_id AS "baseVersion",e.published_at AS date,e.payload
  FROM works w JOIN editions e ON e.work_id=w.id JOIN readers r ON r.id=w.owner ORDER BY e.published_at DESC`
 const credit = ({ id, version, title, author, authorId }) => ({ id, version, title, author, authorId })
@@ -19,7 +20,7 @@ export function editionFrom({ payload, ...row }) {
   }
   return item
 }
-export async function catalog(db, req) {
+export async function catalog(db, req, range) {
   const editions = await rows(db, editionsSql)
   const entities = await entityIndex(db)
   const scenes = await rows(
@@ -99,8 +100,15 @@ export async function catalog(db, req) {
   }
   const positions = Object.fromEntries(savedPositions.map((p) => [p.id, p]))
   const read = (item, at) => Boolean(progress[readKey(item, at)])
-  // Authors can see all of their chapters before reading them.
-  const seen = (item, at) => read(item, at) || req.user?.id === item.authorId
+  // An explicit rereading limit also applies to the author's own branches.
+  const root = range && versions.get(range.version)
+  if (range) check(root?.id === range.id && root.world === root.id && read(root, range.chapter))
+  const window = range && chapterWindow(root, read, [range.chapter])
+  const seen = (item, at) => {
+    if (range && item.id === range.id)
+      return window.seen(root, at) && sameChapter(root.id, root.version, item.version, at)
+    return read(item, at) || req.user?.id === item.authorId
+  }
   const blocks = relations.filter((r) => r.verb === 'block')
   const blocked = (type, id) => blocks.some((r) => r.type === type && r.id === id)
   const blockedTags = new Set(blocks.filter((r) => r.type === 'tag').map((r) => r.id))
@@ -153,7 +161,9 @@ export async function catalog(db, req) {
     const ancestor = parent(row)
     if (!ancestor || ancestor.id !== row.parent.id || !allowed(ancestor) || muted(heads.get(ancestor.id)))
       return false
-    if (req.user?.id === row.authorId) return true
+    if (!range && req.user?.id === row.authorId) return true
+    const point = byScene.get(row.version)
+    if (range && point && !seen(ancestor, point.chapter)) return false
     if (row.parent.chapter && !seen(ancestor, row.parent.chapter)) return false
     if (
       row.parent.placement &&
@@ -185,13 +195,24 @@ export async function catalog(db, req) {
       objects: view.objects.map((o) => ({ ...o, visual: visualMap.get(o.id) || '' })),
     }
   }
-  function archive(row) {
-    const view = withVisual(row, readerArchive(row, seen, (id) => fileLink(id, row, true)))
-    view.map = fileLink(view.map, row)
-    return view
+  function archive(row, at) {
+    if (at) check(row.id === row.world && row.chapters.some((c) => c.id === at && seen(row, at)))
+    const canRead = at ? chapterWindow(row, seen, [at]).seen : seen
+    return publicArchive(row, canRead)
   }
-  function card(row) {
-    const selected = summary(detail(row), discovery(row), seen, read)
+  function publicArchive(root, canRead) {
+    return withVisual(root, readerArchive(root, canRead, (id, small) => fileLink(id, root, small)))
+  }
+  function card(row, chapter) {
+    let fields
+    if (chapter) {
+      const root = versions.get(row.baseVersion)
+      const scope = originWindow(row, chapter)
+      const here = chapterWindow(row, seen, [chapter])
+      fields = discoveryFields(row, root, archiveAt(root, scope.seen).objects,
+        (id) => scope.seen(root, id), (id) => here.seen(row, id))
+    }
+    const selected = summary(detail(row), fields || discovery(row), seen, read)
     const point = plot(row)
     if (point) selected.plot = { kind: point.kind, chapter: point.chapter, paragraph: point.paragraph }
     selected.featured = row.head && row.featured
@@ -203,32 +224,24 @@ export async function catalog(db, req) {
     }
     return selected
   }
+  function originWindow(row, chapter) {
+    const root = versions.get(row.baseVersion)
+    const limits = [
+      row.id === root.id ? chapter : '',
+      ...chain(row).concat(row).flatMap((w) => [w.at, w.parent?.id === root.id ? w.parent.chapter : '']),
+    ].filter(Boolean)
+    for (const id of limits) {
+      check(root.chapters.some((c) => c.id === id), '分支起点不属于该原作版本。', 400)
+    }
+    return chapterWindow(root, seen, limits)
+  }
   function atOrigin(row, at, chapter) {
     const root = versions.get(row.baseVersion)
-    let last = root.chapters.length - 1
-    for (const limit of [
-      row.id === root.id ? chapter : '',
-      ...chain(row)
-        .concat(row)
-        .flatMap((w) => [w.at, w.parent?.id === root.id ? w.parent.chapter : '']),
-    ].filter(Boolean)) {
-      const i = root.chapters.findIndex((c) => c.id === limit)
-      check(i >= 0, '分支起点不属于该原作版本。', 400)
-      last = Math.min(i, last)
-    }
-    // Keep the selectable read chapters separate from the selected reference cutoff.
-    const chapters = root.chapters.slice(0, last + 1).filter((c) => seen(root, c.id))
-    if (at) {
-      const selected = root.chapters.findIndex((c) => c.id === at)
-      check(selected >= 0, '参考章不属于该原作版本。', 400)
-      last = Math.min(last, selected)
-    }
-    const range = new Set(root.chapters.slice(0, last + 1).map((c) => c.id))
-    const view = withVisual(
-      root,
-      archiveAt(root, (work, id) => range.has(id) && seen(work, id)),
-    )
-    return { ...view, chapters }
+    const scope = originWindow(row, chapter)
+    // The writer's reference selector still lists other eligible chapters.
+    if (at) check(root.chapters.some((c) => c.id === at), '参考章不属于该原作版本。', 400)
+    const visible = at ? chapterWindow(root, scope.seen, [at]).seen : scope.seen
+    return { ...withVisual(root, archiveAt(root, visible)), chapters: scope.chapters }
   }
   function forAuthor(row, at, actor, chapter) {
     const view = atOrigin(row, at, chapter)
@@ -247,8 +260,9 @@ export async function catalog(db, req) {
     delete view.map
     return view
   }
-  function pictures(row, chapter) {
-    return visiblePictures(row, chapter, seen, atOrigin(row).objects)
+  function pictures(row, chapter, reading = false) {
+    const canRead = reading ? chapterWindow(row, seen, [chapter]).seen : seen
+    return visiblePictures(row, chapter, canRead, atOrigin(row, '', reading ? chapter : '').objects)
   }
   function referencePictures(row, chapter, at, actor) {
     const policy = detail(row).policy
@@ -274,158 +288,11 @@ export async function catalog(db, req) {
       now.some((head) => head.placement === pic.placement && head.id === pic.id),
     )
   }
-  function references(row, media, chapterId = '', chapterPassages = null, currentParagraphs = []) {
+  function references(row, media, chapter = '', passages = null, paragraphs = []) {
     const root = versions.get(row.baseVersion)
-    const { objects, facts, map } =
-      row.id === root.id ? withVisual(root, archiveAt(root, seen)) : atOrigin(row, '', chapterId)
-    const order = new Map(root.chapters.map((ch, i) => [ch.id, i]))
-    const currentOrder =
-      row.id === root.id && chapterId
-        ? (order.get(chapterId) ?? root.chapters.length - 1)
-        : root.chapters.length - 1
-    // Filter objects/facts to <= currentChapter for original works so reading Ch 1 never spoils Ch 2 even if Ch 2 was read before.
-    const inScope = (at) => !at || !order.has(at) || order.get(at) <= currentOrder
-    const scopedObjects = objects.filter((o) => inScope(o.at))
-    const scopedObjectIds = new Set(scopedObjects.map((o) => o.id))
-    const scopedFacts = facts.filter(
-      (f) => inScope(f.at) && scopedObjectIds.has(f.subject) && (!f.object || scopedObjectIds.has(f.object)),
-    )
-    const termsOf = (o) =>
-      [o.name, ...(o.aliases || [])].filter((t) => typeof t === 'string' && t.trim().length >= 2)
-    const chapterText = currentParagraphs.join('\n')
-    const selected = new Set([...(row.related || []), ...row.characters, ...media.flatMap((m) => m.links)])
-    if (chapterText) {
-      for (const o of scopedObjects) {
-        if (termsOf(o).some((term) => chapterText.includes(term))) selected.add(o.id)
-      }
-    }
-    if (!selected.size) return
-    // Include directly related unlocked objects so clicking a relationship pill inside the drawer always resolves.
-    const expanded = new Set(selected)
-    for (const o of scopedObjects) {
-      if (!selected.has(o.id)) continue
-      for (const rel of o.related || []) if (scopedObjectIds.has(rel)) expanded.add(rel)
-    }
-    for (const f of scopedFacts) {
-      if (selected.has(f.subject) || selected.has(f.object)) {
-        if (scopedObjectIds.has(f.subject)) expanded.add(f.subject)
-        if (f.object && scopedObjectIds.has(f.object)) expanded.add(f.object)
-      }
-    }
-    const linked = scopedObjects
-      .filter((o) => expanded.has(o.id))
-      .sort((a, b) => (order.get(a.at) ?? -1) - (order.get(b.at) ?? -1))
-    const byId = new Map(scopedObjects.map((o) => [o.id, o.name]))
-    const chapterTitleMap = new Map(root.chapters.map((ch) => [ch.id, ch.title]))
-    // Collect visible public pictures from the root world linked to any expanded object.
-    const objectPictures = new Map()
-    for (const ch of root.chapters) {
-      if (!inScope(ch.id)) continue
-      for (const pic of visiblePictures(root, ch.id, seen, scopedObjects)) {
-        for (const oid of pic.links || []) {
-          if (!expanded.has(oid)) continue
-          if (!objectPictures.has(oid)) objectPictures.set(oid, [])
-          const list = objectPictures.get(oid)
-          if (!list.some((p) => p.placement === pic.placement)) {
-            list.push({
-              placement: pic.placement,
-              caption: pic.caption || '',
-              chapter: pic.chapter || ch.id,
-              after: pic.after,
-              url: fileLink(pic.id, root),
-            })
-          }
-        }
-      }
-    }
-    // Build prior passage mentions & character itinerary from already-read chapters up to currentChapter.
-    const placeObjects = scopedObjects.filter((o) => o.kind === 'place')
-    const scanMentions = (o) => {
-      const seenLoc = new Set()
-      const list = []
-      const pushLine = (chId, paraIdx, quote) => {
-        const k = chId + ':' + paraIdx
-        if (seenLoc.has(k) || !inScope(chId)) return
-        seenLoc.add(k)
-        const places =
-          o.kind === 'person'
-            ? placeObjects
-                .filter((pl) => termsOf(pl).some((term) => quote.includes(term)))
-                .map((pl) => ({ id: pl.id, name: pl.name }))
-            : []
-        list.push({
-          chapter: chId,
-          chapterTitle: chapterTitleMap.get(chId) || '',
-          paragraph: paraIdx,
-          quote: Array.from(quote).slice(0, 96).join('') + (quote.length > 96 ? '…' : ''),
-          places,
-        })
-      }
-      for (const line of o.passages || []) {
-        if (seen(root, line.chapter) || (row.id === root.id && line.chapter === chapterId)) {
-          pushLine(line.chapter, line.paragraph, line.quote)
-        }
-      }
-      if (chapterPassages) {
-        const terms = termsOf(o)
-        if (terms.length) {
-          for (const ch of root.chapters) {
-            if (!inScope(ch.id)) break
-            const paras = chapterPassages.get(ch.id)
-            if (!paras) continue
-            for (let i = 0; i < paras.length && list.length < 10; i++) {
-              if (terms.some((term) => paras[i].includes(term))) pushLine(ch.id, i, paras[i])
-            }
-            if (list.length >= 10) break
-          }
-        }
-      }
-      return list.sort(
-        (a, b) => (order.get(a.chapter) ?? 0) - (order.get(b.chapter) ?? 0) || a.paragraph - b.paragraph,
-      )
-    }
-    return {
-      id: root.id,
-      version: root.version,
-      title: root.title,
-      chapter: chapterId,
-      map: linked.some((o) => Number.isFinite(o.x)) ? fileLink(map, root) : '',
-      objects: linked.map(({ id, name, aliases, text, visual, at, kind, x, y, related }) => ({
-        id,
-        name,
-        aliases: aliases || [],
-        text,
-        visual: visual || '',
-        at,
-        unlockedHere: Boolean(chapterId && at === chapterId && seen(root, chapterId)),
-        kind,
-        x,
-        y,
-        related: (related || []).filter((rid) => expanded.has(rid)),
-        pictures: objectPictures.get(id) || [],
-        passages: scanMentions({
-          id,
-          name,
-          aliases,
-          kind,
-          passages: scopedObjects.find((x) => x.id === id)?.passages,
-        }),
-      })),
-      facts: scopedFacts
-        .filter((f) => expanded.has(f.subject) || expanded.has(f.object))
-        .sort((a, b) => (order.get(a.at) ?? -1) - (order.get(b.at) ?? -1))
-        .map((f) => ({
-          id: f.id,
-          subject: f.subject,
-          object: f.object,
-          name: byId.get(f.subject),
-          objectName: f.object ? byId.get(f.object) : '',
-          text: f.text,
-          at: f.at,
-          chapterTitle: chapterTitleMap.get(f.at) || '',
-          unlockedHere: Boolean(chapterId && f.at === chapterId && seen(root, chapterId)),
-        })),
-    }
+    const scope = originWindow(row, chapter)
+    const projected = publicArchive(root, scope.seen)
+    return readingReferences({ root, row, chapter, archive: projected, chapters: scope.chapters, media, passages, paragraphs })
   }
   function comments(list) {
     const projected = new Map()
@@ -467,6 +334,7 @@ export async function catalog(db, req) {
     detail,
     chain,
     archive,
+    originWindow,
     forAuthor,
     pictures,
     referencePictures,

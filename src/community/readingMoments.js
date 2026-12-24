@@ -1,7 +1,7 @@
 import { readKey } from '../../community/content.mjs'
 
 // One stop per world. Work only with the public edition and its projected archive.
-export function readingMoments({ feed, worlds, progress }) {
+export function readingMoments({ feed, worlds, progress }, workId, through) {
   const branches = new Map()
   for (const response of feed) {
     if (!response.quotation || !response.parent || !response.plot) continue
@@ -11,12 +11,12 @@ export function readingMoments({ feed, worlds, progress }) {
   }
   const entries = []
   for (const work of feed) {
-    if (work.id !== work.world) continue
+    if (work.id !== work.world || (workId && work.id !== workId)) continue
     const archive = worlds[work.id]
     const objects = archive?.objects || []
-    const completed = work.chapters
-      .filter((c) => c.read)
-      .sort((a, b) => progress[readKey(work, b.id)] - progress[readKey(work, a.id)])
+    const completed = through
+      ? work.chapters.slice(0, work.chapters.findIndex((c) => c.id === through) + 1).filter((c) => c.read).reverse()
+      : work.chapters.filter((c) => c.read).sort((a, b) => progress[readKey(work, b.id)] - progress[readKey(work, a.id)])
     let moment
     for (const chapter of completed) {
       const detail = atChapter(work, chapter.id, archive, branches.get(work.id) || [])

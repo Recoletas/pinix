@@ -49,7 +49,7 @@ export function fileRoutes(router) {
     SELECT e.work_id,e.parent_snapshot_id FROM editions e JOIN lineage l ON e.id=l.parent_snapshot_id
    )
    SELECT CASE WHEN $3 THEN coalesce(i.thumbnail,i.data) ELSE i.data END AS data FROM images i WHERE i.id=$1 AND NOT EXISTS(
-     SELECT 1 FROM lineage l JOIN works w ON l.work_id=w.id WHERE w.hidden
+     SELECT 1 FROM lineage l JOIN works w ON l.work_id=w.id WHERE w.hidden OR w.withdrawn_at IS NOT NULL
    )`,
         [id, version, small],
       )

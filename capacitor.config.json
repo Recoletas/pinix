@@ -1,6 +1,7 @@
 {
   "appId": "dev.pinix.mobile",
   "appName": "Pinix",
+  "loggingBehavior": "none",
   "webDir": "out/mobile",
   "server": {
     "androidScheme": "https"

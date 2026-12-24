@@ -36,10 +36,10 @@ function directConflict(claim, source, people) {
   }
 }
 
-export async function selectedEvidence(world) {
+export async function selectedEvidence(world, matching) {
   const { entries, ctx } = world
   const related = relatedEntries(entries, ctx).filter((i) => i.rank > 0)
-  const chosen = related.map((i) => i.entry)
+  const chosen = matching ?? related.map((i) => i.entry)
   if (!chosen.length) return { sources: [], issues: [] }
   const people = new Map(chosen.map((e) => [keyOf(world, e), e]))
   const { records, known } = await evidenceFor(world, chosen)

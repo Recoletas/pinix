@@ -1,42 +1,44 @@
 <script setup>
-import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
+import {
+  computed,
+  defineAsyncComponent,
+  nextTick,
+  onBeforeUnmount,
+  onMounted,
+  ref,
+  shallowRef,
+  watch,
+} from 'vue'
+import { keyboardVisible } from '../../platform/lifecycle/mobileLifecycle'
+import { isNativePlatform } from '../../platform/runtime'
 import { useRouter } from 'vue-router'
 import {
-  ChevronLeft,
-  ChevronDown,
   Download,
-  Search,
-  Ellipsis,
-  Images,
   MonitorSmartphone,
   Send,
-  BookOpen,
-  MessageSquareText,
-  List,
-  NotebookPen,
-  PenLine,
-  Plus,
   Trash2,
-  Undo2,
-  Redo2,
 } from 'lucide-vue-next'
 import { showConfirmDialog } from 'vant'
-import { defaultWritingTitle } from '../../../shared/writingLanguage'
-import { chapterTitleOrdinal, chineseChapterNumber } from '../../services/writing/writingChapterLabels'
-import { library } from '../../services/writing/privateLibrary'
-import { notice, options } from '../state'
-import { displayDate, locationFor, recent } from './locations'
+import InkIcon from '../InkIcon.vue'
+import ReadingType from '../ReadingType.vue'
+import { useChapterArt } from './useChapterArt'
+import { keyFor, library } from '../../services/writing/privateLibrary'
+import { notice, options, saveOptions } from '../state'
+import { chapterLabel, locationFor, nextChapterTitle } from './locations'
 import { useManuscriptDock } from './useManuscriptDock'
 import { useManuscript } from './useManuscript'
 import { trialEdit } from '../trialText'
 import Sheet from '../Sheet.vue'
+import { showInArchive } from '../worldChoice'
+const CollectNote = defineAsyncComponent(() => import('./CollectNote.vue'))
 import { usePageViewport, useAssistantBack } from '../usePageViewport'
 import './writing.css'
 
-useAssistantBack()
+useAssistantBack(() => (!fromArchive && !fromAssistant) || !!panel.value || open.value)
 const router = useRouter()
 const ReadingOrigin = defineAsyncComponent(() => import('../reading/ReadingOrigin.vue'))
 const FindPassage = defineAsyncComponent(() => import('./FindPassage.vue'))
+const ChapterNotes = defineAsyncComponent(() => import('./ChapterNotes.vue'))
 const WorldLookup = defineAsyncComponent(() => import('./WorldLookup.vue'))
 const ManuscriptDock = defineAsyncComponent(() => import('./ManuscriptDock.vue'))
 const CreativeTools = defineAsyncComponent(() => import('./CreativeTools.vue'))
@@ -57,6 +59,11 @@ const {
   input,
   saving,
   edit,
+  canUndo,
+  canRedo,
+  historyCommand,
+  historyKey,
+  replaceText,
   beforeEdit,
   compositionStart,
   compositionEnd,
@@ -76,7 +83,6 @@ const panel = ref(''),
   loading = ref(false),
   problem = ref('')
 const heads = shallowRef([]),
-  withPhotos = ref(true),
   viewport = usePageViewport(),
   resumeTyping = ref(false)
 const {
@@ -95,13 +101,6 @@ const {
   matchesDock,
   apply,
 } = useManuscriptDock({ input, entry, text, composing, conflict, loading, flush, selectSource, applyTrial })
-const notes = computed(() => {
-  return heads.value
-    .filter((h) => h.kind === 'note' && (!h.ideaBookId || h.ideaBookId === bookId))
-    .sort(
-      (a, b) => Number(b.ideaBookId === bookId) - Number(a.ideaBookId === bookId) || recent(b) - recent(a),
-    )
-})
 const book = computed(() => heads.value.find((h) => h.kind === 'book' && h.id === bookId))
 const chapters = computed(() => {
   const byId = new Map(
@@ -109,14 +108,53 @@ const chapters = computed(() => {
   )
   return book.value?.chapterIds.map((id) => byId.get(id)).filter(Boolean) || []
 })
+const volume = shallowRef()
+const heading = computed(() =>
+  chapterLabel(title.value, (volume.value?.chapterIds.indexOf(chapterId) ?? -1) + 1),
+)
+const { images: art } = useChapterArt(computed(() => (isNote ? null : entry.value)))
+const opener = ref()
+const pictured = ref(false)
+watch(() => art.value[0], () => { pictured.value = false })
+function artLoaded(event) {
+  // A photo arriving after the writer has started cannot move the active line.
+  if (event.target.src === art.value[0] && !focused.value && !input.value.scrollTop) pictured.value = true
+}
+const pastHeading = ref(false)
+let headingHeight = 0
+function positionHeading() {
+  if (!opener.value) return
+  const offset = Math.min(input.value.scrollTop, headingHeight)
+  pastHeading.value = offset >= headingHeight
+  opener.value.style.transform = 'translateY(' + -offset + 'px)'
+}
+// The keyboard or assistant can hide the opener without a scroll event.
+watch(opener, (el, _, cleanup) => {
+  if (!el) return
+  function measure() {
+    headingHeight = el.offsetHeight
+    el.parentElement.style.setProperty('--heading-size', headingHeight + 'px')
+    positionHeading()
+  }
+  measure()
+  const observer = new ResizeObserver(measure)
+  observer.observe(el)
+  cleanup(() => observer.disconnect())
+}, { flush: 'post' })
+function onScroll() {
+  positionHeading()
+  queue(false)
+}
 const panelTitle = computed(
   () =>
     ({
       chapters: book.value?.title || '章节',
       find: '查找正文',
+      type: '正文排版',
       rename: '修改章名',
       new: '新建章节',
-      notes: '插入速记',
+      notes: tool.value?.title || '速记',
+      collect: tool.value?.title || '收为设定',
       more: isNote ? '速记' : '本章',
       pictures: tool.value?.title || '私密参考图',
       world: tool.value?.title || '本书设定',
@@ -128,6 +166,53 @@ const pageStyle = computed(() => ({
   ...viewport.value,
 }))
 
+const focused = ref(false)
+// Android Back dismisses the IME without blurring the textarea.
+const typing = computed(() => focused.value && (!isNativePlatform() || keyboardVisible.value))
+const pictureMode = ref('pictures')
+const marks = ['，', '。', '“”', '？', '！', '：', '……', '——']
+function insertMark(mark) {
+  const el = input.value
+  if (composing.value || !el || document.activeElement !== el) return
+  const { selectionStart: start, selectionEnd: end } = el
+  const pair = mark === '“”'
+  const value = pair ? '“' + el.value.slice(start, end) + '”' : mark
+  replaceText(start, end, value, pair)
+  cursorChanged()
+}
+function finishText() {
+  focused.value = false
+  void flush()
+}
+watch(
+  input,
+  async (el) => {
+    const tool = window.history.state?.writingTool
+    if (!tool || !el) return
+    window.history.replaceState({ ...window.history.state, writingTool: null }, '')
+    await nextTick()
+    if (input.value !== el) return
+    if (tool === 'assistant') await showDock()
+    if (tool.turnId) await start(tool)
+    if (tool === 'world' && !isNote) await show('world')
+    if (tool === 'pictures') await openPictures()
+    if (tool === 'draw') {
+      pictureMode.value = 'draw'
+      await show('pictures')
+    }
+  },
+  { flush: 'post' },
+)
+function openPictures() {
+  pictureMode.value = 'pictures'
+  return show('pictures')
+}
+
+function saveNow() {
+  close()
+  return flush()
+}
+
 function editText(event) {
   edit(event)
   track()
@@ -136,16 +221,18 @@ function cursorChanged() {
   queue(false)
   track()
 }
-function close() {
+async function close() {
+  if (panel.value === 'notes' && tool.value && !(await tool.value.commit())) return
   panel.value = ''
   problem.value = ''
 }
-async function jump({ chapter, match }) {
+async function jump({ chapter, match, fromAssistant,turnId }) {
   const { start, end, revision } = match
   if (chapter.key !== entry.value.key) {
-    const issue = await router.replace({
+    if (fromAssistant && turnId) window.history.replaceState({...window.history.state,writingTool:{turnId}},'')
+    const issue = await router[fromAssistant ? 'push' : 'replace']({
       path: locationFor(chapter),
-      state: { passage: { start, end, revision, key: chapter.key } },
+      state: { fromAssistant:!!fromAssistant, passage: { start, end, revision, key: chapter.key } },
     })
     if (issue) return
     close()
@@ -157,7 +244,10 @@ async function jump({ chapter, match }) {
   await nextTick()
   selectSource(match)
 }
+const fromAssistant = Boolean(window.history.state?.fromAssistant)
+const fromArchive = Boolean(window.history.state?.fromArchive)
 async function back() {
+  if (fromArchive || fromAssistant) return router.back()
   await router.replace(isNote ? '/writing?tab=notes' : '/writing')
 }
 function systemBack(event) {
@@ -172,6 +262,14 @@ function systemBack(event) {
 }
 onMounted(() => {
   window.addEventListener('pinax:mobile-back', systemBack)
+  if (!isNote) {
+    library.read(keyFor('book', bookId)).then(
+      (row) => {
+        volume.value = row.value
+      },
+      (e) => notice(e.message),
+    )
+  }
 })
 onBeforeUnmount(() => {
   window.removeEventListener('pinax:mobile-back', systemBack)
@@ -179,21 +277,14 @@ onBeforeUnmount(() => {
 
 async function show(name) {
   if (loading.value || composing.value) return
-  if (!panel.value) resumeTyping.value = false
+  if (!panel.value) resumeTyping.value = name === 'type' && focused.value
   loading.value = true
   try {
     const el = input.value
     selection.value = { start: el.selectionStart, end: el.selectionEnd }
     if (!(await flush())) return
-    if (name === 'chapters' || name === 'notes') heads.value = await library.list()
-    if (name === 'new') {
-      const last = chapters.value.at(-1)?.title || ''
-      const number = chapterTitleOrdinal(last)
-      draftTitle.value =
-        number && !/^第\s*\d/u.test(last)
-          ? '第' + chineseChapterNumber(number + 1) + '章'
-          : defaultWritingTitle('chapter', 'zh', (number || chapters.value.length) + 1)
-    }
+    if (name === 'chapters') heads.value = await library.list()
+    if (name === 'new') draftTitle.value = nextChapterTitle(chapters.value)
     if (name === 'rename') draftTitle.value = title.value
     problem.value = ''
     panel.value = name
@@ -224,12 +315,11 @@ async function submitTitle() {
   }
 }
 
-async function addNote(head) {
+async function addNote(note, withPhotos) {
   if (loading.value) return
   loading.value = true
   try {
-    const note = await library.read(head.key)
-    const extra = withPhotos.value
+    const extra = withPhotos
       ? note.photos.filter((p) => !photos.value.some((item) => item.hash === p.hash))
       : []
     if (!extra.length && !note.value.content) {
@@ -237,8 +327,9 @@ async function addNote(head) {
       return
     }
     resumeTyping.value = true
-    close()
+    await close()
     await nextTick()
+    input.value.setSelectionRange(selection.value.start, selection.value.end)
     if (note.value.content) insertNote(note)
     if (extra.length) await updatePhotos((list) => ({ photos: list.concat(extra) }))
   } catch (e) {
@@ -246,13 +337,6 @@ async function addNote(head) {
   } finally {
     loading.value = false
   }
-}
-
-function historyCommand(command) {
-  resumeTyping.value = true
-  close()
-  input.value.focus({ preventScroll: true })
-  if (!document.execCommand(command)) notice(command === 'undo' ? '没有可以撤销的修改' : '没有可以重做的修改')
 }
 
 function matches() {
@@ -267,17 +351,12 @@ function matches() {
     el.selectionEnd === end
   )
 }
-async function applyTrial(item, origin = selection.value) {
+async function applyTrial(item) {
   const el = input.value
   const { start, end, replacement } = trialEdit({ ...item, value: item.text })
   if (el.value.slice(start, end) === replacement) throw Error('这次试写与原文相同。')
   el.focus({ preventScroll: true })
-  el.setSelectionRange(start, end)
-  // One native edit is one undo step, including when the keyboard is closed.
-  if (document.activeElement !== el || !document.execCommand('insertText', false, replacement)) {
-    el.setSelectionRange(origin.start, origin.end)
-    throw Error('当前输入方式无法撤销这次插入，原文未改动。')
-  }
+  replaceText(start, end, replacement)
   resumeTyping.value = true
   close()
   await flush()
@@ -307,24 +386,56 @@ async function deleteChapter() {
 }
 </script>
 <template>
-  <main class="manuscript-page" :style="pageStyle">
+  <main class="manuscript-page" :data-face="options.face" :style="pageStyle">
     <header class="writing-bar">
-      <button aria-label="返回写作" @click="back"><ChevronLeft /></button>
-      <strong v-if="isNote">速记</strong>
-      <button v-else class="writing-title" :disabled="!entry" aria-label="修改章名" @click="show('rename')">
-        <span>{{ title || '未命名章节' }}</span
-        ><ChevronDown />
-      </button>
-      <ReadingOrigin v-if="isNote && entry?.value.readingOrigin" :origin="entry.value.readingOrigin" />
-      <span class="spacer"></span>
-      <button
-        v-if="entry"
-        class="saved"
-        :disabled="saving || composing"
-        aria-label="保存到本机"
-        @click="flush"
+      <button :aria-label="fromAssistant ? '返回原句' : fromArchive ? '返回档案' : '返回写作'" @click="back"><InkIcon name="caret-left" /></button>
+      <component
+        :is="isNote ? 'div' : 'button'"
+        class="headline"
+        :disabled="!entry"
+        :aria-label="isNote ? undefined : '章节目录'"
+        @click="!isNote && show('chapters')"
       >
-        {{ state }}
+        <strong>{{ isNote ? '速记' : pastHeading ? title || '未命名章节' : volume?.title }}</strong>
+        <small v-if="entry"><span>{{ count.toLocaleString() }} 字</span><span>{{ state }}</span></small>
+      </component>
+      <ReadingOrigin v-if="isNote && entry?.value.readingOrigin" :origin="entry.value.readingOrigin" />
+      <button
+        aria-label="撤销"
+        :aria-disabled="!canUndo || composing"
+        @mousedown.prevent
+        @click="historyCommand('undo')"
+      >
+        <InkIcon name="arrow-arc-left" />
+      </button>
+      <button
+        aria-label="重做"
+        :aria-disabled="!canRedo || composing"
+        @mousedown.prevent
+        @click="historyCommand('redo')"
+      >
+        <InkIcon name="arrow-arc-right" />
+      </button>
+      <button
+        class="font-tool"
+        aria-label="正文排版"
+        :disabled="!entry || composing"
+        @mousedown.prevent
+        @click="show('type')"
+      >
+        <InkIcon name="text-aa" />
+      </button>
+      <button
+        v-if="!isNote"
+        class="find-tool"
+        aria-label="搜索本书"
+        :disabled="!entry || composing"
+        @click="show('find')"
+      >
+        <InkIcon name="magnifying-glass" />
+      </button>
+      <button aria-label="更多" :disabled="!entry || composing" @click="show('more')">
+        <InkIcon name="dots-three" />
       </button>
     </header>
     <div v-if="error" class="writing-error">
@@ -336,27 +447,37 @@ async function deleteChapter() {
       </template>
     </div>
     <template v-if="entry">
-      <textarea
-        class="writing-input"
-        ref="input"
-        :readonly="panel === 'new'"
-        :aria-label="isNote ? '速记内容' : '章节正文'"
-        :placeholder="isNote ? '写下刚刚想到的那句话…' : '从这里落笔…'"
-        spellcheck="false"
-        autocomplete="off"
-        autocorrect="off"
-        autocapitalize="off"
-        @compositionstart="compositionStart"
-        @compositionend="compositionEnd"
-        @beforeinput="beforeEdit"
-        @input="editText"
-        @selectionchange="cursorChanged"
-        @select="cursorChanged"
-        @click="cursorChanged"
-        @scroll="queue(false)"
-        @keyup="queue(false)"
-        @blur="flush"
-      ></textarea>
+      <div class="paper">
+        <div v-if="!isNote" class="opener" ref="opener" :class="{ pictured, lengthy: title.length > 40 }">
+          <img v-if="art.length" :src="art[0]" alt="" @load="artLoaded" />
+          <button @click="show('rename')" aria-label="修改章名" :title="title" :tabindex="pastHeading ? -1 : 0">
+            <span v-if="heading.number" class="ordinal">{{ heading.number }}</span><span>{{ heading.name }}</span>
+          </button>
+        </div>
+        <textarea
+          class="writing-input"
+          ref="input"
+          :readonly="panel === 'new'"
+          :aria-label="isNote ? '速记内容' : '章节正文'"
+          :placeholder="isNote ? '写下刚刚想到的那句话…' : '从这里落笔…'"
+          spellcheck="false"
+          autocomplete="off"
+          autocorrect="off"
+          autocapitalize="off"
+          @compositionstart="compositionStart"
+          @compositionend="compositionEnd"
+          @keydown="historyKey"
+          @beforeinput="beforeEdit"
+          @input="editText"
+          @selectionchange="cursorChanged"
+          @select="cursorChanged"
+          @click="cursorChanged"
+          @scroll.passive="onScroll"
+          @keyup="queue(false)"
+          @focus="focused = true"
+          @blur="finishText"
+        ></textarea>
+      </div>
       <ManuscriptDock
         v-if="target"
         ref="dock"
@@ -378,19 +499,41 @@ async function deleteChapter() {
         @reveal="reveal"
         @restart="start"
       />
-      <footer v-show="!open || !dock" class="writing-tools">
-        <button v-if="!isNote" @click="show('chapters')"><List />章节</button>
-        <button v-if="!isNote" @click="show('notes')"><NotebookPen />速记</button>
-        <button v-if="!isNote" @click="show('world')"><BookOpen />设定</button>
-        <button @mousedown.prevent @click="showDock" :class="{ pending: dock?.hasWork }" aria-label="助手">
-          <MessageSquareText />助手
+      <footer v-show="!open || !dock" class="writing-tools" :class="{ typing }">
+        <template v-if="typing">
+          <div class="marks" role="group" aria-label="常用标点">
+            <button
+              v-for="mark in marks"
+              :key="mark"
+              :aria-label="mark === '“”' ? '成对引号' : mark"
+              :aria-disabled="composing"
+              @mousedown.prevent
+              @click="insertMark(mark)"
+            >
+              {{ mark }}
+            </button>
+          </div>
+        </template>
+        <template v-else>
+          <button v-if="!isNote" @click="show('chapters')"><InkIcon name="list-bullets" />章节</button>
+          <button v-if="!isNote" @click="show('notes')"><InkIcon name="note-pencil" />速记</button>
+          <button v-if="!isNote" @click="show('world')"><InkIcon name="book-open-text" />设定</button>
+          <button aria-label="参考图" @click="openPictures">
+            <InkIcon name="images" />{{ isNote ? '参考图' : '配图' }}
+          </button>
+        </template>
+        <button
+          @mousedown.prevent
+          @click="showDock"
+          :aria-disabled="composing"
+          :class="{ pending: dock?.hasWork }"
+          aria-label="助手"
+        >
+          <InkIcon name="chat-teardrop-text" /><span v-if="!typing">助手</span>
         </button>
-        <button aria-label="参考图" @click="show('pictures')">
-          <Images />配图<small v-if="photos.length">{{ photos.length }}</small>
+        <button v-if="typing" aria-label="收起键盘" @mousedown.prevent @click="input.blur()">
+          <InkIcon name="caret-down" />
         </button>
-        <span v-if="isNote" class="spacer"></span>
-        <small v-if="isNote">{{ count.toLocaleString() }} 字</small>
-        <button aria-label="更多" @click="show('more')"><Ellipsis /></button>
       </footer>
     </template>
     <Sheet
@@ -404,10 +547,17 @@ async function deleteChapter() {
       @close="close"
     >
       <template v-if="tool?.back" #leading>
-        <button class="tool-back" aria-label="上一级" @click="tool.back"><ChevronLeft /></button>
+        <button class="tool-back" aria-label="上一级" @click="tool.back"><InkIcon name="caret-left" /></button>
       </template>
+      <section v-if="panel === 'type'" class="stack" @change="saveOptions">
+        <ReadingType
+          v-model:face="options.face"
+          v-model:font="options.font"
+          v-model:leading="options.leading"
+        />
+      </section>
       <WorldLookup
-        v-if="panel === 'world'"
+        v-else-if="panel === 'world'"
         ref="tool"
         :chapter="entry"
         :selection="selection"
@@ -417,7 +567,7 @@ async function deleteChapter() {
       <CreativeTools
         v-else-if="panel === 'pictures'"
         ref="tool"
-        :start="panel"
+        :start="pictureMode"
         :chapter="entry"
         :selection="selection"
         :matches="matches"
@@ -425,15 +575,9 @@ async function deleteChapter() {
         :apply="updatePhotos"
         :jump="jump"
       />
-      <FindPassage
-        v-else-if="panel === 'find'"
-        ref="tool"
-        :chapter="entry"
-        :jump="jump"
-        @close="panel = 'chapters'"
-      />
+      <FindPassage v-else-if="panel === 'find'" ref="tool" :chapter="entry" :jump="jump" @close="close" />
       <template v-else-if="panel === 'chapters'">
-        <button class="quiet" @click="panel = 'find'"><Search />查找正文</button>
+        <button class="quiet" @click="panel = 'find'"><InkIcon name="magnifying-glass" />查找正文</button>
         <div class="writing-item" v-for="item in chapters" :key="item.id">
           <button class="pick" :disabled="item.id === chapterId" @click="router.replace(locationFor(item))">
             <span>{{ item.title || '未命名章节' }}</span>
@@ -447,29 +591,16 @@ async function deleteChapter() {
           {{ panel === 'rename' ? '保存' : '开始写作' }}
         </button>
       </form>
-      <template v-else-if="panel === 'notes'">
-        <p v-if="!notes.length" class="muted">在写作页记一句，或把已有速记归入这本书。</p>
-        <label v-else-if="notes.some((n) => n.images.length)" class="row include-photos"
-          >同时引用参考图
-          <input type="checkbox" v-model="withPhotos" />
-        </label>
-        <div class="writing-item" v-for="item in notes" :key="item.key">
-          <button class="pick" @click="addNote(item)">
-            <span>{{ item.preview || '图片速记' }}</span>
-            <small
-              >{{ item.ideaBookId === bookId ? '本书构思 · ' : '' }}{{ displayDate(item) }}
-              {{ item.images.length ? ' · ' + item.images.length + ' 张参考图' : '' }}</small
-            >
-          </button>
-        </div>
-      </template>
+      <CollectNote v-else-if="panel === 'collect'" ref="tool" :note="entry"
+        @back="panel = 'more'" @saved="(id, entryId) => showInArchive(router, id, entryId)" />
+      <ChapterNotes v-else-if="panel === 'notes'" ref="tool" :book-id="bookId" :insert="addNote" />
       <div v-else-if="panel === 'more'" class="writing-actions">
-        <small>{{ count.toLocaleString() }} 字</small>
-        <div class="row writing-history">
-          <button @click="historyCommand('undo')"><Undo2 />撤销</button>
-          <button @click="historyCommand('redo')"><Redo2 />重做</button>
-        </div>
-        <button v-if="!isNote" @click="show('rename')"><PenLine />修改章名</button>
+        <small>{{ count.toLocaleString() }} 字 · {{ state === '已保存' ? '已存本机' : state }}</small>
+        <button v-if="isNote && entry.seq" @click="show('collect')"><InkIcon name="book-open-text" />收为设定</button>
+        <button @click="show('type')"><InkIcon name="text-aa" />正文排版</button>
+        <button :disabled="saving || composing" @click="saveNow"><InkIcon name="check" />保存到本机</button>
+        <button v-if="!isNote" @click="show('find')"><InkIcon name="magnifying-glass" />查找正文</button>
+        <button v-if="!isNote" @click="show('rename')"><InkIcon name="pencil-line" />修改章名</button>
         <button v-if="!isNote" @click="router.push({ path: '/writing/relay', query: { book: bookId } })">
           <MonitorSmartphone />电脑接力
         </button>
@@ -491,7 +622,7 @@ async function deleteChapter() {
       </div>
       <p role="alert" v-if="problem">{{ problem }}</p>
       <template #footer>
-        <button v-if="panel === 'chapters'" class="link append" @click="show('new')"><Plus />新建章节</button>
+        <button v-if="panel === 'chapters'" class="link append" @click="show('new')"><InkIcon name="plus" />新建章节</button>
       </template>
     </Sheet>
   </main>
@@ -503,11 +634,11 @@ async function deleteChapter() {
   width: min(var(--page), 100%);
   margin: 0 auto;
   height: 100dvh;
+  container: manuscript / inline-size;
   display: flex;
   flex-direction: column;
   background: var(--surface-workbench);
-  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
-    env(safe-area-inset-left);
+  padding: var(--safe-top) env(safe-area-inset-right) var(--safe-bottom) env(safe-area-inset-left);
 }
 .writing-bar,
 .writing-tools {
@@ -518,38 +649,143 @@ async function deleteChapter() {
   padding: 0 6px;
   gap: 0;
 }
-.writing-bar strong {
-  font-weight: 580;
-  font-size: 17px;
+.writing-bar {
+  height: 60px;
+  border-bottom: 1px solid var(--hairline-soft);
+  padding-inline: max(2px, var(--gutter) - 15px);
 }
-.writing-bar .writing-title {
-  justify-content: flex-start;
-  font-size: 17px;
-  font-weight: 570;
+.writing-bar svg {
+  width: 23px;
+  height: 23px;
+}
+.writing-bar > button:not(.headline) {
   padding: 0;
-  max-width: calc(100% - 135px);
-  gap: 4px;
+  flex: 0 0 48px;
+  min-height: 48px;
 }
-.writing-title span {
+.writing-bar .font-tool svg {
+  width: 26px;
+  height: 26px;
+}
+@container manuscript (width < calc(298px + 5.5em)) {
+  .writing-bar .find-tool { display: none; }
+}
+@container manuscript (width < calc(250px + 5.5em)) {
+  .writing-bar .font-tool { display: none; }
+}
+.headline {
+  flex: 1;
+  min-width: 0;
+  min-height: 48px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: stretch;
+  text-align: left;
+  gap: 2px;
+  container-type: inline-size;
+}
+.headline strong {
+  font-weight: 600;
+  line-height: 1.35;
+  font-size: 15px;
   white-space: nowrap;
   text-overflow: ellipsis;
   overflow: hidden;
 }
-.writing-title svg {
-  width: 15px;
-  color: var(--text-muted);
-}
-.writing-bar .saved {
+.writing-bar .headline small {
+  display: flex;
   font-size: 12px;
-  padding: 0 12px;
+  line-height: 1.45;
   white-space: nowrap;
-  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+.headline small span:first-child {
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.headline small span + span::before {
+  content: '·';
+  margin-inline: 4px;
+}
+@container (width < 84px) {
+  .headline small span:first-child, .headline small span + span::before { display: none; }
+}
+.writing-bar button:disabled,
+.writing-bar [aria-disabled='true'],
+.writing-tools [aria-disabled='true'] {
+  opacity: 0.36;
 }
 .writing-error {
   padding: 0 var(--gutter);
 }
-.manuscript-page textarea.writing-input {
+.paper {
+  position: relative;
   flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  container-type: size;
+  --heading-size: calc(60px + min(20px, var(--gutter)));
+}
+.opener {
+  position: absolute;
+  inset: 0 0 auto;
+  padding: 24px var(--gutter) min(20px, var(--gutter));
+  isolation: isolate;
+  pointer-events: none;
+}
+.opener img {
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: 70%;
+  height: 100%;
+  object-fit: cover;
+  z-index: -1;
+  visibility: hidden;
+  mask-image:
+    linear-gradient(to right, transparent, #0003 35%, black 94%),
+    linear-gradient(transparent, black 20%, black 68%, transparent);
+  mask-composite: intersect;
+}
+.opener.pictured img { visibility: visible; }
+.opener button {
+  position: relative;
+  display: block;
+  max-width: 100%;
+  min-height: 0;
+  padding: 0;
+  text-align: left;
+  overflow-wrap: anywhere;
+  pointer-events: auto;
+  font: 700 26px/36px var(--book-type);
+  text-wrap: pretty;
+}
+.opener button::before {
+  content: '';
+  position: absolute;
+  inset: -6px -5px;
+  min-height: 48px;
+}
+.opener .ordinal {
+  display: inline-block;
+  margin-right: .45em;
+}
+.opener.pictured:not(.lengthy) {
+  padding-top: clamp(40px, 9svh, 84px);
+}
+.opener.pictured:not(.lengthy) button {
+  max-width: 76%;
+  text-shadow: 0 0 6px var(--surface-workbench), 0 0 12px var(--surface-workbench);
+}
+.opener.lengthy button {
+  font-size: 18px;
+  line-height: 26px;
+}
+.opener.lengthy img { opacity: .18; }
+.manuscript-page textarea.writing-input {
+  display: block;
+  height: 100%;
   min-height: 0;
   width: 100%;
   resize: none;
@@ -566,6 +802,22 @@ async function deleteChapter() {
   scrollbar-width: thin;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+.manuscript-page .opener + textarea.writing-input {
+  padding-top: var(--heading-size);
+}
+@container (height < 410px) {
+  .opener.pictured:not(.lengthy) {
+    padding-top: 24px;
+  }
+}
+@container (height < 360px) {
+  .opener {
+    display: none;
+  }
+  .manuscript-page .opener + textarea.writing-input {
+    padding-top: 6px;
+  }
 }
 .writing-input {
   line-break: strict;
@@ -592,28 +844,83 @@ async function deleteChapter() {
   margin-left: -12px;
   margin-right: 0;
 }
-.writing-bar small,
-.writing-tools small {
+.writing-tools {
+  min-height: 56px;
+  padding: 0 8px;
+}
+.writing-tools:not(.typing) svg {
+  width: 23px;
+  height: 23px;
+}
+.writing-tools:not(.typing) button {
+  flex: 1;
+  flex-direction: column;
+  gap: 3px;
+  padding: 5px 0;
+  line-height: 1.2;
+  min-height: 52px;
+  font-weight: 500;
   font-size: 12px;
-  font-variant-numeric: tabular-nums;
+  color: var(--text-primary);
+}
+.writing-tools button:active {
+  background: var(--accent-light);
+  border-radius: 10px;
+}
+.writing-tools.typing {
+  color: var(--text-primary);
+  min-height: 48px;
+  padding-inline: 3px;
+}
+.writing-tools.typing button {
+  min-height: 48px;
+}
+.writing-tools.typing > button {
+  min-width: 48px;
+}
+.marks {
+  display: flex;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  scrollbar-width: none;
+  scroll-snap-type: x mandatory;
+  flex: 1;
+  container-type: inline-size;
+  border-right: 1px solid var(--hairline-soft);
+}
+.marks::-webkit-scrollbar {
+  display: none;
+}
+.marks button {
+  scroll-snap-align: start;
+  flex: 0 0 25%;
+  padding: 0;
   white-space: nowrap;
+  line-height: 1;
+  font: 500 19px/1 var(--font-body);
 }
-.writing-tools button {
-  padding-inline: 2px;
-  gap: 4px;
-  flex: 1 0 auto;
-  font-size: 14px;
-  white-space: nowrap;
+.marks button:nth-child(-n + 2) {
+  text-indent: 0.4em;
 }
-.writing-tools button:last-child,
-.writing-tools:has(.spacer) button {
-  flex: none;
+@container (min-width: 240px) {
+  .marks button {
+    flex-basis: 20%;
+  }
 }
-.writing-tools:has(.spacer) button:not(:last-child) {
-  padding-inline: 10px;
+@container (min-width: 288px) {
+  .marks button {
+    flex-basis: calc(100% / 6);
+  }
 }
-.writing-tools small {
-  color: var(--text-secondary);
+@container (min-width: 336px) {
+  .marks button {
+    flex-basis: calc(100% / 7);
+  }
+}
+@container (min-width: 384px) {
+  .marks button {
+    flex-basis: 12.5%;
+  }
 }
 .writing-tools .pending {
   position: relative;
@@ -629,37 +936,27 @@ async function deleteChapter() {
   background: var(--accent);
 }
 .writing-tools svg {
-  width: 18px;
-}
-.include-photos {
-  min-height: 44px;
-}
-.writing-history {
-  border-bottom: 1px solid var(--hairline-soft);
+  width: 20px;
+  height: 20px;
 }
 .append {
   margin-top: 8px;
   flex: none;
 }
-@media (max-width: 374px) {
-  .writing-tools button {
-    padding-inline: 2px;
-    gap: 2px;
-  }
-  .writing-bar .writing-title {
-    font-size: 16px;
-  }
-  .writing-tools:not(:has(.spacer)) button:not(:last-child) svg {
-    display: none;
-  }
-}
 @media (max-height: 480px) {
+  .writing-bar {
+    height: 50px;
+  }
+  .writing-tools:not(.typing) button {
+    min-height: 44px;
+    gap: 1px;
+  }
   .writing-bar,
   .writing-tools {
     min-height: 44px;
   }
   .manuscript-page textarea.writing-input {
-    padding-block: 6px;
+    padding-bottom: 6px;
   }
 }
 </style>

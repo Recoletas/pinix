@@ -1,4 +1,5 @@
 import { defineConfig } from 'vite'
+import { gzipSync } from 'node:zlib'
 import vue from '@vitejs/plugin-vue'
 import { VitePWA } from 'vite-plugin-pwa'
 import { resolve } from 'path'
@@ -23,12 +24,28 @@ const pkgInfo = JSON.parse(readFileSync(resolve(__dirname, 'package.json'), 'utf
 const nativeConfig = JSON.parse(readFileSync(resolve(__dirname, 'capacitor.config.json'), 'utf8'))
 const buildInfo = resolveBuildInfo({ version: pkgInfo.version, root: __dirname })
 
-export default defineConfig(({ mode }) => ({
+export default defineConfig(({ mode, command }) => ({
   base: mode === 'mobile' || mode === 'ime-probe' ? './' : '/',
   optimizeDeps: { entries: [mode === 'authoring-smoke' ? 'src/main.js' : 'src/community/main.js'] },
   cacheDir: mode === 'authoring-smoke' ? 'node_modules/.vite-authoring' : 'node_modules/.vite',
   plugins: [
     vue(),
+    // Text, artwork placements and entity bindings are data. Compile them once
+    // for offline reading instead of shipping the seed builders to each phone.
+    {
+      name: 'pinix-offline-editions',
+      resolveId(id) {
+        if (id === 'virtual:pinix-editions') return '\0' + id
+      },
+      async load(id) {
+        if (id !== '\0virtual:pinix-editions') return
+        const { editions } = await import('./community/sampler.mjs')
+        const source = gzipSync(JSON.stringify(editions), { level: 9 })
+        if (command === 'serve') return 'export default "data:application/octet-stream;base64,' + source.toString('base64') + '"'
+        const ref = this.emitFile({ type: 'asset', name: 'editions.bin', source })
+        return 'export default import.meta.ROLLUP_FILE_URL_' + ref
+      },
+    },
     mode === 'authoring-smoke' && {
       name: 'authoring-smoke',
       apply: 'serve',
@@ -49,8 +66,8 @@ export default defineConfig(({ mode }) => ({
         injectRegister: false,
         manifest: false,
         workbox: {
-          globPatterns: ['index.html', 'assets/**/*.{js,css,woff2}', '*.webp', '*.webmanifest', '*icon*.png'],
-          navigateFallbackDenylist: [/^\/api(?:\/|$)/],
+          globPatterns: ['index.html', 'phone.html', 'assets/**/*.{js,css,woff2,svg,bin}', '*.webp', '*.webmanifest', '*icon*.png'],
+          navigateFallbackDenylist: [/^\/api(?:\/|$)/, /^\/phone\.html$/],
           // Switch the offline shell after its assets are ready. Never reload an open draft.
           skipWaiting: true,
           clientsClaim: true,
@@ -62,6 +79,7 @@ export default defineConfig(({ mode }) => ({
     __BUILD_INFO__: JSON.stringify(buildInfo),
   },
   resolve: {
+    dedupe: ['@pinax/core'],
     alias: {
       '@': resolve(__dirname, 'src'),
     },
@@ -95,6 +113,7 @@ export default defineConfig(({ mode }) => ({
     rollupOptions: {
       // Capacitor plugin registration has no consumer in the standalone PWA.
       ...(mode === 'production' && {
+        input: ['index.html', 'phone.html'],
         treeshake: { moduleSideEffects: (id) => !id.includes('/node_modules/@capacitor/') },
       }),
       output: {

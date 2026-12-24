@@ -1,10 +1,11 @@
-import { visiblePictures, pictureAnchor } from '@pinax/core/contracts/communityPictures'
+import { pictureAnchor } from '@pinax/core/contracts/communityPictures'
 import { sampleArt } from './sampleArt.mjs'
 import { fanSamples } from './fanSamples.mjs'
-import { bindings, plotKind } from './discovery.mjs'
+import { bindings } from './discovery.mjs'
 import { issueIndex, responses, sceneAt } from './readingIssue.mjs'
 import { sample, samplePolicy } from './sample.mjs'
-import { summary, discoveryFields, readerArchive, splitParagraphs, readKey } from './content.mjs'
+import { createSampler } from './sampleProjection.mjs'
+import { splitParagraphs } from './content.mjs'
 // The public pictures have the same placements offline and in the seeded community.
 export const samplePlates = {
   'green-marble-1': [
@@ -160,78 +161,4 @@ export const editions = [
     : {}),
 }))
 
-export function sampler(progress, id, chapter) {
-  const seen = (work, at) => Boolean(progress[readKey(work, at)])
-  const byId = new Map(editions.map((w) => [w.id, w]))
-  const allowed = editions.filter(
-    (row) => !row.parent?.chapter || seen(byId.get(row.parent.id), row.parent.chapter),
-  )
-  const roots = new Map(allowed.filter((w) => w.id === w.world).map((w) => [w.id, w]))
-  const worlds = Object.fromEntries([...roots].map(([key, row]) => [key, readerArchive(row, seen)]))
-  const card = (row) => {
-    const root = roots.get(row.world)
-    const fields = discoveryFields(
-      row,
-      root,
-      worlds[row.world].objects,
-      (at) => seen(root, at),
-      (at) => seen(row, at),
-    )
-    const item = summary(row, fields, seen)
-    const point = row.scene || row.parent
-    if (point?.chapter && plotKind(row) && seen(byId.get(row.parent.id), point.chapter)) {
-      const { chapter, paragraph } = point
-      item.plot = { kind: plotKind(row), chapter, paragraph, currentParagraph: paragraph }
-      item.quotation = splitParagraphs(byId.get(row.parent.id).chapters.find((c) => c.id === chapter).body)[
-        paragraph
-      ]
-      item.parent.currentVersion = row.parent.version
-    }
-    return item
-  }
-  const feed = allowed.map(card).sort((a, b) => b.date.localeCompare(a.date))
-  if (!id)
-    return {
-      feed,
-      progress,
-      follows: [],
-      reactions: [],
-      blocks: [],
-      lists: [],
-      messages: [],
-      preferences: {},
-      worlds,
-      self: null,
-      offline: true,
-    }
-  const item = allowed.find((w) => w.id === id)
-  const part = item?.chapters.find((ch) => ch.id === chapter) || item?.chapters[0]
-  if (!part) throw Error('请先阅读对应的原作章节。')
-  const archive = worlds[item.world]
-  const root = roots.get(item.world)
-  const media = visiblePictures(item, part.id, seen, archive.objects).map(({ id, ...picture }) => ({
-    ...picture,
-    url: id,
-  }))
-  const ids = new Set([...item.characters, ...media.flatMap((p) => p.links)])
-  const references = {
-    ...archive,
-    id: root.id,
-    title: root.title,
-    version: root.version,
-    objects: archive.objects.filter((o) => ids.has(o.id)),
-    facts: archive.facts.map((f) => ({ ...f, name: archive.objects.find((o) => o.id === f.subject)?.name })),
-  }
-  return {
-    ...card(item),
-    references,
-    chapter: part.id,
-    chapterTitle: part.title,
-    paragraphs: splitParagraphs(part.body),
-    comments: [],
-    parent: item.parent,
-    diff: item.diff || [],
-    versions: [{ version: item.version, date: item.date }],
-    media,
-  }
-}
+export const { sampler, sampleArchive } = createSampler(editions)

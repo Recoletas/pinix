@@ -256,7 +256,7 @@ function previous() {
 </template>
 <style scoped>
 .release {
-  padding-bottom: calc(84px + env(safe-area-inset-bottom));
+  padding-bottom: calc(84px + var(--safe-bottom));
 }
 .release header {
   padding-right: var(--gutter);
@@ -268,7 +268,7 @@ function previous() {
   max-width: var(--page);
   background: var(--surface-workbench);
   border-top: 1px solid var(--hairline-soft);
-  padding-block: 10px calc(10px + env(safe-area-inset-bottom));
+  padding-block: 10px calc(10px + var(--safe-bottom));
   z-index: 8;
 }
 .release input.title {

@@ -12,17 +12,8 @@ import {
 import {
   SOURCE_ARCHIVE_SCHEMA_VERSION,
   SOURCE_ARCHIVE_STORES,
-  assertArchiveCapacity,
-  loadAllSourceArchiveRecords,
-  replaceAllSourceArchiveRecords,
-  restoreSourceArchiveRecords
-} from '../worldbook/worldbookSourceArchive'
-import {
-  MEDIA_ASSET_SCHEMA_VERSION,
-  deleteMediaBinaryById,
-  getMediaBinaryById,
-  putMediaBinaryById
-} from '../media/mediaAssetStore'
+  SOURCE_ARCHIVE_CAPACITY_BYTES
+} from '@pinax/core/worldbook/sourceArchiveSchema'
 import { sha256HexOfBytes, utf8Bytes } from './backupHash'
 import { collectMemoryHistory, importMemoryHistory, rollbackImportedMemoryHistory, validateMemoryHistory } from '../memory/memoryHistoryStore'
 // AX11/AX12: the fact
@@ -228,6 +219,8 @@ export async function buildWorkspaceBackupBundle({
   binaryStore = undefined
 } = {}) {
   assertLive(signal)
+  const { loadAllSourceArchiveRecords } = await import('../worldbook/worldbookSourceArchive')
+  const { MEDIA_ASSET_SCHEMA_VERSION, getMediaBinaryById } = await import('../media/mediaAssetStore')
   const localStorageBackup = buildBackup({ storage, includeSecrets })
   const memoryHistory = await collectMemoryHistory(storage)
   const sourceRecords = await loadAllSourceArchiveRecords()
@@ -404,12 +397,16 @@ export async function inspectWorkspaceBackup(input, { storage = localStorage, si
   assertLive(signal)
   const { files, error: zipError } = await readZipEntries(bytes)
   if (zipError) return invalidInspection([zipError])
-  return inspectWorkspaceEntries(files, { storage, signal })
+  const sourceArchive = await import('../worldbook/worldbookSourceArchive')
+  const { MEDIA_ASSET_SCHEMA_VERSION: mediaVersion } = await import('../media/mediaAssetStore')
+  return inspectWorkspaceEntries(files, { storage, signal, sourceArchive, mediaVersion })
 }
 
-// The mobile reader already has verified entries. Share the same allow-list,
-// hashes and schema checks without decoding the ZIP a second time.
-export async function inspectWorkspaceEntries(files, { storage = localStorage, signal } = {}) {
+// The v3 mobile import only reads the package. Don't open a second library
+// or include the desktop archive and media writers just to inspect a ZIP.
+export async function inspectWorkspaceEntries(files, {
+  storage = localStorage, signal, sourceArchive, mediaVersion = 1
+} = {}) {
   assertLive(signal)
   const warnings = []
   const { entries, unknownPaths } = checkZipEntries(files)
@@ -433,7 +430,7 @@ export async function inspectWorkspaceEntries(files, { storage = localStorage, s
   if (Number(manifest.domains?.sourceArchive?.schemaVersion) !== SOURCE_ARCHIVE_SCHEMA_VERSION) {
     return invalidInspection(['来源归档 schema 版本不受支持'])
   }
-  if (Number(manifest.domains?.media?.schemaVersion) !== MEDIA_ASSET_SCHEMA_VERSION) {
+  if (Number(manifest.domains?.media?.schemaVersion) !== mediaVersion) {
     return invalidInspection(['媒体 schema 版本不受支持'])
   }
 
@@ -502,7 +499,7 @@ export async function inspectWorkspaceEntries(files, { storage = localStorage, s
   }
 
   // source archive 域
-  const currentSource = await loadAllSourceArchiveRecords()
+  const currentSource = await sourceArchive?.loadAllSourceArchiveRecords()
   const source = { add: [], overwrite: [], skip: [], unrestoreable: [] }
   const incomingSourceByStore = {}
   for (const storeName of Object.values(SOURCE_ARCHIVE_STORES)) {
@@ -519,13 +516,23 @@ export async function inspectWorkspaceEntries(files, { storage = localStorage, s
     }
     const usable = records.filter((record) => !source.unrestoreable.includes(record.id))
     incomingSourceByStore[storeName] = usable
-    const diffed = diffRecordSets(usable, currentSource[storeName])
+    const diffed = diffRecordSets(usable, currentSource?.[storeName] ?? [])
     source.add.push(...diffed.add)
     source.overwrite.push(...diffed.overwrite)
     source.skip.push(...diffed.skip)
   }
   try {
-    await assertArchiveCapacity(incomingSourceByStore)
+    if (sourceArchive) {
+      await sourceArchive.assertArchiveCapacity(incomingSourceByStore)
+    } else {
+      let size = 0
+      for (const records of Object.values(incomingSourceByStore)) {
+        for (const record of records) {
+          size += utf8Bytes(JSON.stringify(record)).byteLength
+          if (size > SOURCE_ARCHIVE_CAPACITY_BYTES) return invalidInspection(['来源归档超过可恢复容量'])
+        }
+      }
+    }
   } catch (error) {
     return invalidInspection([error?.message || '来源归档超过可恢复容量'])
   }
@@ -538,7 +545,7 @@ export async function inspectWorkspaceEntries(files, { storage = localStorage, s
   const currentMedia = readMediaAssets(storage)
   const media = { add: [], overwrite: [], skip: [], missingBinaryIds: [], externalOnly: [], unrestoreable: [] }
   for (const asset of mediaAssets) {
-    if (!asset?.id || Number(asset.schemaVersion ?? MEDIA_ASSET_SCHEMA_VERSION) !== MEDIA_ASSET_SCHEMA_VERSION) {
+    if (!asset?.id || Number(asset.schemaVersion ?? mediaVersion) !== mediaVersion) {
       media.unrestoreable.push(asset?.id || '(无 id)')
       continue
     }
@@ -628,6 +635,9 @@ export async function restoreWorkspaceBackupBundle(input, {
 
   // ---- 捕获恢复前状态（补偿回滚依据） ----
   const ledgerRestore = { db: null, written: null }
+  const { loadAllSourceArchiveRecords, restoreSourceArchiveRecords, replaceAllSourceArchiveRecords } =
+    await import('../worldbook/worldbookSourceArchive')
+  const { deleteMediaBinaryById, getMediaBinaryById, putMediaBinaryById } = await import('../media/mediaAssetStore')
   const sourcePrior = await loadAllSourceArchiveRecords()
   const mediaAssets = JSON.parse(await zip.files[MEDIA_METADATA_PATH].async('string'))
   const mediaPriorBlobs = new Map()

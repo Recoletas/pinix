@@ -118,8 +118,10 @@ export function exchangeRoutes(router) {
       const owner = await one(db, 'SELECT world_id FROM works WHERE id=$1', [req.params.id])
       check(owner)
       await db.query('SELECT pg_advisory_xact_lock_shared(hashtext($1))', [owner.world_id])
-      const view = await catalog(db, req)
-      const row = view.detail(view.get(req.params.id, req.query.version))
+      const { version, chapter } = req.query
+      const range = chapter && { id: req.params.id, version, chapter }
+      const view = await catalog(db, req, range)
+      const row = view.detail(view.get(req.params.id, version))
       if (req.path.startsWith('/export/')) {
         if (req.query.studio) {
           const root = view.get(req.query.studio)

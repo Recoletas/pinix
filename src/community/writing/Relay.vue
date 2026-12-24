@@ -128,7 +128,7 @@ onBeforeUnmount(() => {
 <style scoped>
 .mobile-relay {
   --relay-touch: 44px;
-  padding: 0 var(--gutter) calc(20px + env(safe-area-inset-bottom));
+  padding: 0 var(--gutter) calc(20px + var(--safe-bottom));
   min-height: 90dvh;
 }
 .mobile-relay .bar {
@@ -147,7 +147,7 @@ onBeforeUnmount(() => {
   padding-bottom: 0;
 }
 .mobile-relay :deep(.relay:has(.relay-bottom)) {
-  height: calc(100dvh - var(--bar-height) - env(safe-area-inset-bottom));
+  height: calc(100dvh - var(--bar-height) - var(--safe-bottom));
 }
 .connect {
   padding-top: 18vh;

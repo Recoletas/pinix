@@ -1,7 +1,7 @@
 <script setup>
+import InkIcon from './InkIcon.vue'
 import { provide, ref, watch, watchEffect, onBeforeUnmount, nextTick } from 'vue'
 import { Popup } from 'vant'
-import { ChevronLeft, X } from 'lucide-vue-next'
 import { ui } from './state'
 import { trapFocusWithin } from '../composables/useTransientLayer'
 import { usePageViewport } from './usePageViewport'
@@ -10,6 +10,7 @@ const props = defineProps({
   show: Boolean,
   title: String,
   stretch: Boolean,
+  expanded: Boolean,
   full: Boolean,
   context: String,
   returnFocus: Object,
@@ -43,20 +44,44 @@ function toggleSize() {
   tall.value = !(tall.value || typing.value)
   typing.value = false
 }
+const sheet = ref()
+const dragging = ref(false)
+const height = ref(0)
 let source,
-  y = 0,
-  x = 0
+  drag,
+  moved = false
 function start(e) {
-  y = e.clientY
-  x = e.clientX
-  e.target.setPointerCapture(e.pointerId)
+  if (!e.isPrimary || e.button !== 0) return
+  moved = false
+  const current = sheet.value.getBoundingClientRect().height
+  drag = { y: e.clientY, height: current, tall: tall.value || typing.value }
+  e.currentTarget.setPointerCapture(e.pointerId)
+}
+function move(e) {
+  if (!drag || !e.isPrimary) return
+  const dy = e.clientY - drag.y
+  if (!moved && Math.abs(dy) < 4) return
+  moved = true
+  dragging.value = true
+  height.value = Math.max(64, drag.height - dy)
 }
 function end(e) {
-  const dy = e.clientY - y
-  if (Math.abs(dy) < 32 || Math.abs(dy) < Math.abs(e.clientX - x)) return
-  if (dy > 0 && !tall.value && !typing.value) emit('close')
-  else tall.value = dy < 0
-  typing.value = false
+  if (!drag || !e.isPrimary) return
+  const dy = e.clientY - drag.y
+  const wasTall = drag.tall
+  drag = null
+  dragging.value = false
+  height.value = 0
+  if (e.type === 'pointercancel' || !moved || Math.abs(dy) < 32) return
+  if (dy > 0 && !wasTall) emit('close')
+  else {
+    tall.value = dy < 0
+    typing.value = false
+  }
+}
+function tap(e) {
+  if (!moved || e.detail === 0) toggleSize()
+  moved = false
 }
 function back(e) {
   if (!props.show || ui.panel) return
@@ -75,11 +100,15 @@ watch(
   () => props.show,
   (show) => {
     if (!show) {
+      drag = null
+      dragging.value = false
+      height.value = sheet.value?.getBoundingClientRect().height || 0
       previewOpen.value = false
       detach()
       return
     }
-    tall.value = false
+    tall.value = props.expanded
+    height.value = 0
     typing.value = false
     source = document.activeElement
     window.addEventListener('keydown', back, true)
@@ -89,12 +118,15 @@ watch(
 )
 onBeforeUnmount(detach)
 function opened() {
-  if (!ui.panel) heading.value?.focus({ preventScroll: true })
+  if (!ui.panel && !sheet.value?.contains(document.activeElement)) heading.value?.focus({ preventScroll: true })
 }
 function closed() {
-  emit('closed')
+  if (props.show) return
+  height.value = 0
   nextTick(() => {
-    if (!ui.panel && !props.show) (props.returnFocus || source)?.focus?.({ preventScroll: true })
+    if (props.show) return
+    if (!ui.panel) (props.returnFocus || source)?.focus?.({ preventScroll: true })
+    emit('closed')
   })
 }
 </script>
@@ -105,7 +137,7 @@ function closed() {
     :class="{ 'tool-page': page }"
     :style="viewport"
     :overlay="!page"
-    :duration="page ? 0 : undefined"
+    :duration="page ? 0 : show ? 0.23 : 0.18"
     position="bottom"
     :aria-label="title"
     :aria-modal="page || undefined"
@@ -115,19 +147,32 @@ function closed() {
     @closed="closed"
   >
     <section
+      ref="sheet"
       class="sheet movable"
-      :class="{ stretch, tall: tall || typing, expanded: tall }"
+      :style="height ? { height: height + 'px' } : undefined"
+      :class="{ stretch, tall: tall || typing, expanded: tall, dragging }"
       @keydown="page && trapFocusWithin($event, $event.currentTarget)"
       @focusin="editing"
     >
-      <div v-if="!page" class="grip" @pointerdown="start" @pointerup="end" @dblclick="toggleSize"></div>
+      <button
+        v-if="!page"
+        type="button"
+        class="grip"
+        :aria-label="tall || typing ? '缩小面板' : '展开面板'"
+        :aria-expanded="tall || typing"
+        @pointerdown="start"
+        @pointermove="move"
+        @pointerup="end"
+        @pointercancel="end"
+        @click="tap"
+      ></button>
       <header>
-        <button v-if="page && !goBack" aria-label="关闭" @click="emit('close')"><ChevronLeft /></button>
+        <button v-if="page && !goBack" aria-label="关闭" @click="emit('close')"><InkIcon name="caret-left" /></button>
         <slot v-else name="leading" />
         <h2 tabindex="-1" ref="heading">{{ title }}</h2>
         <slot name="heading" />
         <small v-if="page && context" class="context">{{ context }}</small>
-        <button v-if="!page" aria-label="关闭" @click="emit('close')"><X /></button>
+        <button v-if="!page" aria-label="关闭" @click="emit('close')"><InkIcon name="x" /></button>
       </header>
       <div class="scroll"><slot /></div>
       <slot name="footer" />
@@ -140,7 +185,12 @@ function closed() {
   display: flex;
   flex-direction: column;
   padding-top: 0;
-  transition: height 0.18s ease;
+  transition: height 200ms var(--ease-paper);
+  overflow: hidden;
+}
+.movable.dragging {
+  transition: none;
+  user-select: none;
 }
 .stretch {
   height: 62dvh;
@@ -163,9 +213,12 @@ function closed() {
   white-space: nowrap;
   text-overflow: ellipsis;
 }
-.grip {
+.movable .grip {
   touch-action: none;
-  height: 22px;
+  width: 100%;
+  min-height: 28px;
+  padding: 0;
+  height: 28px;
   display: grid;
   place-items: center;
   flex: none;
@@ -175,7 +228,7 @@ function closed() {
   content: '';
   height: 4px;
   width: 34px;
-  background: var(--border);
+  background: color-mix(in srgb, var(--text-secondary) 38%, transparent);
   border-radius: 4px;
 }
 .scroll {
@@ -200,8 +253,8 @@ function closed() {
   max-height: none;
   width: min(100%, var(--page));
   margin: auto;
-  padding: env(safe-area-inset-top) max(var(--gutter), env(safe-area-inset-right))
-    max(12px, env(safe-area-inset-bottom)) max(var(--gutter), env(safe-area-inset-left));
+  padding: var(--safe-top) max(var(--gutter), env(safe-area-inset-right))
+    max(12px, var(--safe-bottom)) max(var(--gutter), env(safe-area-inset-left));
   transition: none;
 }
 .tool-page .movable header {
@@ -224,8 +277,9 @@ function closed() {
   .stretch {
     height: 90dvh;
   }
-  .grip {
-    height: 16px;
+  .movable .grip {
+    height: 22px;
+    min-height: 22px;
   }
 }
 </style>

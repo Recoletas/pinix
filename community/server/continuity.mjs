@@ -25,7 +25,7 @@ export async function chapterLinks(db, view, works, { chapter = '', studio = fal
     return target && (target.head || target.version === w.version) && view.allowed(w)
   })
   const columns = feed
-    ? 'SELECT c.edition,c.chapter,c.owner AS "authorId",c.id,c.reply,c.spoiler_at,c.paragraph FROM comments c'
+    ? 'SELECT c.edition,c.chapter,c.created_at,c.owner AS "authorId",c.id,c.reply,c.spoiler_at,c.paragraph FROM comments c'
     : allComments
   const messages = await rows(
     db,
@@ -109,6 +109,7 @@ export async function chapterLinks(db, view, works, { chapter = '', studio = fal
     if (paragraph === undefined && !studio) continue
     const msg = comments.get(c.id)
     const row = { ...msg, workId: a.id, paragraph, sourceVersion: c.edition, sourceParagraph: c.paragraph }
+    if (feed && !msg.folded) row.date = c.created_at
     if (studio) {
       if (msg.folded) continue
       row.date = c.created_at

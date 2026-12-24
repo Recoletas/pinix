@@ -1,7 +1,7 @@
 import { computed, ref, watch, onScopeDispose } from 'vue'
 import { imageUrl, options, temporary, readingScope, reportPosition, latestPosition, card } from './state'
 
-export function useReaderPictures(row, end, complete) {
+export function useReaderPictures(row, end, complete, peek) {
   const once = ref(false)
   const showImages = computed(() => !options.pure || once.value)
   watch(
@@ -56,9 +56,9 @@ export function useReaderPictures(row, end, complete) {
   document.addEventListener('visibilitychange', visibility)
   onScopeDispose(() => document.removeEventListener('visibilitychange', visibility))
   watch(
-    [end, readable, visible, finished, () => pictures.value.at(-1)?.placement],
+    [end, readable, visible, finished, () => pictures.value.at(-1)?.placement, peek],
     ([bottom, canRead, active, done, last], _, cleanup) => {
-      if (!bottom || !canRead || !active || done) return
+      if (!bottom || !canRead || !active || done || peek.value) return
       const frame = required.value && figures.get(last)
       if (required.value && !frame) return
       let reached = !frame,
@@ -95,8 +95,8 @@ export function useReaderPictures(row, end, complete) {
     return 'pinix.bookmark.' + readingScope() + ':' + row.value.id + ':' + row.value.chapter
   }
   let settledY, reader
-  function savePosition(keepalive = false) {
-    if (!row.value || reader !== readingScope() || settledY === window.scrollY) return
+  function savePosition(keepalive = false, force = false) {
+    if (peek.value || !row.value || reader !== readingScope() || (!force && settledY === window.scrollY)) return
     if (card(row.value.id)?.version !== row.value.version) return
     const visible = []
     for (const [index, el] of positions) visible.push({ index, el })
@@ -182,6 +182,7 @@ export function useReaderPictures(row, end, complete) {
       return
     }
     settledY = window.scrollY
+    if (peek.value) return
     const latest = latestPosition(row.value)
     if (temporary.value && !latest) return
     let saved = null

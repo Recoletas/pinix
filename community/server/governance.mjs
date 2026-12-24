@@ -182,7 +182,7 @@ export function governanceRoutes(router) {
     SELECT
       (SELECT count(*)::int FROM readers WHERE NOT sample) AS readers,
       (SELECT count(*)::int FROM works w JOIN readers r ON w.owner=r.id JOIN editions e ON w.current_version=e.id
-         WHERE NOT r.sample AND NOT w.hidden AND w.id<>w.world_id
+         WHERE NOT r.sample AND NOT w.hidden AND w.withdrawn_at IS NULL AND w.id<>w.world_id
          AND e.payload->>'kind' NOT IN ('recommendation','discussion','prompt')) AS creations,
       count(*) FILTER (WHERE event IN ('read','reread'))::int AS reads,
       count(*) FILTER (WHERE event='comment')::int AS discussions,

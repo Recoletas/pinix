@@ -169,7 +169,8 @@ watch([candidate, error, mode], async () => {
         />
         <TrialMaterials :trial="trial" />
         <template v-if="!checking || (excerpt.text.trim() && evidence.sources.length)">
-          <router-link v-if="preview" to="/settings#connection" class="link"
+          <button v-if="!quota" type="button" class="link" @click="choosing = true">选择模型</button>
+          <router-link v-if="preview && !quota?.personal" to="/settings#connection" class="link"
             >连接社区以使用模型<ChevronRight
           /></router-link>
           <button
@@ -197,7 +198,7 @@ watch([candidate, error, mode], async () => {
                 <span>{{ modelLabel(quota) }}</span
                 ><ChevronDown />
               </button>
-              <small>{{ requiresKey ? quota.provider + ' · ' : '' }}今日剩余 {{ quota.remaining }} 次</small>
+              <small v-if="!quota.personal">{{ requiresKey ? quota.provider + ' · ' : '' }}今日剩余 {{ quota.remaining }} 次</small>
               <small
                 >将发送
                 {{

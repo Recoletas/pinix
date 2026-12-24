@@ -315,7 +315,7 @@ export function importGroups({ rows }, existing) {
       const chapters = ids.map((id) => byKey.get(chapterKey(row.id, id)))
       if (
         row.kind === 'book' &&
-        (!ids.length || new Set(ids).size !== ids.length || chapters.includes(undefined))
+        (new Set(ids).size !== ids.length || chapters.includes(undefined))
       )
         invalid()
       const present = existing.find(
@@ -325,6 +325,7 @@ export function importGroups({ rows }, existing) {
         row.kind === 'book' && row.value.worldbookId
           ? byKey.get(worldKey(row.id, row.value.worldbookId))
           : null
+      if (row.kind === 'book' && !ids.length && !world) invalid('没有章节的作品必须包含绑定的私人档案。')
       const supplement =
         world &&
         present?.key === row.key &&

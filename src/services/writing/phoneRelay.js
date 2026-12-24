@@ -33,7 +33,7 @@ export function phoneRelay(options, library = device) {
     async catalog(bookId) {
       const heads = await library.list()
       const book = heads.find((h) => h.kind === 'book' && h.id === bookId)
-      if (!book) return null
+      if (!book?.chapterIds.length) return null
       const entries = new Map(
         heads.filter((h) => h.kind === 'chapter' && h.bookId === bookId).map((h) => [h.id, h]),
       )

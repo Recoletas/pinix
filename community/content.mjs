@@ -9,21 +9,45 @@ import { archiveAt } from '@pinax/core/contracts/communityPublication'
 import { visiblePictures } from '@pinax/core/contracts/communityPictures'
 import { projectEntities } from './discovery.mjs'
 
-// A moment can show the illustration at an already revealed passage. Resolve
-// its thumbnail through the same chapter and object visibility as the reader.
-export function readerArchive(work, seen, thumbnail = (id) => id) {
+// Intersect actual reading with every applicable cutoff before archiveAt applies
+// identity changes, map gates or picture anchors. Missing chapters stay missing.
+export function chapterWindow(work, seen, limits = []) {
+  const order = work.chapters.map((c) => c.id)
+  const end = limits.filter(Boolean).reduce((i, id) => Math.min(i, order.indexOf(id)), order.length - 1)
+  const chapters = work.chapters.slice(0, end + 1).filter((c) => seen(work, c.id))
+  const ids = new Set(chapters.map((c) => c.id))
+  return { chapters, seen: (_, id) => ids.has(id) }
+}
+
+export function readerArchive(work, seen, link = (id) => id) {
   const archive = archiveAt(work, seen)
-  const chapters = new Map()
-  for (const object of archive.objects) {
-    for (const line of object.passages || []) {
-      if (!chapters.has(line.chapter)) {
-        chapters.set(line.chapter, visiblePictures(work, line.chapter, seen, archive.objects))
+  const pictures = []
+  const locations = new Map()
+  const placements = new Map((work.images || []).map((p) => [p.placement, p]))
+  const illustrated = new Set((work.images || []).map((p) => p.chapter || work.chapters[0].id))
+  for (const { id: chapter } of work.chapters) {
+    if (!illustrated.has(chapter) || !seen(work, chapter)) continue
+    for (const { id, ...pic } of visiblePictures(work, chapter, seen, archive.objects)) {
+      const plate = {
+        ...pic,
+        thumbnail: link(id, true),
+        url: link(id),
+        quote: placements.get(pic.placement)?.anchor?.quote || '',
       }
-      const picture = chapters.get(line.chapter).find((p) => p.after === line.paragraph && p.links.includes(object.id))
-      if (picture) line.picture = { placement: picture.placement, thumbnail: thumbnail(picture.id) }
+      pictures.push(plate)
+      for (const object of pic.links) {
+        const key = JSON.stringify([object, chapter, pic.after])
+        if (!locations.has(key)) locations.set(key, plate)
+      }
     }
   }
-  return archive
+  for (const object of archive.objects) {
+    for (const line of object.passages || []) {
+      const picture = locations.get(JSON.stringify([object.id, line.chapter, line.paragraph]))
+      if (picture) line.picture = { placement: picture.placement, thumbnail: picture.thumbnail }
+    }
+  }
+  return { ...archive, map: link(archive.map), pictures }
 }
 
 // An original draft may use only entries revealed before this chapter.
@@ -44,6 +68,9 @@ export const kinds = {
   discussion: '讨论',
   prompt: '命题',
   recommendation: '推荐',
+}
+export function isTopic(item) {
+  return ['prompt', 'discussion', 'analysis', 'recommendation'].includes(item.kind)
 }
 export const roles = { person: '人物', place: '地点', event: '事件', concept: '设定' }
 export const authorship = { human: '真人创作', assisted: 'AI 辅助', generated: 'AI 创作' }

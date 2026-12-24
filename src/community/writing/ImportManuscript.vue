@@ -106,7 +106,7 @@ defineExpose({
           >{{ row.value.title || (row.kind === 'note' ? '速记' : '未命名作品') }}
           <small v-if="supplement">只补入 {{ world.value.entries.length }} 条设定及见闻，保留本机正文</small>
           <small v-else
-            >{{ row.kind === 'book' ? (single ? 1 : chapters.length) + ' 章' : '速记' }} ·
+            >{{ row.kind === 'note' ? '速记' : !chapters.length ? '私人世界' : (single ? 1 : chapters.length) + ' 章' }} ·
             {{ chapters.concat(row).reduce((s, c) => s + c.photos.length, world?.photos.length || 0) }}
             张参考图
             {{ world ? ' · ' + world.value.entries.length + ' 条设定' : '' }}

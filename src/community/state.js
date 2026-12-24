@@ -1,4 +1,4 @@
-import { computed, nextTick, reactive, ref, shallowRef } from 'vue'
+import { computed, reactive, ref, shallowRef, watch } from 'vue'
 import { showToast } from 'vant'
 import { resolveApiOrigin } from '../platform/network/runtimeOrigin'
 import { communitySession } from '../platform/network/communitySession'
@@ -35,6 +35,7 @@ export const myPreferences = computed(() => data.value.preferences || {})
 export const unread = computed(() => data.value.messages.filter((m) => !m.read).length)
 export const options = reactive({
   theme: 'auto',
+  face: 'serif',
   font: 18,
   leading: 1.85,
   bubbles: true,
@@ -122,8 +123,9 @@ export function notice(message) {
 }
 export function saveOptions() {
   localStorage.setItem('pinix.reading', JSON.stringify(options))
-  applyTheme()
 }
+// A shelf sort or type adjustment must not reset the current viewing theme.
+watch(() => options.theme, () => applyTheme())
 const dark = window.matchMedia('(prefers-color-scheme: dark)')
 export function applyTheme(theme = options.theme) {
   const on = theme === 'dark' || (theme === 'auto' && dark.matches)
@@ -135,14 +137,6 @@ export function applyTheme(theme = options.theme) {
     .trim()
 }
 dark.addEventListener('change', () => applyTheme())
-export async function restoreScroll(to, from, saved) {
-  const switchChannel = ['/', '/worlds'].includes(to.path) && to.fullPath !== from.fullPath
-  if (!switchChannel && to.path === from.path && to.query.v === from.query.v && !saved) return false
-  await nextTick()
-  if (saved) return saved
-  if (to.hash === '#connection') return { el: to.hash, top: 55 }
-  return { top: 0 }
-}
 export const card = (id) => data.value.feed.find((row) => row.id === id)
 export const readLink = (item, chapter = '', version = '') => ({
   path: '/read/' + item.id + (chapter ? '/' + chapter : ''),
@@ -156,7 +150,7 @@ export const readingScope = () => (preview.value ? 'sample' : sessionScope())
 const localPosKey = (workId) => 'pinix.workpos:' + readingScope() + ':' + workId
 
 function removeBookmarks(scope) {
-  const prefixes = ['pinix.workpos:' + scope + ':', 'pinix.bookmark.' + scope + ':']
+  const prefixes = ['pinix.workpos:' + scope + ':', 'pinix.bookmark.' + scope + ':', 'pinix.topics:' + scope + ':']
   for (const key of Object.keys(localStorage)) {
     if (prefixes.some((p) => key.startsWith(p))) localStorage.removeItem(key)
   }
@@ -343,12 +337,13 @@ function onDevicePage() {
   const { path } = router.currentRoute.value
   return path.startsWith('/writing') || path.startsWith('/local-read/') || path === '/shelf'
 }
+const samples = () => import('./offlineEditions').then(m => m.offlineEditions())
 let serial = 0
 export async function refresh() {
   const request = ++serial
   try {
     const view = preview.value
-      ? (await import('../../community/sampler.mjs')).sampler(sampleProgress)
+      ? (await samples()).sampler(sampleProgress)
       : await api('/home')
     if (request !== serial) return
     applyReadingReset(view)
@@ -362,8 +357,16 @@ export async function refresh() {
     if (request === serial) ui.ready = true
   }
 }
+export async function readArchive(work, chapter, signal) {
+  if (preview.value) {
+    const { sampleArchive } = await samples()
+    return sampleArchive(sampleProgress, work.id, work.version, chapter)
+  }
+  const query = new URLSearchParams({ version: work.version, chapter, include: 'works' })
+  return api('/archive/' + encodeURIComponent(work.id) + '?' + query, undefined, signal)
+}
 export async function readChapter(id, chapter, version, signal) {
-  if (preview.value) return (await import('../../community/sampler.mjs')).sampler(sampleProgress, id, chapter)
+  if (preview.value) return (await samples()).sampler(sampleProgress, id, chapter)
   const params = new URLSearchParams({ chapter: chapter || '', version: version || '' })
   return api('/read/' + encodeURIComponent(id) + '?' + params, undefined, signal)
 }
@@ -393,6 +396,3 @@ export const react = (type, id) =>
     { type, id, active: !reacted(type, id) },
     type === 'save' ? (reacted(type, id) ? '已移出书架' : '已加入书架') : '',
   )
-export function selectObject(world, object) {
-  router.push('/world/' + world + '/' + object)
-}

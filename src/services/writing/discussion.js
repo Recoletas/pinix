@@ -14,7 +14,7 @@ export function followUp(turns) {
   return pairs
 }
 
-export async function findInBook(chapter, query, limit, throughCurrent = false) {
+export async function findInBook(chapter, query, limit, throughCurrent = false, signal) {
   const bookId = chapter.bookId
   return library.snapshot(async ({ read }) => {
     const book = (await read(keyFor('book', bookId)))?.value
@@ -25,6 +25,7 @@ export async function findInBook(chapter, query, limit, throughCurrent = false) 
     // private notes, the public feed or another book with the same title.
     const ids = throughCurrent ? [...book.chapterIds.slice(0, at).reverse(), chapter.id] : book.chapterIds
     for (const id of ids) {
+      signal?.throwIfAborted()
       const { value } = await read(chapterKey(bookId, id))
       const { content, title, revision } = value
       for (const { start, end } of literalMatches(content, query)) {

@@ -38,7 +38,7 @@ import { circleLink } from '../../community/fandoms.mjs'
 import Sheet from './Sheet.vue'
 import Comments from './Comments.vue'
 import Passage from './Passage.vue'
-import { useReaderPictures } from './useReaderPictures'
+import { useReaderViewport } from './useReaderViewport'
 import Plate from './Plate.vue'
 import ReadingReferences from './ReadingReferences.vue'
 import ReadingBar from './ReadingBar.vue'
@@ -89,6 +89,12 @@ const anchorTitle = computed(
 )
 const refsPanel = ref()
 const {
+  peek,
+  hideBar,
+  resume,
+  revisit,
+  selection,
+  toggleBar,
   once,
   showImages,
   required,
@@ -97,11 +103,10 @@ const {
   positions,
   register,
   loaded,
-  savePosition,
   restorePosition,
   goToPicture,
   returnTo,
-} = useReaderPictures(row, end, complete)
+} = useReaderViewport(row, end, complete, () => !!(panel.value || refsPanel.value?.open || gallery.value?.preview || ui.panel))
 const pictureEvents = {
   open: (index) => gallery.value?.zoom(index),
   register,
@@ -109,7 +114,6 @@ const pictureEvents = {
   select: (id) => refsPanel.value?.show(id),
 }
 function inspectEntity(payload) {
-  stop()
   refsPanel.value?.show(payload.id, payload)
 }
 const refreshImages = () => load(true, row.value.version)
@@ -123,22 +127,18 @@ function selectVersion(target) {
   panel.value = ''
   router.push(readLink(row.value, '', target === card(id)?.version ? '' : target))
 }
-let previousTop = 0,
-  timer,
-  startY
+let previousTop = 0
 const cancel = new AbortController()
-function start(e, i) {
-  if (e.button !== 0) return
-  stop()
-  startY = e.clientY
-  timer = setTimeout(() => open('tools', i), 480)
-}
-function stop() {
-  clearTimeout(timer)
+const excerpt = ref('')
+function paragraphMenu(event, i) {
+  if (event.pointerType === 'touch' || event.sourceCapabilities?.firesTouchEvents || !window.getSelection()?.isCollapsed) return
+  event.preventDefault()
+  open('tools', i)
 }
 function open(name, i = null) {
-  stop()
   if (panel.value || gallery.value?.preview || ui.panel) return
+  excerpt.value = selection.value?.index === i ? selection.value.text : ''
+  if (excerpt.value) window.getSelection()?.removeAllRanges()
   previousTop = window.scrollY
   anchor.value = i
   if (i != null) positions.get(i)?.focus({ preventScroll: true })
@@ -168,7 +168,7 @@ watch(panel, async (name) => {
 async function copy() {
   try {
     await navigator.clipboard.writeText(
-      fragment.value + '\n——' + row.value.author + '《' + row.value.title + '》',
+      (excerpt.value || fragment.value) + '\n——' + row.value.author + '《' + row.value.title + '》',
     )
     notice('已复制摘录与署名')
     panel.value = ''
@@ -234,14 +234,16 @@ function jump() {
   if (route.query.discuss) open('comments', idx == null ? null : Number(idx))
 }
 watch(
-  [() => route.query.p, () => route.query.discuss, () => route.query.picture, () => route.query.comment],
-  ([paragraph, discuss, picture]) => {
+  [() => route.query.p, () => route.query.discuss, () => route.query.picture, () => route.query.comment, () => route.query.peek],
+  ([paragraph, discuss, picture, , preview]) => {
+    if (id !== route.params.id || chapter !== route.params.chapter || route.query.v !== version) return
+    peek.value = preview === '1'
     if (row.value && (paragraph != null || discuss || picture)) jump()
   },
   { flush: 'post' },
 )
 async function complete() {
-  if (document.hidden || cancel.signal.aborted) return
+  if (peek.value || document.hidden || cancel.signal.aborted) return
   try {
     const current = row.value
     const key = readKey(current, current.chapter)
@@ -253,12 +255,6 @@ async function complete() {
   } catch (e) {
     notice(e.message)
   }
-}
-function visibility() {
-  if (document.hidden) savePosition(true)
-}
-function onPageHide() {
-  savePosition(true)
 }
 let request = 0
 async function load(reload = false, edition = version) {
@@ -297,21 +293,12 @@ function navigate(ch) {
   panel.value = ''
   router.push(readLink(row.value, ch.id, historyCopy.value ? row.value.version : ''))
 }
-onMounted(() => {
-  void load()
-  document.addEventListener('visibilitychange', visibility)
-  window.addEventListener('pagehide', onPageHide)
-})
-onBeforeUnmount(() => {
-  savePosition(true)
-  stop()
-  cancel.abort()
-  document.removeEventListener('visibilitychange', visibility)
-  window.removeEventListener('pagehide', onPageHide)
-})
+onMounted(() => void load())
+onBeforeUnmount(() => cancel.abort())
 </script>
 <template>
-  <ReadingBar :row="row" :heading="heading" :title="row && title" @open="open" />
+  <ReadingBar :row="row" :heading="heading" :title="row && title" :peek="peek" :hidden="hideBar || !!selection"
+    @open="open" @world="refsPanel?.show()" @resume="resume" />
   <div v-if="error" class="empty">
     <p>{{ error }}</p>
     <button class="subtle" @click="load()">重试</button>
@@ -322,13 +309,13 @@ onBeforeUnmount(() => {
       <div v-if="historyCopy" class="quiet">
         历史版本 · <router-link class="link" :to="readLink(row)">阅读新版</router-link>
       </div>
-      <h1 ref="heading">{{ title }}</h1>
       <div class="meta">
-        <router-link :to="'/profile/' + row.authorId">{{ row.author }}</router-link>
-        <span>·</span><span>{{ category }}</span
+        <span>{{ category }}</span><span>·</span>
+        <router-link :to="'/profile/' + row.authorId">{{ row.author }}</router-link
         ><span v-if="row.sample">试读</span>
         <span class="by-ai" v-if="row.ai !== 'human'">{{ authorship[row.ai] }}</span>
       </div>
+      <h1 ref="heading">{{ title }}</h1>
       <div v-if="row.fandoms?.length > 1" class="meta circles">
         <router-link class="link" v-for="n in row.fandoms" :key="n" :to="circleLink(n)"
           >{{ n }} ›</router-link
@@ -365,6 +352,8 @@ onBeforeUnmount(() => {
     </div>
     <article
       class="prose-reading-plane"
+      :data-face="options.face"
+      @click="toggleBar"
       :style="{
         '--experience-prose-size': options.font + 'px',
         '--experience-leading': options.leading,
@@ -377,16 +366,13 @@ onBeforeUnmount(() => {
           class="prose"
           :class="{ marked: anchor === i, recalled:route.query.p===String(i)&&!route.query.discuss }"
           tabindex="0"
-          @pointerdown="start($event, i)"
-          @pointermove="Math.abs($event.clientY - startY) > 9 && stop()"
-          @pointercancel="stop"
-          @pointerup="stop"
-          @contextmenu.prevent="open('tools', i)"
+          :data-paragraph="i"
+          @contextmenu="paragraphMenu($event, i)"
           @keydown.enter.self="open('tools', i)"
         >
           <Passage
             :text="text"
-            :entities="row.references?.objects"
+            :entities="options.pure ? [] : row.references?.objects"
             :paragraph="i"
             @inspect="inspectEntity"
           /><button
@@ -426,7 +412,7 @@ onBeforeUnmount(() => {
         :to="parentLink(row.parent)"
         >{{ row.attribution?.at(-1)?.title || card(row.recommend).title }}<ChevronRight
       /></router-link>
-      <ReadingReferences ref="refsPanel" :row="row" @jump="returnTo" @picture="goToPicture" />
+      <ReadingReferences ref="refsPanel" :row="row" @jump="revisit" />
       <div v-if="row.tags.length" class="references">
         <button
           v-for="tag in row.tags"
@@ -488,9 +474,11 @@ onBeforeUnmount(() => {
     </section>
     <ChapterBranches v-if="next" ref="branches" :row="row" />
     <FandomNext v-if="!next && row.fandoms?.length && !row.plot" :row="row" />
+    <button v-if="selection && !panel && !ui.panel" class="selection-tools" @pointerdown.prevent
+      @click="open('tools', selection.index)"><MessageSquare />段落操作</button>
     <Sheet :title="anchorTitle" :show="Boolean(anchorTitle)" @close="panel = ''">
       <section v-if="panel === 'text'" class="stack" @change="saveOptions">
-        <ReadingType v-model:font="options.font" v-model:leading="options.leading" />
+        <ReadingType v-model:face="options.face" v-model:font="options.font" v-model:leading="options.leading" />
         <label class="row">段末气泡<input type="checkbox" v-model="options.bubbles" /></label>
         <label class="row">纯文字<input type="checkbox" v-model="options.pure" /></label>
         <select aria-label="外观" v-model="options.theme">
@@ -550,19 +538,33 @@ onBeforeUnmount(() => {
 .hidden-art button {
   align-self: flex-start;
 }
+.reader {padding-bottom:60px;}
 .heading {
-  margin: 6px 0 12px;
+  margin: 11px 0 10px;
 }
 .heading h1 {
-  font: 650 26px/1.5 var(--font-display);
-  margin-bottom: 10px;
+  font: 700 26px/1.45 var(--book-type);
+  margin-top: 11px;
 }
 .heading .meta {
-  font-size: 13px;
+  font-size: 12px;
 }
 .reader .prose-reading-plane p.prose {
-  -webkit-touch-callout: none;
-  user-select: none;
+  -webkit-touch-callout: default;
+  -webkit-user-select: text;
+  user-select: text;
+}
+.reader .selection-tools {
+  position: fixed;
+  z-index: 5;
+  bottom: calc(12px + var(--safe-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  padding-inline: 18px;
+  background: var(--text-primary);
+  color: var(--surface-workbench);
+  border-radius: 25px;
+  font-size: 14px;
 }
 /* Keep the reading position and Enter shortcut, with focus outside the text measure. */
 .reader .prose:focus-visible:not(.marked)::before {

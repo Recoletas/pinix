@@ -80,6 +80,33 @@ async function messages(db, user, view) {
   }
   return result
 }
+// Use only comments that still have a visible, current target. No folded reply
+// can move a topic up the list or increment its visible count.
+function threadStats(links, viewer) {
+  const stats = new Map()
+  for (const c of links.comments) {
+    if (c.folded) continue
+    const item = stats.get(c.workId) || { comments: 0 }
+    item.comments++
+    if (c.paragraph == null) {
+      // chapterLinks delivers visible comments oldest first. Paragraph comments
+      // stay in the reader, including when a chapter is revised.
+      item.lastReply = c.date
+      item.replyChapter = c.chapter
+      if (viewer && c.authorId === viewer) item.participated = true
+    }
+    stats.set(c.workId, item)
+  }
+  return stats
+}
+function connectBranch(w, links, view) {
+  const branch = links.branches.get(w.id)
+  if (branch?.quotation) w.quotation = branch.quotation
+  if (branch?.matches) {
+    w.parent.currentVersion = view.heads.get(w.parent.id).version
+    if (w.plot) w.plot.currentParagraph = branch.paragraph
+  }
+}
 export async function home(req) {
   const user = req.user,
     uid = user?.id,
@@ -112,8 +139,7 @@ export async function home(req) {
         )
       : [],
   ])
-  const stats = new Map()
-  for (const c of links.comments) if (!c.folded) stats.set(c.workId, (stats.get(c.workId) || 0) + 1)
+  const stats = threadStats(links, uid)
   const counts = new Map(totals.map((t) => [t.verb + ':' + t.target, t.count]))
   const lists = collections
     .filter((l) => !view.blocked('author', l.owner))
@@ -127,7 +153,7 @@ export async function home(req) {
           ...view.card(row),
           likes: counts.get('like:' + row.id) || 0,
           saves: counts.get('save:' + row.id) || 0,
-          comments: stats.get(row.id) || 0,
+          ...(stats.get(row.id) || { comments: 0 }),
         },
         friends,
         lists,
@@ -144,12 +170,7 @@ export async function home(req) {
   for (const w of feed) {
     const p = w.parent
     if (!p) continue
-    const branch = links.branches.get(w.id)
-    if (branch?.quotation) w.quotation = branch.quotation
-    if (branch?.matches) {
-      p.currentVersion = view.heads.get(p.id).version
-      if (w.plot) w.plot.currentParagraph = branch.paragraph
-    }
+    connectBranch(w, links, view)
     const question = byId.get(p.id)
     if (question?.kind === 'prompt' && p.version === question.version && !question.answer && !w.recommend) {
       question.answer = { id: w.id, title: w.title, author: w.author, excerpt: w.excerpt, ai: w.ai }
@@ -203,7 +224,7 @@ async function read(req) {
   const chapter = req.query.chapter ? row.chapters.find((c) => c.id === req.query.chapter) : row.chapters[0]
   check(chapter)
   const root = view.versions.get(row.baseVersion)
-  const readableRootChapters = root.chapters.filter((ch) => view.seen(root, ch.id)).map((ch) => ch.id)
+  const readableRootChapters = view.originWindow(row, chapter.id).chapters.map((ch) => ch.id)
   const [body, threads, rootPassageRows] = await Promise.all([
     passage(pool, row, chapter.id),
     chapterLinks(pool, view, [row], { chapter: chapter.id }),
@@ -218,12 +239,12 @@ async function read(req) {
   const rootPassages = new Map(rootPassageRows.map((p) => [p.chapter, splitParagraphs(p.body)]))
   const siblingIds = [...threads.branches].filter(([, branch]) => branch.matches).map(([id]) => id)
   const references = new Set(view.referencePictures(row, chapter.id).map((pic) => pic.placement))
-  const media = view.pictures(row, chapter.id).map(({ id, ...pic }) => ({
+  const media = view.pictures(row, chapter.id, true).map(({ id, ...pic }) => ({
     ...pic,
     reference: references.has(pic.placement),
     url: fileLink(id, row),
   }))
-  const result = view.card(row)
+  const result = view.card(row, chapter.id)
   const versions = [...view.versions.values()]
     .filter((v) => v.id === row.id && view.allowed(v))
     .map((v) => ({ version: v.version, date: v.date }))
@@ -313,6 +334,29 @@ export function readingRoutes(router) {
     res.json({ ok: true })
   })
   router.get('/home', async (req, res) => res.json(await home(req)))
+  router.get('/archive/:id', async (req, res) => {
+    const { chapter, version } = req.query
+    const range = chapter && version && { id: req.params.id, version, chapter }
+    const view = await catalog(pool, req, range)
+    const row = view.get(req.params.id, version)
+    check(row.id === row.world)
+    const archive = view.archive(row, chapter)
+    if (range && req.query.include === 'works') {
+      const items = [...view.heads.values()].filter(
+        (w) => w.world === row.id && w.id !== row.id && view.allowed(w),
+      )
+      const links = await chapterLinks(pool, view, [row, ...items], { feed: true })
+      const stats = threadStats(links, req.user?.id)
+      // The work menu and chapter list must use the same projected names as the archive.
+      archive.book = view.card(row)
+      archive.works = items.map((item) => {
+        const card = view.card(item)
+        connectBranch(card, links, view)
+        return Object.assign(card, stats.get(item.id))
+      })
+    }
+    res.json(archive)
+  })
   router.get('/read/:id', async (req, res) => res.json(await read(req)))
   router.post('/progress', async (req, res) => res.json(await progress(req)))
   router.post('/position', async (req, res) => res.json(await savePosition(req)))

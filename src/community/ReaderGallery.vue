@@ -1,11 +1,19 @@
 <script setup>
-import { computed, ref, nextTick, onMounted, onBeforeUnmount } from 'vue'
+import { computed, ref, inject, watch, nextTick, onMounted, onBeforeUnmount } from 'vue'
 import { ImagePreview } from 'vant'
 import { Image as PictureIcon, SquarePen, X } from 'lucide-vue-next'
-const { pictures } = defineProps({ row: Object, pictures: Array })
-const emit = defineEmits(['return', 'create'])
+const { pictures } = defineProps({ row: Object, pictures: Array, archive: Boolean })
+const emit = defineEmits(['return', 'create', 'map'])
 const preview = ref(false),
   imageIndex = ref(0)
+const sheetPreview = inject('pinixSheetPreview', null)
+watch(preview, (value) => {
+  if (sheetPreview) sheetPreview.value = value
+})
+if (sheetPreview) watch(sheetPreview, (value) => {
+  if (!value) preview.value = false
+})
+let launcher
 const zoomed = computed(() => pictures.map((img) => img.src))
 const legend = ref(true)
 const currentImage = computed(() => pictures[imageIndex.value])
@@ -14,6 +22,7 @@ function toggleLegend() {
   return false
 }
 function zoom(i) {
+  launcher = document.activeElement
   legend.value = true
   imageIndex.value = i
   preview.value = true
@@ -28,7 +37,8 @@ async function choose(action) {
   const img = currentImage.value
   preview.value = false
   await nextTick()
-  if (action === 'return') emit('return', img.after)
+  if (action === 'return') emit('return', img.after, img)
+  else if (action === 'map') emit('map', img)
   else emit('create', img, action === 'draw')
 }
 defineExpose({ zoom, preview })
@@ -50,6 +60,8 @@ onBeforeUnmount(() => {
     :show-index="false"
     :before-close="toggleLegend"
     :loop="false"
+    :close-on-popstate="false"
+    @closed="launcher?.focus?.({preventScroll:true})"
     @change="imageIndex = $event"
   >
     <template #cover>
@@ -58,9 +70,10 @@ onBeforeUnmount(() => {
         <p v-if="currentImage.caption">{{ currentImage.caption }}</p>
         <div class="row">
           {{ row.credit || row.author }} · {{ imageIndex + 1 }} / {{ zoomed.length }}
-          <button v-if="currentImage.after != null" @click="choose('return')">回到原句 ›</button>
+          <button v-if="currentImage.after != null || archive" @click="choose('return')">{{ currentImage.after != null ? '回到原句' : '回到本章' }} ›</button>
+          <button v-if="archive && currentImage.place" @click="choose('map')">在地图看</button>
         </div>
-        <div class="row">
+        <div v-if="!archive" class="row">
           <button v-if="row.policy.fork" @click="choose('draw')"><PictureIcon />为这里画一幅画</button>
           <button v-if="row.policy.fork" @click="choose('write')"><SquarePen />从这里写故事</button>
         </div>
@@ -77,7 +90,7 @@ onBeforeUnmount(() => {
   font: 14px/1.6 var(--font-interface);
 }
 .close-photo {
-  top: calc(10px + env(safe-area-inset-top));
+  top: calc(10px + var(--safe-top));
   right: 12px;
   width: 44px;
   border-radius: 50%;
@@ -86,7 +99,7 @@ onBeforeUnmount(() => {
 .photo-details {
   bottom: 0;
   left: 0;
-  padding: 36px 20px calc(15px + env(safe-area-inset-bottom));
+  padding: 36px 20px calc(15px + var(--safe-bottom));
   background: linear-gradient(transparent, rgb(0 0 0 / 81%));
   overflow-wrap: anywhere;
 }

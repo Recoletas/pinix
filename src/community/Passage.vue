@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onBeforeUnmount } from 'vue'
+import { computed } from 'vue'
 import { Lexer } from 'marked'
 
 const props = defineProps({
@@ -66,67 +66,24 @@ const segments = computed(() => {
   return parts
 })
 
-let holdTimer = null
-let holdStartY = 0
-let held = false
-
-function clearHold() {
-  clearTimeout(holdTimer)
-  holdTimer = null
+function inspect(entity) {
+  if (window.getSelection()?.isCollapsed)
+    emit('inspect', { id: entity.id, kind: entity.kind, paragraph: props.paragraph })
 }
-
-function pressStart(e, entity) {
-  if (e.button !== 0) return
-  clearHold()
-  held = false
-  holdStartY = e.clientY
-  if (entity.kind === 'person') {
-    holdTimer = setTimeout(() => {
-      held = true
-      emit('inspect', { id: entity.id, kind: entity.kind, mode: 'history', paragraph: props.paragraph })
-    }, 360)
-  }
-}
-
-function pressMove(e) {
-  if (holdTimer && Math.abs(e.clientY - holdStartY) > 9) clearHold()
-}
-
-function tap(entity) {
-  clearHold()
-  if (held) {
-    held = false
-    return
-  }
-  emit('inspect', { id: entity.id, kind: entity.kind, mode: 'tap', paragraph: props.paragraph })
-}
-
-onBeforeUnmount(clearHold)
 </script>
 <template>
   <template v-for="(seg, idx) in segments" :key="idx"
-    ><button
+    ><span
       v-if="seg.entity"
-      type="button"
+      role="button" tabindex="0"
       class="entity-mention"
       :class="seg.style"
       :data-kind="seg.entity.kind"
       :aria-label="seg.entity.name"
-      @pointerdown.stop="pressStart($event, seg.entity)"
-      @pointermove.stop="pressMove"
-      @pointercancel.stop="clearHold"
-      @pointerup.stop="clearHold"
-      @click.stop="tap(seg.entity)"
-      @contextmenu.stop.prevent="
-        emit('inspect', {
-          id: seg.entity.id,
-          kind: seg.entity.kind,
-          mode: seg.entity.kind === 'person' ? 'history' : 'tap',
-          paragraph,
-        })
-      "
-    >
-      {{ seg.text }}</button
+      @click.stop="inspect(seg.entity)"
+      @keydown.enter.stop.prevent="inspect(seg.entity)"
+      @keydown.space.stop.prevent="inspect(seg.entity)"
+    >{{ seg.text }}</span
     ><span v-else-if="seg.style" :class="seg.style">{{ seg.text }}</span
     ><template v-else>{{ seg.text }}</template></template
   >
@@ -134,6 +91,7 @@ onBeforeUnmount(clearHold)
 <style scoped>
 .entity-mention {
   display: inline;
+  user-select: text;
   padding: 0;
   margin: 0;
   border: 0;

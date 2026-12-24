@@ -1,7 +1,7 @@
 <script setup>
 import { computed, ref } from 'vue'
 import { ArrowUpRight, PenLine, Image as Picture, Plus } from 'lucide-vue-next'
-import { types } from '../../services/writing/manuscriptWorld'
+import { types, entryDetails } from '../../services/writing/manuscriptWorld'
 import { mapPoint } from '../../../shared/sceneAnchors'
 import { namesOf, sceneLinks } from '../../services/writing/worldPassages'
 import { channels, claimText, keyOf } from '../../services/writing/worldEvidence'
@@ -22,22 +22,7 @@ const scenes = computed(() => sceneLinks(props.world.ctx, props.entry))
 const images = computed(() => props.world.photos.filter((p) => p.hash === props.entry.referenceHash))
 const location = computed(() => props.entry.type === 'location' && mapPoint(props.entry.mapBinding))
 const parts = computed(() =>
-  [
-    { label: '外观', text: props.entry.appearance },
-    {
-      label: '作者私注',
-      text: [props.entry.author_notes, props.entry.kernelStatus === 'provisional' && props.entry.content]
-        .filter(Boolean)
-        .join('\n'),
-    },
-    {
-      label: '已确认事实',
-      text: props.entry.kernelStatus !== 'provisional' && props.entry.content,
-      authority: 'fact',
-    },
-    { label: '世界内说法', text: props.entry.in_universe_notes, authority: 'rumor' },
-    { label: '待解问题', text: props.entry.open_questions },
-  ]
+  entryDetails(props.entry)
     .map((part) => ({
       ...part,
       lines: props.evidence.records.filter((record) => record.authority === part.authority),

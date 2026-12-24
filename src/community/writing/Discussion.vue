@@ -24,6 +24,7 @@ import { previewFrame } from '../../services/writing/sceneSketch'
 import { useDiscussion } from './useDiscussion'
 import FramePicker from './FramePicker.vue'
 import AssistantModels from './AssistantModels.vue'
+import TurnDetails from './TurnDetails.vue'
 import { modelLabel } from '../useWritingModels'
 import './discussion.css'
 
@@ -52,6 +53,8 @@ const {
   picked,
   carry,
   messages,
+  lookups,
+  lookup,
   pending,
   processing,
   issue,
@@ -80,9 +83,10 @@ watch(frame, () => {
 })
 const prompt = ref()
 const model = computed(() =>
-  frame.value ? props.session.models.catalog?.vision : props.session.models.selected,
+  frame.value ? props.session.quota?.vision || props.session.models.selected : props.session.models.selected,
 )
 function answerModel(turn) {
+  if (turn.provider) return turn.provider + ' · ' + turn.model
   const models = props.session.models
   const item = turn.image ? models.catalog?.vision : models.list.find((entry) => entry.model === turn.model)
   return item?.model === turn.model ? modelLabel(item) : turn.model
@@ -278,6 +282,18 @@ watch([messages, pending, section], async ([turns, running], [previous, wasSendi
         <span class="spacer" />
         <button class="link" @click="section = ''">完成</button>
       </div>
+      <label v-if="session.scope && !frame">
+        <input type="checkbox" aria-label="查本书" v-model="lookup" :disabled="sending" />
+        <span
+          >查本书<small
+            >允许
+            {{
+              model.provider || modelLabel(model)
+            }}
+            查到本章为止的正文和本书设定。只发送匹配的片段，可随时关闭。</small
+          ></span
+        >
+      </label>
       <label v-if="here.trim()">
         <input type="checkbox" v-model="include" :disabled="here.length > 3000" />
         <span
@@ -330,6 +346,12 @@ watch([messages, pending, section], async ([turns, running], [previous, wasSendi
         <article class="reply" v-for="turn in messages" :key="turn.id">
           <p class="question"><ImagePlus v-if="turn.image" />{{ turn.question }}</p>
           <p class="answer">{{ turn.answer }}</p>
+          <TurnDetails
+            v-if="lookups?.get(turn.id)"
+            :lookup="lookups.get(turn.id)"
+            :session="session"
+            :turn-id="turn.id"
+          />
           <div class="reply-tools">
             <details class="turn-meta">
               <summary>
@@ -337,7 +359,7 @@ watch([messages, pending, section], async ([turns, running], [previous, wasSendi
                 ><ChevronDown />
               </summary>
               <small>{{ turn.model }}</small>
-              <small v-if="turn.tokens">{{ turn.tokens.toLocaleString() }} tokens</small>
+              <TurnDetails :turn="turn" />
               <small v-if="turn.inputChars">输入 {{ turn.inputChars.toLocaleString() }} 字符</small>
               <small v-if="turn.elapsedMs">{{ (turn.elapsedMs / 1000).toFixed(1) }} 秒</small>
             </details>
@@ -489,7 +511,12 @@ watch([messages, pending, section], async ([turns, running], [previous, wasSendi
             >
               <Square />
             </button>
-            <router-link v-else-if="preview" to="/settings#connection" class="link">连接服务</router-link>
+            <router-link
+              v-else-if="preview && !session.quota?.personal"
+              to="/settings#connection"
+              class="link"
+              >连接服务</router-link
+            >
             <button
               type="button"
               class="link"

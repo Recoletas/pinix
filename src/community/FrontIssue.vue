@@ -1,189 +1,313 @@
 <script setup>
-import { computed, onMounted } from 'vue'
-import { issueVisit } from './readingStudy'
-import { ArrowRight, Bookmark, BookmarkCheck, Ellipsis, ChevronRight } from 'lucide-vue-next'
+import { computed, onMounted, ref } from 'vue'
+import { RefreshCw, BookOpen, Bookmark, BookmarkCheck, ChevronRight, Ellipsis } from 'lucide-vue-next'
 import { authorship, kinds } from '../../community/content.mjs'
 import { menu, react, reacted, temporary } from './state'
 import { startReading, selection } from './readingChannels'
+import { issueVisit } from './readingStudy'
+import BookCover from './BookCover.vue'
 import Cover from './Cover.vue'
 
 const props = defineProps({ items: Array, current: Object })
 const front = computed(() =>
-  props.items.map((work, i) => {
+  (props.current ? [props.current, ...props.items] : props.items).map((work, i) => {
     const pick = selection(work)
     const { link, action } = startReading(work)
+    const origin = work.fandoms.join(' × ') || (work.id !== work.world ? work.worldTitle : '')
+    const credit = work.ai !== 'human' ? authorship[work.ai] : ''
+    const category =
+      pick?.category || (work.kind === 'world' ? (work.complete ? '完结' : '连载') : kinds[work.kind])
     return {
       work,
-      action,
-      link: { ...link, state: { issueLead: i === 0 } },
-      image: work.thumbnail || work.cover || pick?.image,
-      category:
-        pick?.category || (work.kind === 'world' ? (work.complete ? '完结' : '连载') : kinds[work.kind]),
+      action: work === props.current ? '继续读' : action,
+      link: { ...link, state: { issueLead: i === 0 && !props.current } },
+      image:
+        i === 0 ? work.cover || pick?.image || work.thumbnail : work.thumbnail || work.cover || pick?.image,
+      byline: i ? origin || category : [work.author, origin || category, credit].filter(Boolean).join(' · '),
+      credit,
       quote: pick?.quote || work.excerpt,
     }
   }),
 )
+const lead = computed(() => front.value[0])
+const offset = ref(0)
+const rest = computed(() => {
+  const pool = front.value.slice(1)
+  return pool.slice(offset.value).concat(pool.slice(0, offset.value))
+})
+function rotate() {
+  offset.value = (offset.value + 3) % rest.value.length
+}
 onMounted(issueVisit)
 </script>
+
 <template>
   <section class="front" aria-label="推荐阅读">
-    <router-link v-if="current" :to="startReading(current).link" class="continue">
-      <span>接着读</span><strong>{{ current.title }}</strong
-      ><ChevronRight />
-    </router-link>
-    <article
-      v-for="({ work, image, category, quote, link, action }, i) in front"
-      :key="work.id"
-      :class="{ lead: i === 0 }"
-    >
-      <router-link :to="link" class="feature-main" :aria-label="'读《' + work.title + '》'">
-        <Cover :source="image" :loading="i === 0 ? 'eager' : 'lazy'" />
-        <div class="byline">
-          {{ work.fandoms.join(' × ') || (work.id === work.world ? '原创' : work.worldTitle) }} <span>·</span>
-          {{ category }}
+    <article v-if="lead" class="lead">
+      <router-link :to="lead.link" class="feature-main" :aria-label="'读《' + lead.work.title + '》'">
+        <Cover :source="lead.image" loading="eager" fetchpriority="high" />
+        <div class="intro">
+          <small>{{ lead.byline }}</small>
+          <h1>{{ lead.work.title }}</h1>
+          <p v-if="lead.quote">{{ lead.quote }}</p>
+          <span><BookOpen />{{ lead.action }}</span>
         </div>
-        <h2>{{ work.title }}</h2>
-        <p>{{ quote }}</p>
       </router-link>
-      <div class="credits">
-        <router-link :to="link">{{ action }} <ArrowRight :size="16" /></router-link>
-        <router-link class="credit" :to="'/profile/' + work.authorId"
-          >{{ work.author
-          }}<template v-if="work.ai !== 'human'"> · {{ authorship[work.ai] }}</template></router-link
-        >
+      <div class="controls" v-if="!temporary">
         <button
-          v-if="!temporary"
-          :aria-label="'收藏《' + work.title + '》'"
-          :aria-pressed="reacted('save', work.id)"
-          @click="react('save', work.id)"
+          :aria-label="'收藏《' + lead.work.title + '》'"
+          :aria-pressed="reacted('save', lead.work.id)"
+          @click="react('save', lead.work.id)"
         >
-          <BookmarkCheck v-if="reacted('save', work.id)" /><Bookmark v-else />
+          <BookmarkCheck v-if="reacted('save', lead.work.id)" /><Bookmark v-else />
         </button>
-        <button v-if="!temporary" :aria-label="'更多关于《' + work.title + '》'" @click="menu(work)">
+        <button :aria-label="'更多关于《' + lead.work.title + '》'" @click="menu(lead.work)">
           <Ellipsis />
         </button>
       </div>
-      <small class="why" v-if="work.score && !temporary">{{ work.reason }}</small>
+    </article>
+    <template v-if="rest.length">
+      <header>
+        <h2>
+          {{ rest.slice(0, 3).every(({ work }) => work.chapters.length === 1) ? '短篇精选' : '选读作品' }}
+        </h2>
+        <button v-if="rest.length > 3" @click="rotate"><RefreshCw />换一批</button>
+      </header>
+      <div class="picks">
+        <router-link
+          v-for="{ work, image, link, byline, credit } of rest.slice(0, 3)"
+          :key="work.id"
+          :to="link"
+          :aria-label="'读《' + work.title + '》'"
+        >
+          <BookCover :source="image" :title="work.title" />
+          <b>{{ work.title }}</b>
+          <small>
+            <span>{{ byline }}</span>
+            <span v-if="credit">{{ credit }}</span>
+          </small>
+        </router-link>
+      </div>
+    </template>
+    <header v-if="rest.length > 3">
+      <h2>翻开一句</h2>
+      <router-link to="/worlds?tab=书库">书库<ChevronRight /></router-link>
+    </header>
+    <article v-for="{ work, link, quote } of rest.slice(3)" :key="work.id" class="passage">
+      <router-link :to="link" :aria-label="'读《' + work.title + '》'">
+        <p v-if="quote">{{ quote }}</p>
+        <span>{{ work.title }}</span>
+      </router-link>
+      <button v-if="!temporary" :aria-label="'更多关于《' + work.title + '》'" @click="menu(work)">
+        <Ellipsis />
+      </button>
     </article>
   </section>
 </template>
+
 <style scoped>
 .front {
-  padding: 0 var(--gutter);
+  padding: 0 var(--gutter) 14px;
 }
-.front article {
-  padding: 23px 0 13px;
-  border-bottom: 1px solid var(--hairline-soft);
-}
-.front article.lead {
-  padding-top: 10px;
+.lead {
+  position: relative;
+  margin-inline: calc(-1 * var(--gutter));
+  background: var(--bg-secondary);
 }
 .feature-main {
-  display: flow-root;
+  display: flex;
+  align-items: flex-end;
+  position: relative;
+  isolation: isolate;
+  padding: 32px var(--gutter) 22px;
 }
-.front img {
-  float: right;
-  width: 28%;
-  aspect-ratio: 3/4;
-  border-radius: 8px;
-  margin-left: 14px;
-}
-.lead img {
-  float: none;
+.feature-main img,
+.feature-main:has(img)::after {
+  position: absolute;
+  inset: 0;
   width: 100%;
-  aspect-ratio: 1.82;
-  max-height: 280px;
-  border-radius: 10px;
-  margin: 0 0 16px;
-  object-position: center 54%;
+  height: 100%;
+  z-index: -1;
+  object-fit: cover;
+  object-position: center 46%;
+  margin: 0;
+  border-radius: 0;
 }
-.byline {
-  font-size: 13px;
-  color: var(--accent);
+.feature-main img[src$='/winter.webp'] {
+  object-position: 14% 50%;
 }
-.byline span {
-  margin: 0 5px;
-  color: var(--text-muted);
+.feature-main:has(img)::after {
+  content: '';
+  background: linear-gradient(180deg, #0d101acc, #10131c52 23%, #0b101612 40%, #0a101966 56%, #0b101bdd);
 }
-.front h2 {
-  font: 650 clamp(20px, 5.6vw, 23px)/1.45 var(--font-body);
-  margin: 5px 0 10px;
-  text-wrap: balance;
+.lead:has(img) {
+  color: white;
+  background: #19191a;
 }
-.front .lead h2 {
-  font-size: clamp(22px, 6.5vw, 28px);
+.feature-main:has(img) {
+  min-height: calc(clamp(306px, 86vw, 410px) + var(--safe-top));
+  padding-top: calc(139px + var(--safe-top));
 }
-.front p {
-  white-space: pre-line;
-  font: 400 clamp(15.5px, 4.15vw, 18px)/1.85 var(--font-body);
-  text-spacing-trim: trim-start;
-  line-break: strict;
+.feature-main:active {
+  opacity: 0.9;
+}
+.intro {
+  min-width: 0;
+}
+.intro small {
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  color: inherit;
+  opacity: 0.9;
+}
+.intro h1 {
+  font: 760 clamp(27px, 8.7vw, 40px)/1.32 var(--book-type);
+  letter-spacing: 0.035em;
+  margin: 5px 0;
   text-wrap: pretty;
+}
+.intro p,
+.passage p {
+  font: 500 clamp(15px, 4vw, 18px)/1.68 var(--prose);
+  white-space: pre-line;
+  text-wrap: pretty;
+  line-break: strict;
+  text-spacing-trim: trim-start;
+}
+.intro p,
+.intro h1,
+.picks b,
+.passage p {
   display: -webkit-box;
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: 5;
+  -webkit-line-clamp: 2;
   overflow: hidden;
 }
-.lead p {
-  font-size: clamp(17px, 4.55vw, 20px);
+.feature-main:not(:has(img)) p {
+  -webkit-line-clamp: 4;
+  font-size: 19px;
+  margin: 17px 0 6px;
 }
-.credits {
-  display: flex;
+.intro span {
+  display: inline-flex;
   align-items: center;
-  gap: 6px;
-  margin-top: 7px;
-}
-.credits a {
-  display: flex;
-  gap: 6px;
-  align-items: center;
-  min-height: 44px;
+  gap: 9px;
+  margin-top: 17px;
+  background: var(--text-primary);
+  color: var(--surface-workbench);
+  border-radius: 24px;
+  padding: 0 18px;
+  height: 44px;
+  font-weight: 560;
   font-size: 14px;
-  color: var(--accent);
+}
+.feature-main:has(img) span {
+  background: white;
+  color: #131314;
+  box-shadow: 0 2px 8px #1112;
+}
+.intro svg,
+header svg {
+  width: 17px;
+  height: 17px;
+}
+.controls {
+  display: flex;
+  gap: 5px;
+  position: absolute;
+  bottom: 22px;
+  inset-inline: calc(var(--gutter) + 130px) var(--gutter);
+  justify-content: space-between;
+  pointer-events: none;
+}
+.controls button {
+  pointer-events: auto;
+  border: 1px solid color-mix(in srgb, currentColor 37%, transparent);
+  border-radius: 50%;
+}
+.lead:has(img) .controls button {
+  backdrop-filter: blur(10px);
+  background: #16181e45;
+}
+.controls button:first-child {
+  margin-right: auto;
+}
+.front header,
+.front header a {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.front header {
+  margin: 9px 0 7px;
+  min-height: 44px;
+}
+.front h2 {
+  font: 760 clamp(20px, 5.4vw, 24px)/1.4 var(--book-type);
+}
+.front header a,
+.front header button {
+  color: var(--text-secondary);
+  font-size: 13px;
+  min-height: 44px;
+  gap: 6px;
+}
+.picks {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: clamp(12px, 3.6vw, 18px);
+  padding-bottom: 20px;
+  margin-bottom: 16px;
+  border-bottom: 1px solid var(--hairline-soft);
+}
+.front header svg {
+  width: 15px;
+  height: 15px;
+}
+.picks b {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  margin-top: 9px;
+  text-wrap: balance;
+  font-size: 14px;
+  line-height: 1.5;
+  font-weight: 560;
+}
+.picks small span:first-child {
   white-space: nowrap;
-}
-.credits .credit {
-  color: var(--text-secondary);
-  flex: 1;
-  min-width: 0;
-  margin-left: 6px;
-  font-size: 12px;
-  white-space: normal;
-  line-height: 1.4;
-}
-.front .why {
-  font-size: 12px;
-}
-.continue {
-  display: flex;
-  align-items: center;
-  min-height: 44px;
-  margin-bottom: 8px;
-  gap: 12px;
-  font-size: 14px;
-}
-.continue span,
-.continue svg {
-  color: var(--text-secondary);
-}
-.continue strong {
-  flex: 1;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+.picks small {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 6px;
+  margin-top: 3px;
+  font-size: 12px;
+}
+.picks small span + span {
   white-space: nowrap;
-  font-weight: 500;
 }
-.credits button {
-  margin-right: -10px;
+.passage {
+  position: relative;
+  padding: 15px 0;
+  border-bottom: 1px solid var(--hairline-soft);
+}
+.passage a {
+  display: block;
+}
+.passage span {
+  display: block;
+  font-size: 13px;
   color: var(--text-secondary);
+  padding: 7px 44px 0 0;
 }
-.credits button[aria-pressed='true'] {
-  color: var(--accent);
-}
-@media (max-width: 355px) {
-  .front img:not(.lead img) {
-    width: 25%;
-    margin-left: 9px;
-  }
+.passage button {
+  position: absolute;
+  right: -8px;
+  bottom: 5px;
+  color: var(--text-secondary);
 }
 </style>

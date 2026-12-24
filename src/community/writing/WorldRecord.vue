@@ -15,7 +15,7 @@ const mode = ref('author_notes'),
   channel = ref('witnessed')
 const choices = {
   author_notes: '作者私注',
-  open_questions: '待解问题',
+  open_questions: '待定问题',
   rumor: '世界内说法',
   fact: '确认事实',
 }

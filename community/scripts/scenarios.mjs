@@ -181,8 +181,13 @@ export async function runScenarios({ api, base, db, invocations }) {
   )
   for (const ch of [first, second]) await api(writer, 'progress', finish(v1, ch.id))
   const chapter = await api(writer, 'read/' + v1.id)
-  assert.equal(chapter.media[0].after, 1)
-  const image = await fetch(base + '/api/community/files/' + chapter.media[0].url)
+  // The art on chapter one is deliberately revealed only by finishing chapter two.
+  assert.equal(chapter.media.length, 0)
+  assert.equal(chapter.references.map, '')
+  assert.doesNotMatch(JSON.stringify(chapter), /泄底的图注|陆斐/)
+  const revealedArt = (await home(writer)).worlds[v1.id].pictures[0]
+  assert.equal(revealedArt.after, 1)
+  const image = await fetch(base + '/api/community/files/' + revealedArt.url)
   assert.equal(image.headers.get('content-type'), 'image/webp')
   assert.equal((await home(writer)).worlds[v1.id].objects[1].x, 55)
   const comment = {
@@ -200,6 +205,14 @@ export async function runScenarios({ api, base, db, invocations }) {
   assert(!(await home(reader)).messages.some((m) => m.kind === 'mention'))
   await api(reader, 'comments', { ...comment, reply: spoiler.id, text: '测试' }, 409)
   await api(reader, 'progress', finish(v1, 'gate'))
+  const earlier = await api(reader, 'archive/' + v1.id + '?version=' + v1.version + '&chapter=river')
+  const revisited = await api(reader, 'read/' + v1.id + '?chapter=river')
+  for (const scope of [earlier, revisited.references]) {
+    assert.equal(scope.objects.find((o) => o.id === 'watch').name, '看门人')
+    assert.equal(scope.objects.find((o) => o.id === 'pier').x, undefined)
+    assert(!scope.facts.some((f) => f.id === 'inheritance'))
+  }
+  await api(guest, 'archive/' + v1.id + '?chapter=gate', undefined, 404)
   assert((await home(reader)).messages.some((m) => m.kind === 'mention'))
   const answer = await api(reader, 'comments', { ...comment, reply: spoiler.id, text: '钟声的时间。' })
   assert((await home(writer)).messages.some((m) => m.kind === 'reply'))
@@ -540,7 +553,62 @@ export async function runScenarios({ api, base, db, invocations }) {
     invocations,
     png,
   )
+  await chapterDiscussion(api, owner, writer, reader)
   await switchModels(api, owner, invocations)
+}
+
+async function chapterDiscussion(api, owner, writer, reader) {
+  const root = await api(owner, 'publish', { ...document, title: '北岸的钟', tags: ['日常向', '陆斐'] })
+  for (const ch of [first, second]) await api(writer, 'progress', finish(root, ch.id))
+  await api(reader, 'progress', finish(root, first.id))
+  const post = (ch, title) =>
+    api(writer, 'publish', {
+      world: root.id,
+      from: source(root, ch),
+      kind: 'discussion',
+      title,
+      ai: 'human',
+      policy: closed,
+      chapters: [{ id: 'post', title: '讨论', body: title }],
+    })
+  const early = await post(first, '钟声从哪来？')
+  const late = await post(second, '陆斐就是旧港的继承人？')
+  await api(owner, 'feature', { id: early.id, version: early.version, active: true })
+  const comment = {
+    ...finish(late, 'post'),
+    paragraph: null,
+    reply: null,
+    quote: false,
+    spoilerAt: '',
+    text: '旧港见闻',
+  }
+  await api(writer, 'comments', comment)
+  const range = (user, ch) =>
+    api(user, 'archive/' + root.id + '?version=' + root.version + '&chapter=' + ch + '&include=works')
+  const initial = await range(reader, first.id)
+  await api(reader, 'progress', finish(root, second.id))
+  for (const snapshot of [initial, await range(reader, first.id), await range(writer, first.id)]) {
+    safe(snapshot)
+    assert.deepEqual(snapshot.book.tags, ['日常'])
+    assert.deepEqual(
+      snapshot.works.map((item) => item.id),
+      [early.id],
+    )
+    assert(snapshot.works[0].featured)
+    assert(!snapshot.facts.some((f) => f.text === '钟声从哪来？'))
+  }
+  const fullView = await range(reader, second.id)
+  assert(fullView.works.find((w) => w.id === late.id)?.lastReply)
+  assert(fullView.book.tags.includes('陆斐'))
+  const cards = 'tavern/' + root.id + '?version=' + root.version
+  safe(await api(reader, cards + '&chapter=' + first.id))
+  assert((await api(reader, cards)).objects.some((o) => o.name === '陆斐'))
+  await api(writer, 'topics/withdraw', { id: late.id, version: late.version })
+  assert.deepEqual(
+    (await range(reader, second.id)).works.map((w) => w.id),
+    [early.id],
+  )
+  log('✓ 限定章节时，读者和发帖人都只看到该章内的讨论，精选不写入档案，后章内容撤回后不再返回')
 }
 
 async function switchModels(api, owner, invocations) {
@@ -908,6 +976,7 @@ async function m9WorldReading(api, owner, img, files) {
         x: 42,
         y: 58,
       },
+      { id: 'bell_event', kind: 'event', name: '停钟报时', text: '怀钟响了三下。', at: 'm9c1', related: ['glass_market'] },
       { id: 'brass_key', kind: 'concept', name: '黄铜钥匙', text: '不知能开哪扇门的旧钥匙。', at: 'm9c1' },
       {
         id: 'secret_tower',
@@ -943,7 +1012,7 @@ async function m9WorldReading(api, owner, img, files) {
         placement: 'market_pic',
         chapter: 'm9c1',
         after: 0,
-        links: ['glass_market'],
+        links: ['glass_market', 'brass_key'],
         caption: '冬季的玻璃市场',
       },
     ],
@@ -965,6 +1034,9 @@ async function m9WorldReading(api, owner, img, files) {
   assert((await thumb.arrayBuffer()).byteLength)
   const afterCh1 = await api(explorer, 'read/' + world.id + '?chapter=m9c1')
   assert(afterCh1.references?.map)
+  assert.equal(afterCh1.references.pictures.length, 1)
+  assert.deepEqual(afterCh1.references.facts[0].knownBy, ['liweide'])
+  assert(afterCh1.references.objects.some((o) => o.id === 'bell_event'))
   const market = afterCh1.references.objects.find((o) => o.id === 'glass_market')
   const keyObj = afterCh1.references.objects.find((o) => o.id === 'brass_key')
   const hero = afterCh1.references.objects.find((o) => o.id === 'liweide')

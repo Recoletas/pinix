@@ -1,6 +1,7 @@
 <script setup>
 import { ref } from 'vue'
 import { useRouter } from 'vue-router'
+import { isTopic } from '../../community/content.mjs'
 import {
   X,
   Bookmark,
@@ -60,6 +61,11 @@ async function feature() {
   )
     close()
 }
+async function withdraw() {
+  if (!await send('/topics/withdraw', { id: item.id, version: item.version }, '讨论已撤回')) return
+  close()
+  if (router.currentRoute.value.params.id === item.id) router.replace('/world/' + item.world)
+}
 async function exportWork() {
   if (!signedIn()) return
   try {
@@ -89,6 +95,11 @@ async function exportWork() {
       </label>
       <button class="action">提交举报</button>
     </form>
+    <div v-else-if="mode === 'withdraw'" class="stack">
+      <p>撤回后，作品和相关圈子将不再显示这篇讨论、回复和引用它的分支。此操作无法撤销。</p>
+      <button class="action" @click="withdraw">确认撤回</button>
+      <button @click="mode = ''">取消</button>
+    </div>
     <form v-else-if="mode === 'list'" class="stack" @submit.prevent="add()">
       <button
         type="button"
@@ -112,6 +123,9 @@ async function exportWork() {
       </button>
       <button @click="react('save', item.id)">
         <Bookmark />{{ reacted('save', item.id) ? '移出书架' : '加入书架' }}
+      </button>
+      <button v-if="item.id === item.world" @click="follow('world', item.id)">
+        <UserPlus />{{ following('world', item.id) ? '取消关注世界' : '关注世界' }}
       </button>
       <button @click="follow('author', item.authorId)" v-if="item.authorId !== me?.id">
         <UserPlus />{{ following('author', item.authorId) ? '取消关注' : '关注' }} {{ item.author }}
@@ -155,6 +169,12 @@ async function exportWork() {
         </button>
         <button @click="signedIn() && (mode = 'report')"><ShieldAlert />举报</button>
       </template>
+      <button
+        v-if="item.authorId === me?.id && isTopic(item) && item.world !== item.id && card(item.id)?.version === item.version"
+        @click="mode = 'withdraw'"
+      >
+        <EyeOff />撤回讨论
+      </button>
       <button v-if="!me" @click="router.push('/settings')">偏好与账号</button>
     </div>
   </section>

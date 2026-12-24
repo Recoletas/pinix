@@ -5,9 +5,9 @@ import { me, preview, refresh, sessionScope, ui } from './state'
 
 // Both editors share one request lifecycle. Each supplies its own revision
 // checks and builds its own payload, including the origin of a derivative work.
-export function useTrialSession({ matches, reset } = {}) {
+export function useTrialSession({ matches, reset, personal = true } = {}) {
   const panelId = crypto.randomUUID()
-  const models = useWritingModels()
+  const models = useWritingModels(personal)
   const { quota } = models
   const partial = ref('')
   const sending = ref(false),
@@ -19,7 +19,7 @@ export function useTrialSession({ matches, reset } = {}) {
     disposed = false,
     loginRequested = false,
     guestChoice,
-    owner
+    owner = sessionScope()
   function stop() {
     request?.abort()
     partial.value = ''
@@ -33,18 +33,20 @@ export function useTrialSession({ matches, reset } = {}) {
     stop()
   })
   function selectModel(item) {
-    if (sending.value || preparing.value) return
+    if (sending.value) return
+    if (item.personal && preparing.value) stop()
     secret.value = ''
     try {
       models.select(item)
-      if (!me.value) guestChoice = models.choice.value
+      guestChoice = !me.value && !item.personal ? models.choice.value : undefined
       error.value = ''
       return true
     } catch (e) {
       error.value = e.message
     }
   }
-  async function prepare(prompt = true, carry) {
+  async function prepare(prompt = true, carry, force = false) {
+    if (!force && models.selected.value?.personal) return
     if (preparing.value || disposed || preview.value) return
     preparing.value = true
     error.value = ''
@@ -74,11 +76,13 @@ export function useTrialSession({ matches, reset } = {}) {
     }
   }
   watch(sessionScope, (scope) => {
+    if (owner === scope) return
+    owner = scope
     if (me.value && loginRequested) {
       loginRequested = false
       void prepare(false, guestChoice)
       guestChoice = undefined
-    } else if (owner && owner !== scope) {
+    } else {
       stop()
       guestChoice = undefined
       models.load(null)
@@ -90,12 +94,14 @@ export function useTrialSession({ matches, reset } = {}) {
     const current = await matches(sources, phase)
     if (disposed || !current || owner !== sessionScope()) throw Error('选段或账号已变动，请重新打开助手。')
   }
-  async function exchange(input, sources) {
+  async function exchange(input, sources, lookup) {
     if (sending.value || !quota.value) return
+    const selected = models.selected.value
     error.value = ''
     sending.value = true
     request = new AbortController()
     const { signal } = request
+    partial.value = ''
     const payload = {
       ...input,
       panelId,
@@ -111,9 +117,31 @@ export function useTrialSession({ matches, reset } = {}) {
       const append = (chunk) => {
         if (!signal.aborted && owner === sessionScope()) partial.value += chunk
       }
-      const result = await trialText(payload, signal, stream ? append : undefined)
+      const started = performance.now()
+      const runTools =
+        lookup &&
+        (async (step) => {
+          const { bookLookup } = await import('../services/writing/bookLookup')
+          return bookLookup(lookup, signal, step)
+        })
+      async function serviceStep(history) {
+        const result = await trialText(
+          history ? { ...payload, lookup: history } : payload,
+          signal,
+          stream && !history ? append : undefined,
+        )
+        if (!signal.aborted && owner === sessionScope()) models.debit(result, input.picture)
+        return result
+      }
+      const result = selected?.personal
+        ? await (
+            await import('../services/writing/personalTurn')
+          ).personalTurn(selected, owner, input, signal, append, runTools)
+        : runTools
+          ? await runTools(serviceStep)
+          : await serviceStep()
       if (signal.aborted) return
-      models.debit(result, input.picture)
+      if (runTools) result.elapsedMs = Math.round(performance.now() - started)
       await verify(sources, 'reply')
       if (signal.aborted) return
       if (payload.mode === 'check' ? !Array.isArray(result.findings) : !result.text?.trim())
@@ -124,7 +152,7 @@ export function useTrialSession({ matches, reset } = {}) {
     } catch (e) {
       if (!signal.aborted) {
         error.value = e.name === 'TimeoutError' ? '模型响应超时，原文未改动。' : e.message
-        if ([409, 429, 502].includes(e.status)) {
+        if (!selected?.personal && [409, 429, 502].includes(e.status)) {
           const problem = error.value
           await prepare(false)
           if (!signal.aborted && !error.value) error.value = problem

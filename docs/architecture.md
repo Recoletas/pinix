@@ -1,5 +1,34 @@
 # Pinax Mobile 架构
 
+## 稿件内助手
+
+写作首页从私稿库读取上次的光标位置。编辑器和底栏共用同一选区，打开模型、引用或完整讨论时保留输入。助手建议经 Core 的 `validateAssistantChanges`、`trialRevision` 和原稿编辑事务采纳。普通问答没有写权限。
+
+`useTrialSession.js` 按选中的模型分发本轮。个人配置走 `personalTurn.js` 和 `providerTransport.js`，网页直接请求，Android 走 `PinixModelConnection`。模型目录按账号与服务分开。密钥绑定账号、供应商、协议及目标地址，网页只驻留在内存，Android 使用 SecureStorage。社区请求继续走 `/trial` 和服务端配额。个人地址和密钥不进入社区请求。
+
+两条路径共用 `community/authoringTurn.mjs`、`manuscriptPrompts.mjs` 与 `modelProtocol.mjs`。工具声明在 `community/bookTools.mjs`。经「查本书」授权，`bookLookup.js` 通过 Core 的工具循环在设备执行检索。上文只读到当前章，引文带原稿版本和位置。授权、密钥、检索索引与查书详情不写入私稿备份。
+
+## 世界入口与回访
+
+`src/community/main.js` 将 `/worlds`、`/world/:id/:object?` 与 `/fandom/:name` 交给 `ReadingMoments.vue`。公开作品、私人档案、圈子共用 `WorldHeader.vue` 与 `WorldPicker.vue`。查书、人物、关系、主题和同人圈的旧目录链接由 `/search` 接收。
+
+- `worldChoice.js` 按阅读身份和临时阅读状态将当前选择保存在 sessionStorage。作品中的列表、详情、图册与地图视野按作品、版本和可见章节区分。读者回看原句时，插图和讨论各用自己的段落位置。
+- `WorldThreads.vue` 和 `Comments.vue` 直接展示来源帖的回复。圈子切换不复制帖子。`topicVisits.js` 按阅读身份在本机存最多 60 个版本的章节、回复位置与最后回复时间。临时阅读跳过这份记录。服务端先裁切帖子和回复，客户端再从可见内容里恢复位置。
+- `POST /api/community/topics/withdraw` 用当前作者和作品版本核对请求。迁移 `013-topic-withdrawal.sql` 添加 `works.withdrawn_at`。作者撤回后，作品、相关圈子、媒体与引用分支都遵守撤回状态。版务申诉不能恢复作者主动撤回的讨论。
+- 构建时将离线样章制成带内容指纹的 gzip 数据文件，与应用一起预缓存。`src/community/offlineEditions.js` 仅在读取试读内容时解压，公开作品和离线样章分别经服务端目录和 `community/sampleProjection.mjs` 裁切。
+
+## 公开作品的阅读范围
+
+`community/content.mjs` 的 `chapterWindow` 取指定版本的实际已读集合，与当前章、用户回看范围、分支原文位置等适用上限求交。先确定可见章节，再交给 Core 的 `archiveAt` 和 `visiblePictures`。跳过的章节仍然不可见。读到第几章和当前停在哪一行是两类记录。
+
+| 场景 | 范围与数据出口 |
+| --- | --- |
+| 世界首页 | `community/server/catalog.mjs` 按版本返回已读资料。选择回看范围时，`GET /api/community/archive/:id?version=…&chapter=…` 只返回该章为止的已读资料，未知章或未读章不能作为上限。传入 `include=works` 时作品摘要、讨论及数量沿用当前上限，更多菜单和角色卡导出同样受限。 |
+| 正文与分支 | `originWindow` 约束原作资料。正文的图另按当前作品已读章节和本章裁切。离线样章走 `community/sampler.mjs`，共用 `chapterWindow`。 |
+| 关联与回读 | `community/readingReferences.mjs` 从已可见的资料反查地点、人物、事件和知情人。`WorldScene.vue` 共用这份结果。图按放置位置区分，章级来源只给章链接。带段号的来源可以定点回看，`peek=1` 期间不改停读位置。 |
+
+`Atlas.vue` 只读已公开的底图和坐标。地点标签移开时点位不动。放大以视野内的选中点为锚，`atlasLabels.js` 优先排列当前地点和相关地点，合并后再多让出 5 像素才拆开。地图与图册在当前页面中保留视野和选择，作品、版本及可见范围变化时重算，未向作品写入界面状态。
+
 ## 本机阅读
 
 `#/shelf` 先取设备书架，再按最后打开时间合入社区在读。独立的 `#/local-read/:book` 不请求社区章节，也不写入社区阅读记录。应用直接启动时恢复上次本机页面。显式链接和 Android 写作快捷方式优先。
@@ -18,6 +47,7 @@
 | 边界 | 读写职责 |
 | --- | --- |
 | `src/community/writing/Library.vue`、`Manuscript.vue` | 列表从摘要读取书、章、速记。打开后仅读当前项。输入法组合完成后提交，切章、返回和进入后台主动保存。 |
+| `writing/useManuscriptHistory.js` | 每篇私稿单独使用 VueUse `useManualRefHistory`。普通输入、确认的整次组词、标点、速记插入和试改分别提交。记录只在编辑期间驻留内存，含改动前后的选区和滚动位置。回退时由 `useManuscript` 恢复已保存的段落身份和来源，再走原有保存事务。 |
 | `src/services/writing/privateLibrary.js` | 为 Core 的书、章和速记服务提供同一事务。章节带 `expectedRevision`。冲突时允许把当前文字另存为速记。章序保存在作品上，单纯改稿不重写作品和邻章。 |
 | `src/services/writing/manuscriptText.js` | 用编辑前的选区、相邻段落和 jsdiff 对齐文本。保留可确定的段落、单元和场景身份。失去位置的关联留在 `editorDocument.meta.detachedReferences`，速记来源留在章节 `noteOrigins`。 |
 | `src/platform/storage/writingStorage.js` | Dexie 库 `pinix-writing` 的 `items` 和 `heads` 同事务写入。正文修订号与存储序号 `seq` 独立，移动光标只增加后者。删除保留带序号的删除记录。 |
@@ -27,14 +57,22 @@
 | `src/platform/storage/writingLedger.js` | Dexie v2 加入 Core 账本表。升级时一次补齐书章摘要，保留原记录版本和停笔位置。设定、见闻和场景在同一事务提交。Android 将该书账本随设定文件恢复，ZIP 按书和所属分支收录 v24 账本，排除全局偏好和对话回执。 |
 | `manuscriptWorld.js`、`worldPassages.js`、`worldEvidence.js` | 用作品和世界书 ID 定位设定，装配 Core 世界书动作。按单元、段落身份、原句指纹和分支核对出处。人物所知通过 Core 见闻重放和当前稿件位置共同裁剪。改场景时间用更正事件保留原始见闻。 |
 | `selectedEvidence.js`、`useManuscriptTrial.js` | 发送、回复、采用三次核对身份与已选依据。允许阅读旧选段的回复。发送与采用还需当前版本、原句、原选区全部匹配。 |
-| `ManuscriptDock.vue`、`useManuscriptDock.js` | 原稿与提问框可交替编辑。底栏分别跟踪当前选区和请求时的稿件快照。收到旧回复时可对照，采用前重新核对版本、选区与材料，通过后走 `applyTrial` 和原生撤销。 |
-| `CreativeTools.vue`、`Discussion.vue`、`useTrialSession.js` | 写作页不读取上次落笔的章节。选择采用后才用现有写作库创建速记。章节与速记沿用当前编辑器的选区和撤销。投稿与私稿复用会话请求，服务端按 `kind` 检查来源和授权。 |
+| `ManuscriptDock.vue`、`useManuscriptDock.js` | 原稿与提问框可交替编辑。底栏分别跟踪当前选区和请求时的稿件快照。收到旧回复时可对照，采用前重新核对版本、选区与材料，通过后走 `applyTrial`，写入当前篇的撤销记录。 |
+| `CreativeTools.vue`、`Discussion.vue`、`useTrialSession.js` | 写作页从当前作品最近一章进入底栏助手。无章节时独立提问，选中回复后才创建速记。章节与速记沿用当前编辑器的选区和撤销。投稿与私稿复用会话请求，服务端按 `kind` 检查来源和授权。 |
 | `useWritingModels.js`、`AssistantModels.vue` | 读取服务端可选项。本机按服务和账号记住模型编号、模型名和常用项。附图只改变本次路由。 |
 | `community/server/writingModels.mjs`、`assistantTurn.mjs` | 服务端解析模型编号并核对模型名。讨论使用 Pinax Core 写作回合，输入限于本次选取的材料及有界历史。文字模型用请求级配置，图文问答复用视觉服务。 |
 | `shared/pinaxCompletionStream.js` | 网关和手机读取同一事件格式。增量用于预览，收到与全文一致的完成回执后才保存。收起稿件工具栏保留请求。停止、切稿、换账号或退出独立对话会中止请求。 |
 | `discussion.js`、`writingStorage.js` | 本机按书检索及按版本重读引文。Dexie v3 的 `discussions` 按服务、账号和目标隔离，每处留最近 20 轮。追加时比较上轮 ID，删稿时同事务清理。对话不进私稿 ZIP、原生恢复文件或跨端接力。 |
 
 私稿在设备或浏览器站点内共享，切换社区账号不迁移、不上传。旧作品键、旧工作区 ZIP、同账号待传投稿由作者确认导入。当前数据与旧工作区并行保留，回退旧包前先将私稿 ZIP 存到应用外。
+
+### 一句速记与一份私人档案
+
+章内 `ChapterNotes.vue` 将新速记写到当前书下。归档只设置速记的 `ideaBookId`。插入经编辑器历史写入正文，参考图需要勾选。`useDiscussion.js` 暂存按账号与稿件区分的未发问题，不保存附件或旧选区。
+
+`privateLibrary.js` 的 `editWorld` 在同一个本机事务里创建书、世界书及可选的新条目。尚无正文时，`PrivateWorld.vue` 可以读写档案，写作列表和电脑接力不列出这本书。写第一章时按书的当前修订追加。场景、见闻及原文证据仍需真实章节。
+
+`manuscriptWorld.js` 在条目的 `metadata.pinixNote` 记下速记 ID 和修订号。重新打开时从本机找原速记，原文或设定可独立编辑。`privateArchive.js` 允许具有完整世界书绑定的零章作品恢复，仍检查所有已声明章节是否齐全。
 
 ## 私稿接力
 
@@ -78,7 +116,7 @@
 | `adoption.mjs`、`exchange.mjs` | 桌面选择授权条目后写入作品，社区收到回执再通知作者。导出按最新权限和阅读范围裁切。 |
 | `@pinax/core/contracts/communityPublication`、`communityPictures`、`communityTavern` | 共享公开字段、身份揭示、署名清单、单作品交换和角色卡契约。桌面发起端自行读取本机作品，社区拿不到文件夹权限。 |
 
-数据库入口见 `community/server/database.mjs`。001 建立读者、版本、正文、草稿和社区关系，002 增加设定采纳记录，003 增加自愿提供的阅读样本，004 增加图片尺寸与缩略图，005 增加私人图文任务与分项额度，006 增加草稿写入标识、内容指纹和停读位置，007 记录插画位置并索引段评，008 登记同人圈的名称写法。浏览器缓存只预存应用静态资源与独立样章。社区请求走网络。草稿按服务和账号保留本地修改，服务确认相应写入后才清除待同步状态。章节完成和停读位置独立保存。作者可见性、临时阅读和正常阅读记录分开处理。
+数据库入口见 `community/server/database.mjs`。001 建立读者、版本、正文、草稿和社区关系，002 增加设定采纳记录，003 增加自愿提供的阅读样本，004 增加图片尺寸与缩略图，005 增加私人图文任务与分项额度，006 增加草稿写入标识、内容指纹和停读位置，007 记录插画位置并索引段评，008 登记同人圈的名称写法，009–012 覆盖私人接力、发现、私人视觉资料和图文接力，013 记录作者撤回。浏览器缓存只预存应用静态资源与独立样章。社区请求走网络。草稿按服务和账号保留本地修改，服务确认相应写入后才清除待同步状态。章节完成和停读位置独立保存。作者可见性、临时阅读和正常阅读记录分开处理。
 
 示例短篇在 `community/fanSamples.mjs`，`community/sampler.mjs` 为独立插画记录对应短篇和版本。封面、底图、插画在 `community/sampleArt.mjs` 登记。网页与 Android 优先使用包内文件。尚未包含新样图的客户端可以从 `/api/community/files/:asset` 读取登记的公开样图。用户作品仍使用签名图址与版本可见性校验。PWA 更新会在预缓存完成后接管后续请求，已打开的编辑页面保留在原处。
 

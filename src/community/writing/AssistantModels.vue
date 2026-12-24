@@ -1,39 +1,50 @@
 <script setup>
-import { computed, ref, onMounted, reactive } from 'vue'
-import { Check, Settings2 } from 'lucide-vue-next'
-import { preview } from '../state'
+import { computed, ref, onMounted, reactive, watch, defineAsyncComponent } from 'vue'
+import { preview, sessionScope } from '../state'
 import { modelLabel } from '../useWritingModels'
 import { useTrialSession } from '../useTrialSession'
+import InkIcon from '../InkIcon.vue'
 
+const ProviderEditor = defineAsyncComponent(() => import('./ProviderEditor.vue'))
 const props = defineProps({ session: Object, picture: Boolean })
 const emit = defineEmits(['close', 'detach'])
 const session = props.session || reactive(useTrialSession())
-if (!props.session) onMounted(() => session.prepare(false))
+onMounted(() => {
+  if (!session.models.catalog && navigator.onLine) void session.prepare(false, undefined, true)
+})
 const models = session.models
-const settings = ref(false)
+const settings = ref(!props.session)
+const edit = ref(null)
 const filter = ref('')
-const visible = computed(() => {
-  const items = models.visible
+const service = ref(false)
+const active = computed(() =>
+  props.picture && !models.selected?.personal ? models.catalog?.vision : models.selected,
+)
+const entries = computed(() => {
   const chosen = models.selected
-  return chosen && !items.includes(chosen) ? [chosen, ...items] : items
+  const list = settings.value ? models.list : models.visible
+  const quick = chosen && !list.includes(chosen) ? [chosen, ...list] : list
+  if (!props.picture) return quick
+  return [
+    ...quick.filter((m) => m.personal && m.vision),
+    ...(!chosen?.personal && active.value ? [active.value] : []),
+  ]
 })
-const options = computed(() => {
-  const items = settings.value ? models.list : visible.value
-  return items.filter((item) =>
-    [item.name, item.model, modelLabel(item)]
-      .join(' ')
-      .toLowerCase()
-      .includes(filter.value.trim().toLowerCase()),
+const groups = computed(() => {
+  const match = filter.value.trim().toLowerCase()
+  const options = entries.value.filter((m) =>
+    [m.name, m.model, m.provider].join(' ').toLowerCase().includes(match),
   )
+  return [
+    { title: '我的 API', items: options.filter((m) => m.personal) },
+    { title: '服务提供', items: options.filter((m) => !m.personal) },
+  ].filter((group) => group.items.length)
 })
-function configure() {
-  filter.value = ''
-  settings.value = !settings.value
-}
-function pick(item) {
-  if (session.selectModel(item)) emit('close')
-}
 function description(item) {
+  if (item.personal)
+    return [item.provider, item.name && item.name !== item.model && item.model, item.vision && '支持看图']
+      .filter(Boolean)
+      .join(' · ')
   return [
     item.local && '本地服务',
     item.id === 'vision' && '支持看图',
@@ -42,95 +53,131 @@ function description(item) {
     .filter(Boolean)
     .join(' · ')
 }
+function pick(item) {
+  if (props.picture && !item.personal) return emit('close')
+  if (session.selectModel(item)) emit('close')
+}
+function manage() {
+  settings.value = true
+  filter.value = ''
+}
+function back() {
+  if (edit.value) edit.value = null
+  else if (service.value) service.value = false
+  else settings.value = false
+  filter.value = ''
+}
+function saved() {
+  session.selectModel(models.selected)
+  emit('close')
+}
+watch(sessionScope, () => {
+  edit.value = null
+  filter.value = ''
+})
 defineExpose({
-  back: computed(() => (settings.value ? configure : undefined)),
-  title: computed(() => (settings.value ? '模型设置' : props.picture ? '看图模型' : '选择模型')),
+  back: computed(() => (edit.value || service.value || (settings.value && props.session) ? back : undefined)),
+  title: computed(() =>
+    edit.value
+      ? edit.value.id
+        ? '编辑 API'
+        : '自定义 API'
+      : service.value
+        ? '常用模型'
+        : settings.value
+          ? '助手模型'
+          : props.picture
+            ? '看图模型'
+            : '选择模型',
+  ),
 })
 </script>
 <template>
-  <div class="assistant-models">
-    <template v-if="preview">
-      <p>离线模式下无法调用模型。</p>
-      <router-link to="/settings#connection" class="link" @click="emit('close')">连接服务</router-link>
-    </template>
+  <div class="assistant-models" :class="{ editing: edit }">
+    <ProviderEditor v-if="edit" :models="models" :provider="edit" @saved="saved" @removed="back" />
     <template v-else>
       <p v-if="!props.session && session.error" role="alert">{{ session.error }}</p>
-      <template v-if="picture && !settings">
-        <div v-if="models.catalog?.vision" class="model-line">
+      <template v-if="service">
+        <p class="muted">选择要在助手里显示的模型。</p>
+        <label v-for="item in models.service" :key="item.id" class="model-line">
           <span
-            >{{ modelLabel(models.catalog.vision) }}
-            <small v-if="models.catalog.vision.remaining != null"
-              >今日剩余 {{ models.catalog.vision.remaining }} 次</small
-            >
-          </span>
-          <Check />
-        </div>
-        <p v-else>尚未配置看图模型。</p>
-        <button class="link" @click="emit('detach')">移除附图，切换文字模型</button>
+            >{{ modelLabel(item)
+            }}<small v-if="item.model !== modelLabel(item)">{{ item.model }}</small></span
+          >
+          <input
+            type="checkbox"
+            :checked="models.visible.includes(item)"
+            @change="models.toggle(item.id, $event.target.checked)"
+          />
+        </label>
+        <p v-if="models.menuError" role="alert">{{ models.menuError }}</p>
       </template>
-      <template v-else-if="models.list.length">
-        <p v-if="settings" class="muted">在输入框显示常用模型</p>
+      <template v-else>
+        <div class="model-actions">
+          <button v-if="models.personal" type="button" @click="edit = {}">
+            <InkIcon name="plus" />自定义 API
+          </button>
+          <button
+            v-if="!settings && !picture"
+            type="button"
+            @click="manage"
+          >
+            <InkIcon name="sliders-horizontal" />模型设置
+          </button>
+          <button
+            v-if="settings && !preview"
+            type="button"
+            :disabled="session.preparing"
+            @click="session.prepare(false, undefined, true)"
+          >
+            <InkIcon name="arrow-clockwise" />刷新服务
+          </button>
+        </div>
         <input
-          v-if="(settings ? models.list : visible).length > 6"
+          v-if="entries.length > 6"
           v-model="filter"
           aria-label="搜索模型"
           type="search"
           placeholder="搜索模型"
         />
-        <template v-for="item in options" :key="item.id">
-          <label v-if="settings" class="model-line">
-            <span
-              >{{ modelLabel(item)
-              }}<small v-if="item.model !== modelLabel(item)">{{ item.model }}</small></span
+        <template v-for="group in groups" :key="group.title">
+          <small class="category">{{ group.title }}</small>
+          <div class="model-line" v-for="item in group.items" :key="item.id">
+            <button
+              type="button"
+              :disabled="session.sending"
+              class="pick"
+              :aria-pressed="item.id === active?.id"
+              @click="pick(item)"
             >
-            <input
-              type="checkbox"
-              :checked="models.visible.includes(item)"
-              @change="models.toggle(item.id, $event.target.checked)"
-            />
-          </label>
-          <button
-            v-else
-            type="button"
-            class="model-line"
-            :disabled="session.preparing"
-            :aria-pressed="item.id === models.selected?.id"
-            @click="pick(item)"
-          >
-            <span
-              >{{ modelLabel(item) }}
-              <small>{{ description(item) }}</small>
-            </span>
-            <Check v-if="item.id === models.selected?.id" />
-          </button>
+              <span
+                >{{ modelLabel(item) }}<small>{{ description(item) }}</small></span
+              >
+              <InkIcon v-if="item.id === active?.id" name="check" />
+            </button>
+            <button
+              v-if="item.personal"
+              :aria-label="'编辑 ' + modelLabel(item)"
+              @click="edit = item.personal"
+            >
+              <InkIcon :name="settings ? 'pencil-simple-line' : 'dots-three'" />
+            </button>
+          </div>
         </template>
-        <small v-if="!options.length && filter">没有匹配的模型</small>
-      </template>
-      <p v-else-if="session.preparing" role="status">正在读取模型…</p>
-      <p v-else-if="!session.error">此服务尚未配置文字模型。</p>
-      <p v-if="models.menuError" role="alert">{{ models.menuError }}</p>
-      <div v-if="settings && models.catalog" class="media-models">
-        <div v-if="models.catalog.vision">
-          看图<span>{{ modelLabel(models.catalog.vision) }}</span>
-        </div>
-        <div v-if="models.catalog.drawing">
-          试画<span>{{ modelLabel(models.catalog.drawing) }}</span>
-        </div>
-      </div>
-      <div v-if="!picture || settings" class="model-actions">
-        <button v-if="!settings && models.list.length" type="button" @click="configure">
-          <Settings2 />模型设置
+        <small v-if="!groups.length && filter">没有匹配的模型</small>
+        <p v-else-if="session.preparing" role="status">正在读取模型…</p>
+        <p v-else-if="!entries.length && !picture">未选择常用模型。可在模型设置中选择，或添加自己的接口。</p>
+        <template v-if="picture">
+          <p v-if="!entries.length">当前模型不支持看图。可在个人 API 里选择支持图片的模型。</p>
+          <button class="link" @click="emit('detach')">移除附图，切换文字模型</button>
+        </template>
+        <button v-if="settings && models.service.length" class="manage-service" @click="service = true">
+          常用模型<InkIcon name="caret-right" />
         </button>
-        <button
-          v-if="settings || !models.list.length"
-          type="button"
-          :disabled="session.preparing"
-          @click="session.prepare(false)"
+        <router-link v-if="preview && settings" to="/settings#connection" class="link" @click="emit('close')"
+          >连接社区服务</router-link
         >
-          刷新列表
-        </button>
-        <button v-if="settings" type="button" @click="emit('close')">完成</button>
-      </div>
+      </template>
     </template>
   </div>
 </template>
@@ -142,54 +189,81 @@ defineExpose({
   overscroll-behavior: contain;
   text-align: left;
 }
+.assistant-models.editing {
+  overflow: visible;
+  display: flex;
+  flex-direction: column;
+}
 .model-actions,
-.media-models > div,
-.assistant-models .model-line {
+.model-line,
+.pick,
+.manage-service {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
 }
-.media-models,
-.assistant-models p {
-  color: var(--text-secondary);
-  font-size: 13px;
-}
-.assistant-models button {
-  gap: 6px;
-  padding-inline: 0;
-  min-height: 44px;
-}
-.assistant-models .model-line {
+.model-line,
+.manage-service {
   width: 100%;
-  min-height: 56px;
-  font-size: 16px;
-  color: var(--text-primary);
-  padding-block: 9px;
-  text-align: left;
-  white-space: normal;
   border-bottom: 1px solid var(--hairline-soft);
 }
-.model-line small {
-  display: block;
+.model-line span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.model-line .pick {
+  min-height: 64px;
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  padding: 9px 0;
+  line-height: 1.4;
+  font-size: 16px;
+}
+.pick[aria-pressed='true'] {
+  font-weight: 600;
+}
+.model-line .pick small {
   font-size: 12px;
+  margin-top: 4px;
+  font-weight: 400;
+}
+.model-line button:not(.pick) {
+  color: var(--text-secondary);
+  margin-right: -8px;
+  min-height: 48px;
+  min-width: 48px;
+}
+label.model-line {
+  min-height: 52px;
+}
+.model-actions button,
+.manage-service {
+  gap: 6px;
+  padding: 0;
+  min-height: 48px;
+  font-size: 14px;
+}
+.model-actions button:nth-child(2),
+.assistant-models p {
   color: var(--text-secondary);
 }
-.assistant-models .model-line input {
-  margin: 0;
+.model-actions svg,
+.manage-service svg {
+  width: 18px;
+  height: 18px;
 }
-.model-line > svg {
-  color: var(--accent);
-  flex: none;
+.category {
+  padding-top: 16px;
+  font-size: 12px;
+  letter-spacing: 0.06em;
 }
-.model-actions {
-  color: var(--text-secondary);
-  padding-top: 4px;
+.assistant-models p {
+  padding: 12px 0;
+  font-size: 14px;
 }
-.media-models > div {
-  min-height: 42px;
-}
-.media-models span {
-  text-align: right;
+.assistant-models p[role='alert'] {
+  color: var(--text-primary);
 }
 </style>

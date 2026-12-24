@@ -1,142 +1,155 @@
 <script setup>
-import { computed, defineAsyncComponent, ref } from 'vue'
-import { circleLink } from '../../community/fandoms.mjs'
+import { computed, ref, onMounted, nextTick, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { SquarePen } from 'lucide-vue-next'
 import {
-  ChevronLeft,
-  Ellipsis,
-  ChevronRight,
-  SquarePen,
-  BookOpen,
-  Check,
-  MapPinned,
-  Users,
-  Clock3,
-} from 'lucide-vue-next'
-import {
-  data,
-  menu,
-  selectObject,
   back,
-  card,
   follow,
   following,
-  options,
   fromProgress,
   readLink,
   write,
+  menu,
   notice,
   api,
   signedIn,
+  preview,
+  options,
 } from './state'
-import { roles, kinds, modes } from '../../community/content.mjs'
+import { isTopic } from '../../community/content.mjs'
+import { byReply, highlight } from './topicVisits'
+import { scopeLabel, sourceOf } from './worldScene'
+import Sheet from './Sheet.vue'
+import InkIcon from './InkIcon.vue'
+import WorldScene from './WorldScene.vue'
+import WorldHeader from './WorldHeader.vue'
+import WorldLead from './WorldLead.vue'
+import WorldWorks from './WorldWorks.vue'
+import WorldThreads from './WorldThreads.vue'
 import Feature from './Feature.vue'
-import Cover from './Cover.vue'
-const Atlas = defineAsyncComponent(() => import('./Atlas.vue'))
+
+const props = defineProps({
+  book: Object,
+  archive: Object,
+  memory: Object,
+  through: Object,
+  moment: Object,
+  creations: Array,
+})
+defineEmits(['switch', 'range'])
 const route = useRoute(),
   router = useRouter()
-const id = route.params.id
-const book = computed(() => card(id))
-const archive = computed(() => data.value.worlds[id])
-const object = computed(() => archive.value?.objects.find((o) => o.id === route.params.object))
-function passageLink(line) {
-  const link = readLink(book.value, line.chapter, book.value.version)
-  link.query.p = line.paragraph
-  return link
-}
-function focusMap() {
-  if (route.hash === '#places') document.getElementById('places')?.scrollIntoView()
-}
-const tab = computed(() => route.query.tab || '精选')
-const isTalk = (row) => ['prompt', 'discussion', 'analysis', 'recommendation'].includes(row.kind)
-const creations = computed(() => data.value.feed.filter((item) => item.world === id && item.id !== id))
-const filter = ref(''),
-  group = ref(''),
-  form = ref(''),
-  perspective = ref(''),
-  collection = ref('')
-const stories = computed(() => creations.value.filter((item) => !isTalk(item)))
-const lists = computed(() =>
-  data.value.lists.filter((l) => stories.value.some((item) => l.works.includes(item.id))),
+const id = props.book.id
+const book = computed(() => props.book)
+const chapters = computed(() => props.book.chapters)
+const at = computed(() => props.through?.id || fromProgress(props.book))
+const hasArchive = computed(
+  () => !!props.archive.objects.length || (!options.pure && !!props.archive.pictures.length),
 )
+const topics = computed(() => props.creations.filter(isTopic).sort(byReply))
+const tabs = computed(() =>
+  ['首页', hasArchive.value && '档案', (topics.value.length || !preview.value) && '讨论'].filter(Boolean),
+)
+const tab = ref('首页')
+const scene = ref(),
+  lead = ref(),
+  threads = ref(),
+  works = ref()
+const catalog = ref(false)
+const branch = ref(null)
+const related = computed(() => {
+  const entry = scene.value?.entry
+  if (!entry || scene.value?.lookup) return []
+  return props.creations.filter((w) => w.characters.includes(entry.id) || w.related?.includes(entry.id))
+})
+const sameChapter = computed(() => {
+  const chapter = props.moment?.chapter?.id
+  if (!chapter) return
+  const local = topics.value.filter(
+    (w) => w.id !== props.moment.response?.id && sourceOf(w, props.book)?.chapter.id === chapter,
+  )
+  return highlight(local) || local[0]
+})
+const stories = computed(() => {
+  const b = branch.value
+  if (b)
+    return props.creations.filter(
+      (item) =>
+        item.parent?.id === b.parent &&
+        (item.parent.version === b.v || item.parent.currentVersion === b.v) &&
+        (item.plot?.chapter || item.parent.chapter) === b.chapter,
+    )
+  return props.creations
+    .filter((w) => !isTopic(w) && w.id !== props.moment?.response?.id)
+    .sort((a, b) => Number(b.featured) - Number(a.featured))
+})
 const branches = computed(() => {
   const counts = {}
-  for (const { parent,plot } of creations.value){
-    const source=plot?.chapter||parent?.chapter
-    if (
-      parent?.id === id &&
-      (parent.currentVersion || parent.version) === book.value.version &&
-      source
-    )
-      counts[source] = (counts[source] || 0) + 1
+  for (const item of props.creations) {
+    const ch = sourceOf(item, book.value)?.chapter.id
+    if (ch) counts[ch] = (counts[ch] || 0) + 1
   }
   return counts
 })
-const tabs = ['精选', '原作', '二创', '档案', '讨论']
-const featuredWorks = computed(() => creations.value.filter((item) => item.featured))
-const spotlightEntities = computed(() =>
-  (archive.value?.objects || []).filter((o) => ['person', 'place'].includes(o.kind)).slice(0, 8),
-)
-const curatedRest = computed(() => creations.value.filter((item) => !item.featured))
-const current = computed(() => {
-  if (object.value)
-    return creations.value.filter(
-      (item) => item.characters.includes(object.value.id) || item.related?.includes(object.value.id),
-    )
-  if (tab.value === '讨论') return creations.value.filter(isTalk)
-  if (tab.value === '二创') {
-    const { parent, v, chapter } = route.query
-    const list = lists.value.find((l) => l.id === collection.value)
-    return (parent ? creations.value : stories.value).filter(
-      (item) =>
-        (!parent ||
-          (item.parent?.id === parent &&
-            (item.parent.version === v || item.parent.currentVersion === v) &&
-            (item.plot?.chapter||item.parent.chapter) === chapter)) &&
-        (!group.value || item.characters.includes(group.value)) &&
-        (!filter.value || item.tags.includes(filter.value)) &&
-        (!form.value || item.kind === form.value) &&
-        (!perspective.value || item.mode === perspective.value) &&
-        (!list || list.works.includes(item.id)),
-    )
+const unavailable = ref(false)
+async function select(label, reset = false) {
+  if (!tabs.value.includes(label)) label = '首页'
+  const memory = props.memory
+  if (label === tab.value && label === '档案' && reset) scene.value?.directory()
+  memory.positions[tab.value] = window.scrollY
+  tab.value = memory.page = label
+  unavailable.value = false
+  await nextTick()
+  window.scrollTo(0, reset ? 0 : memory.positions[label] || 0)
+}
+async function inspect(o) {
+  await select('档案')
+  if (o.kind === 'place' && props.archive.map && !options.pure && Number.isFinite(o.x))
+    scene.value?.showMap(o.id)
+  else scene.value?.pick(o.id)
+}
+async function search() {
+  if (!hasArchive.value) return router.push({ path: '/search', query: { world: id } })
+  if (tab.value !== '档案') await select('档案')
+  scene.value?.toggleLookup()
+}
+function unwind() {
+  if (catalog.value || threads.value?.opened || lead.value?.opened) return false
+  if (tab.value === '档案' && scene.value?.back()) return true
+  if (branch.value) {
+    branch.value = null
+    return true
   }
-  return [...creations.value].sort((a, b) => Number(b.featured) - Number(a.featured))
+  return false
+}
+function leave() {
+  if (!unwind()) back('/worlds')
+}
+function showWorks(query) {
+  catalog.value = false
+  branch.value = query?.parent ? query : null
+  nextTick(() => works.value?.$el.scrollIntoView({ block: 'start' }))
+}
+async function enter() {
+  const { object } = route.params
+  const { tab: old } = route.query
+  const archive = object || old === '档案'
+  const initial = archive ? '档案' : old === '讨论' ? '讨论' : old ? '首页' : props.memory.page
+  tab.value = tabs.value.includes(initial) ? initial : '首页'
+  if (object && !props.archive.objects.some((o) => o.id === object)) unavailable.value = true
+  await nextTick()
+  if (old === '原作') catalog.value = true
+  if (old === '二创') showWorks(route.query)
+  if (archive && route.hash === '#places') scene.value?.showMap()
+}
+onMounted(enter)
+watch(() => route.fullPath, enter)
+watch(tabs, (t) => {
+  if (!t.includes(tab.value)) select('首页', true)
 })
-const chapters = computed(() => book.value?.chapters || [])
-const at = computed(() => fromProgress(book.value))
-const picked = computed(() => archive.value.objects.filter((o) => o.kind === 'person'))
-const events = computed(() =>
-  archive.value.objects
-    .filter((o) => o.kind === 'event')
-    .sort(
-      (a, b) =>
-        chapters.value.findIndex((c) => c.id === a.at) - chapters.value.findIndex((c) => c.id === b.at),
-    ),
-)
-const links = computed(() =>
-  archive.value.facts.filter((f) => f.subject === object.value.id || f.object === object.value.id),
-)
-function related(id) {
-  return archive.value.objects.find((o) => o.id === id)
-}
-const assigned = computed(
-  () =>
-    new Set(
-      [...object.value.related, ...links.value.flatMap((f) => [f.subject, f.object])].filter(
-        (o) => o && o !== object.value.id,
-      ),
-    ),
-)
-const knowledge = computed(() =>
-  archive.value.facts.filter((f) => f.knownBy.includes(object.value.id) && !links.value.includes(f)),
-)
-const charKey = computed(() => id + ':' + object.value.id)
-function switchTab(t) {
-  router.replace({ path: route.path, query: { tab: t } })
-}
-function createFromWorld(intent = 'write') {
+defineExpose({ back: unwind })
+function createFromWorld(intent = 'write', o) {
   if (!book.value) return
-  const o = object.value
   const currentAt = at.value || ''
   if (o?.kind === 'person') {
     write({
@@ -164,340 +177,186 @@ function createFromWorld(intent = 'write') {
   }
   write({ world: id, at: currentAt })
 }
-async function download(format) {
+async function download(format, entry) {
   if (!signedIn()) return
   try {
     const { exportTavern } = await import('./files')
-    const result = await api('/tavern/' + id)
-    await exportTavern(result, object.value, format)
+    const query = new URLSearchParams({ version: book.value.version })
+    if (props.through) query.set('chapter', props.through.id)
+    const result = await api('/tavern/' + id + '?' + query)
+    await exportTavern(result, entry, format)
   } catch (e) {
     notice(e.message)
   }
 }
 </script>
 <template>
-  <header class="bar">
-    <button aria-label="返回" @click="back('/worlds')"><ChevronLeft /></button>
-    <span v-if="object">{{ book.title }}</span>
-    <div class="spacer"></div>
-    <button
-      v-if="book && book.policy.fork && !object"
-      aria-label="参与创作"
-      @click="createFromWorld('write')"
-    >
-      <SquarePen />
+  <WorldHeader
+    :title="book.title"
+    :active="tab"
+    :tabs="tabs"
+    @select="select($event, $event === tab)"
+    @back="leave"
+    @switch="$emit('switch')"
+    @search="search"
+    @more="menu(book)"
+  >
+    <button v-if="chapters.some((c) => c.read)" class="range" aria-label="查看范围" @click="$emit('range')">
+      <span>{{ through?.title || scopeLabel(chapters) }}</span
+      ><InkIcon name="caret-down" />
     </button>
-    <button v-if="book" aria-label="更多" @click="menu(book)"><Ellipsis /></button>
-  </header>
-  <main v-if="book && archive" class="world">
-    <template v-if="route.params.object">
-      <article v-if="object" class="section folder stack">
-        <div class="row">
-          <div>
-            <small>{{ roles[object.kind] }}</small>
-            <h1>{{ object.name }}</h1>
-          </div>
-          <button class="subtle" v-if="object.kind === 'person'" @click="follow('character', charKey)">
-            {{ following('character', charKey) ? '已关注' : '关注角色' }}
+  </WorldHeader>
+  <p v-if="unavailable" class="section muted">当前阅读范围内没有这份档案。</p>
+  <template v-if="tab === '首页'">
+    <div class="section main-story">
+      <WorldLead
+        ref="lead"
+        :book="book"
+        :moment="moment"
+        :archive="archive"
+        @directory="catalog = true"
+        @pick="inspect"
+      />
+      <section v-if="sameChapter" class="same-chapter">
+        <button @click="select('讨论')">
+          {{
+            sourceOf(sameChapter, book).paragraph != null &&
+            sourceOf(sameChapter, book).paragraph === moment.paragraph
+              ? '这段的讨论'
+              : '同章讨论'
+          }}<InkIcon name="caret-right" />
+        </button>
+        <WorldThreads :items="[sameChapter]" :book="book" brief />
+      </section>
+    </div>
+    <WorldWorks ref="works" :archive="archive" :stories="stories" :branch="branch" @clear="branch = null" />
+    <button v-if="book.policy.fork && !preview" class="section contribute" @click="createFromWorld()">
+      <SquarePen />参与创作
+    </button>
+  </template>
+  <section v-else-if="tab === '档案'" class="section archive">
+    <WorldScene
+      ref="scene"
+      id="places"
+      directory
+      :initial="route.params.object"
+      :book="book"
+      :archive="archive"
+      :memory="memory"
+      :moment="moment"
+    >
+      <template #actions="{ entry }">
+        <div v-if="!preview" class="record-actions">
+          <button v-if="entry.kind === 'person'" @click="follow('character', id + ':' + entry.id)">
+            {{ following('character', id + ':' + entry.id) ? '已关注' : '关注角色' }}
           </button>
+          <template v-if="book.policy.fork && ['person', 'place'].includes(entry.kind)">
+            <button @click="createFromWorld('write', entry)">
+              <SquarePen />{{ entry.kind === 'person' ? '以 TA 的视角创作' : '在此地写故事' }}
+            </button>
+            <button @click="createFromWorld('draw', entry)">
+              {{ entry.kind === 'person' ? '画人物' : '为这里画一幅画' }}
+            </button>
+          </template>
         </div>
-        <p>{{ object.text }}</p>
-        <p v-if="object.visual" class="muted">固定视觉特征：{{ object.visual }}</p>
-        <div v-if="book.policy.fork && ['person', 'place'].includes(object.kind)" class="row">
-          <button v-if="object.kind === 'person'" class="subtle" @click="createFromWorld('write')">
-            <SquarePen />以 TA 的视角创作
-          </button>
-          <button class="subtle" @click="createFromWorld('draw')">
-            {{ object.kind === 'person' ? '画人物' : '为这里画一幅画' }}
-          </button>
-          <button v-if="object.kind === 'place'" class="quiet" @click="createFromWorld('write')">
-            在此地写故事
-          </button>
-        </div>
-        <Atlas
-          v-if="archive.map && !options.pure && Number.isFinite(object.x)"
-          :key="object.id"
-          :archive="archive"
-          :focus="object.id"
-          @select="selectObject(id, $event)"
-        />
-        <router-link
-          v-for="line in object.passages"
-          :key="line.chapter + '-' + line.paragraph"
-          :to="passageLink(line)"
-          class="passage"
-          >{{ line.quote }}<small>回到原文 ›</small></router-link
-        >
-        <router-link v-if="object.at && !object.passages?.length" :to="readLink(book, object.at)" class="link"
-          ><BookOpen /> {{ chapters.find((c) => c.id === object.at)?.title || '关联原文' }}</router-link
-        >
-        <template v-if="links.length">
-          <h3>已读经历</h3>
-          <router-link v-for="f in links" :key="f.id" :to="readLink(book, f.at)"
-            >{{ related(f.subject)?.name }} · {{ f.text }} <ChevronRight
-          /></router-link>
-        </template>
-        <template v-if="knowledge.length">
-          <h3>此时已知</h3>
-          <router-link v-for="f in knowledge" :key="f.id" :to="readLink(book, f.at)"
-            >{{ related(f.subject)?.name }} · {{ f.text }} <ChevronRight
-          /></router-link>
-        </template>
-        <div v-if="assigned.size" class="related">
-          <router-link v-for="other in assigned" :key="other" :to="'/world/' + id + '/' + other"
-            >{{ related(other)?.name }} ›</router-link
-          >
-        </div>
-        <details v-if="book.policy.tavern && object.kind === 'person'">
+        <details v-if="!preview && book.policy.tavern && entry.kind === 'person'">
           <summary>导出角色卡</summary>
           <div class="actions">
-            <button @click="download('v3')">V3 · JSON</button
-            ><button @click="download('v2')">V2 · JSON</button>
-            <button @click="download('png')">V3 · PNG</button>
+            <button @click="download('v3', entry)">V3 · JSON</button>
+            <button @click="download('v2', entry)">V2 · JSON</button>
+            <button @click="download('png', entry)">V3 · PNG</button>
           </div>
         </details>
-      </article>
-      <div v-else class="empty">这份档案尚未解锁</div>
-      <h3 v-if="object && current.length" class="section">相关作品</h3>
+      </template>
+    </WorldScene>
+    <button v-if="book.policy.tavern && !through && !preview" class="quiet" @click="download('lore')">
+      导出已读世界书
+    </button>
+    <h3 v-if="related.length">相关作品</h3>
+    <Feature v-for="item of related" :key="item.id" :item="item" inside />
+  </section>
+  <WorldThreads v-else ref="threads" class="section" :book="book" :items="topics">
+    <template v-if="!preview">
+      <button @click="write({ world: id, kind: 'discussion', at: through?.id })"><SquarePen />写讨论</button>
+      <button v-if="book.policy.fork" @click="write({ world: id, kind: 'prompt', at: through?.id })">
+        出个命题
+      </button>
     </template>
-    <template v-else>
-      <Cover class="panorama" :source="book.cover" />
-      <div class="section stack">
-        <div class="row">
-          <div>
-            <h1>{{ book.title }}</h1>
-            <router-link class="muted" :to="'/profile/' + book.authorId"
-              >{{ book.author }}{{ book.sample ? ' · 独立样章' : '' }}</router-link
-            >
-          </div>
-          <button class="subtle" @click="follow('world', id)">
-            {{ following('world', id) ? '已关注' : '关注世界' }}
-          </button>
-        </div>
-        <div v-if="book.fandoms?.length" class="related">
-          <router-link v-for="name in book.fandoms" :key="name" :to="circleLink(name)"
-            >{{ name }} ›</router-link
-          >
-        </div>
-        <router-link v-if="chapters.length" :to="readLink(book, at)" class="row resume">
-          <BookOpen /><span class="spacer"
-            >{{ chapters.some((c) => c.read) ? '继续阅读' : '开始阅读' }}&emsp;{{
-              chapters.find((ch) => ch.id === at)?.title
-            }}</span
-          ><ChevronRight />
-        </router-link>
-      </div>
-      <nav class="line-tabs section">
-        <button v-for="t in tabs" :key="t" :aria-pressed="tab === t" @click="switchTab(t)">{{ t }}</button>
-      </nav>
-      <section v-if="tab === '原作'">
-        <div v-for="(ch, i) in chapters" :key="ch.id" class="listing row">
-          <router-link class="row spacer" :to="readLink(book, ch.id)"
-            ><span>{{ i + 1 }}&emsp;{{ ch.title || '未读章节' }}</span
-            ><Check v-if="ch.read"
-          /></router-link>
-          <router-link
-            v-if="branches[ch.id]"
-            class="link"
-            :to="{ path: route.path, query: { tab: '二创', parent: id, v: book.version, chapter: ch.id } }"
-            >{{ branches[ch.id] }} 篇二创 ›</router-link
-          >
-        </div>
-      </section>
-      <section v-if="tab === '档案'" class="section stack">
-        <template v-if="picked.length">
-          <h3><Users /> 人物</h3>
-          <router-link v-for="o in picked" :key="o.id" class="row entry" :to="'/world/' + id + '/' + o.id">
-            <div>
-              <strong>{{ o.name }}</strong
-              ><small>{{ o.text }}</small>
-            </div>
-            <ChevronRight />
-          </router-link>
-        </template>
-        <template v-if="archive.objects.some((o) => o.kind === 'place') || (archive.map && !options.pure)">
-          <h3 id="places"><MapPinned /> 地点</h3>
-          <Atlas
-            v-if="archive.map && !options.pure"
-            @vue:mounted="focusMap"
-            :key="JSON.stringify([archive.map, archive.objects.filter((o) => o.kind === 'place')])"
-            :archive="archive"
-            @select="selectObject(id, $event)"
-          />
-          <div class="related">
-            <router-link
-              v-for="place in archive.objects.filter((o) => o.kind === 'place')"
-              :key="place.id"
-              :to="'/world/' + id + '/' + place.id"
-              >{{ place.name }} ›</router-link
-            >
-          </div>
-        </template>
-        <template v-if="events.length">
-          <h3><Clock3 /> 时间线</h3>
-          <router-link v-for="o in events" :key="o.id" :to="'/world/' + id + '/' + o.id" class="row entry"
-            ><span>{{ o.name }}</span
-            ><small>{{ chapters.find((c) => c.id === o.at)?.title }}</small></router-link
-          >
-        </template>
-        <router-link
-          v-for="o in archive.objects.filter((o) => o.kind === 'concept')"
-          :key="o.id"
-          :to="'/world/' + id + '/' + o.id"
-          >{{ o.name }} ›</router-link
-        >
-        <p v-if="!archive.objects.length && (!archive.map || options.pure)" class="muted">
-          继续阅读后，可在这里查看已公开的设定。
-        </p>
-        <button class="quiet" v-if="book.policy.tavern" @click="download('lore')">导出已读世界书</button>
-      </section>
-      <section v-if="tab === '二创'" class="section stack">
-        <button v-if="route.query.parent" @click="switchTab('二创')" class="row">
-          只看这条分支 <span class="link">全部二创 ›</span>
-        </button>
-        <details v-if="stories.length && !route.query.parent">
-          <summary>
-            筛选二创
-            <small>{{
-              [group && '已选人物', filter, kinds[form], modes[perspective]].filter(Boolean).join(' · ')
-            }}</small>
-          </summary>
-          <div class="pair">
-            <select v-model="group" aria-label="按人物">
-              <option value="">全部人物</option>
-              <option v-for="o in picked" :key="o.id" :value="o.id">{{ o.name }}</option>
-            </select>
-            <select v-model="filter" aria-label="按标签">
-              <option value="">全部标签</option>
-              <option v-for="t in new Set(stories.flatMap((c) => c.tags))" :key="t">{{ t }}</option>
-            </select>
-            <select v-if="stories.length" v-model="form" aria-label="按体裁">
-              <option value="">全部体裁</option>
-              <option v-for="k in new Set(stories.map((c) => c.kind))" :value="k" :key="k">
-                {{ kinds[k] }}
-              </option>
-            </select>
-            <select v-if="stories.length" v-model="perspective" aria-label="按视角与写法">
-              <option value="">全部视角与写法</option>
-              <option v-for="k in new Set(stories.map((c) => c.mode))" :value="k" :key="k">
-                {{ modes[k] }}
-              </option>
-            </select>
-            <select v-if="lists.length" v-model="collection" aria-label="按合集">
-              <option value="">全部合集</option>
-              <option v-for="l in lists" :value="l.id" :key="l.id">{{ l.title }}</option>
-            </select>
-          </div>
-        </details>
-        <button v-if="filter" class="link" @click="follow('tag', filter)">
-          {{ following('tag', filter) ? '已关注' : '关注' }} #{{ filter }}
-        </button>
-      </section>
-      <section v-if="tab === '精选'" class="curated">
-        <div v-if="spotlightEntities.length" class="section spotlight">
-          <small class="muted">世界风物</small>
-          <div class="related">
-            <router-link v-for="item in spotlightEntities" :key="item.id" :to="'/world/' + id + '/' + item.id"
-              >{{ item.name }} ›</router-link
-            >
-          </div>
-        </div>
-        <div v-if="featuredWorks.length" class="section curated-head">
-          <small class="muted">作者精选</small>
-        </div>
-        <Feature v-for="item in featuredWorks" :key="'f-' + item.id" :item="item" inside />
-        <div v-if="featuredWorks.length && curatedRest.length" class="section curated-head">
-          <small class="muted">世界动态</small>
-        </div>
-        <Feature v-for="item in curatedRest" :key="item.id" :item="item" inside />
-        <p v-if="!creations.length" class="empty">这里还没有可读的作品</p>
-      </section>
-      <div class="section row" v-if="tab === '讨论'">
-        <button class="subtle" @click="write({ world: id, kind: 'discussion' })">写讨论</button
-        ><button v-if="book.policy.fork" @click="write({ world: id, kind: 'prompt' })">出个命题</button>
-      </div>
-    </template>
-    <template v-if="object || (!route.params.object && !['原作', '档案', '精选'].includes(tab))">
-      <Feature v-for="item in current" :key="item.id" :item="item" inside />
-      <p v-if="!current.length && !object" class="empty">这里还没有可读的作品</p>
-    </template>
-  </main>
-  <div v-else class="empty">世界尚未公开或已被屏蔽。</div>
+  </WorldThreads>
+  <Sheet :show="catalog" title="目录" stretch @close="catalog = false">
+    <div v-for="(ch, i) in chapters" :key="ch.id" class="chapter row">
+      <router-link class="row spacer" :to="readLink(book, ch.id, book.version)">
+        <span>{{ i + 1 }}&emsp;{{ ch.title || '未读章节' }}</span
+        ><InkIcon v-if="ch.read" name="check" />
+      </router-link>
+      <button
+        v-if="branches[ch.id]"
+        class="muted"
+        @click="showWorks({ parent: id, v: book.version, chapter: ch.id })"
+      >
+        {{ branches[ch.id] }} 篇二创
+      </button>
+    </div>
+  </Sheet>
 </template>
 <style scoped>
-.panorama {
-  width: 100%;
-  aspect-ratio: 2.15;
-}
-.world .row > .subtle {
-  white-space: nowrap;
-  flex-shrink: 0;
-}
-.world .row > div:first-child {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-.passage {
-  padding-left: 12px;
-  border-left: 2px solid var(--border);
-  font: 16px/1.85 var(--font-display);
-}
-.passage small {
-  display: block;
-  color: var(--accent);
-  font: 14px/2 var(--font-interface);
-}
-.world h1 {
-  text-wrap: balance;
-  font: 650 27px/1.5 var(--font-display);
-}
-.world .line-tabs {
-  justify-content: space-between;
-  gap: 14px;
-}
-.resume {
-  color: var(--text-primary);
-  font-size: 14px;
-  background: var(--surface-workbench-muted);
-  border-radius: var(--control-radius);
-  padding: 12px;
-}
-.entry {
-  min-height: 44px;
-  border-bottom: 1px solid var(--hairline-soft);
-  padding-bottom: 12px;
-}
-.entry small {
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-.world h3 svg {
-  margin-right: 6px;
+.pinix .range {
   color: var(--text-secondary);
+  font-size: 12px;
+  gap: 3px;
+  min-width: 0;
+  flex: 1;
+  margin-left: auto;
+  padding: 0;
+  justify-content: flex-end;
 }
-.folder {
-  font: 16px/1.9 var(--font-body);
-  padding-block: 22px;
-  border-bottom: 1px solid var(--hairline-soft);
+.range span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
-.folder p {
-  white-space: pre-line;
+.range svg,
+.same-chapter svg {
+  width: 14px;
+  height: 14px;
 }
-.choosing + .related {
-  display: none;
+.pinix .main-story,
+.pinix .archive {
+  padding-block: 0 12px;
 }
-.related {
+.same-chapter {
+  margin-top: 16px;
+  border-top: 1px solid var(--hairline-soft);
+}
+.same-chapter button {
+  width: 100%;
+  padding: 0;
+  justify-content: space-between;
+  font-weight: 600;
+}
+.same-chapter :deep(article) {
+  padding-top: 0;
+}
+.contribute {
+  margin: 0 var(--gutter) 18px;
+}
+.record-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px 20px;
+  gap: 0 14px;
 }
-.related a {
-  display: flex;
-  align-items: center;
-  color: var(--accent);
-  min-height: 44px;
+.record-actions button {
   font-size: 14px;
+  padding: 0;
+}
+.chapter {
+  border-bottom: 1px solid var(--hairline-soft);
+}
+.chapter a {
+  min-height: 54px;
+}
+.chapter svg {
+  width: 16px;
+  height: 16px;
 }
 </style>

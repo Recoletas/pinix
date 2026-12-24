@@ -3,6 +3,7 @@ import { App as CapacitorApp } from '@capacitor/app'
 import { createRouter, createWebHashHistory } from 'vue-router'
 import 'vant/lib/style/base.css'
 import 'vant/lib/overlay/index.css'
+import 'vant/lib/floating-panel/index.css'
 import 'vant/lib/popup/index.css'
 import 'vant/lib/loading/index.css'
 import 'vant/lib/button/index.css'
@@ -25,15 +26,17 @@ import { isNativePlatform } from '../platform/runtime'
 import Community from './Community.vue'
 import Home from './Home.vue'
 import Reading from './Reading.vue'
-import World from './World.vue'
+import World from './ReadingMoments.vue'
+import { channelOf } from './readingChannels'
 import Reader from './Reader.vue'
-import { bindRouter, applyTheme, restoreScroll, notice } from './state'
+import { bindRouter, applyTheme, notice } from './state'
+import { bindDock, restoreScroll } from './dock'
 import { lastWritingRoute } from './writing/locations'
 
 const routes = [
   ['/', Reading],
-  ['/worlds', Reading],
-  ['/fandom/:name', () => import('./Fandom.vue')],
+  ['/worlds', World],
+  ['/fandom/:name', World],
   ['/search', Home],
   ['/shelf', Home],
   ['/local-read/:book', () => import('./reading/DeviceReader.vue')],
@@ -55,7 +58,9 @@ const routes = [
 const resume = location.hash ? null : localStorage.getItem(lastWritingRoute)
 const router = createRouter({ history: createWebHashHistory(), routes, scrollBehavior: restoreScroll })
 router.beforeEach(({ path, query }) => {
-  if (path === '/' && ['同人', '命题'].includes(query.tab)) return { path: '/worlds', query }
+  if ((path === '/' && ['同人', '命题'].includes(query.tab)) ||
+      (path === '/worlds' && channelOf({path, query}) !== '此刻'))
+    return { path: '/search', query }
   if (path === '/worlds' && query.tab === '关注') return { path: '/', query }
 })
 function writingShortcut(event) {
@@ -90,6 +95,7 @@ router.afterEach((to, from, failure) => {
   } else localStorage.removeItem(lastWritingRoute)
 })
 bindRouter(router)
+bindDock(router)
 applyTheme()
 createApp(Community).use(router).mount('#app')
 void installMobileLifecycle(router)

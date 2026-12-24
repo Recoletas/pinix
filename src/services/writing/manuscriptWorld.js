@@ -76,22 +76,74 @@ export async function readTarget(tx, target, { priorText = false } = {}) {
   return { book, chapter, world }
 }
 
+export function entryDetails(entry) {
+  return [
+    { label: '外观', text: entry.appearance },
+    {
+      label: '作者私注',
+      text: [entry.author_notes, entry.kernelStatus === 'provisional' && entry.content]
+        .filter(Boolean)
+        .join('\n'),
+    },
+    {
+      label: '已确认事实',
+      text: entry.kernelStatus !== 'provisional' && entry.content,
+      authority: 'fact',
+    },
+    { label: '世界内说法', text: entry.in_universe_notes, authority: 'rumor' },
+    { label: '待定问题', text: entry.open_questions },
+  ]
+}
+
+function worldEntries(world) {
+  return world?.value
+    ? worldActions(world.value)
+        .readWorldbookSnapshot(world.id)
+        .entries.filter((e) => e.kernelStatus !== 'deprecated')
+        .map((e) => ({
+          ...e,
+          author_notes: e.kernelSections?.author_notes ?? e.author_notes,
+          open_questions: e.kernelSections?.open_questions ?? e.open_questions,
+          in_universe_notes: e.kernelSections?.in_universe_notes ?? e.in_universe_notes,
+        }))
+    : []
+}
+
+export function newArchive(title) {
+  if (!title.trim()) throw Error('请填写世界名称。')
+  return {
+    title: title.trim(), entries: [],
+    target: {
+      scope: 'book', createTitle: title.trim(), bookId: crypto.randomUUID(), bookRevision: 1,
+      worldbookId: crypto.randomUUID(), worldRevision: 0,
+    },
+  }
+}
+export function openArchive(bookId) {
+  return library.inspectWorld(async tx => {
+    const book = (await tx.read(keyFor('book', bookId)))?.value
+    if (!book) throw Error('这部作品已移除。')
+    const id = book.worldbookId || crypto.randomUUID()
+    const world = book.worldbookId && await tx.read(worldKey(bookId, id))
+    if (!book.chapterIds.length && !world?.value) throw Error('找不到这部作品的私人档案。')
+    const heads = await tx.list()
+    return {
+      title: book.title,
+      entries: worldEntries(world),
+      photos: world?.photos || [],
+      target: { scope: 'book', bookId, bookRevision: book.revision, worldbookId: id, worldRevision: world?.value?.revision || 0 },
+      chapters: heads.filter(h => h.kind === 'chapter' && h.bookId === bookId),
+      notes: heads.filter(h => h.kind === 'note'),
+    }
+  })
+}
+
 export function openWorld(row, selection) {
   const base = { bookId: row.bookId, chapterId: row.id, chapterRevision: row.value.revision }
   return library.inspectWorld(async (tx) => {
     const { book, chapter, world } = await readTarget(tx, base)
     const id = book.worldbookId || crypto.randomUUID()
-    const entries = world?.value
-      ? worldActions(world.value)
-          .readWorldbookSnapshot(id)
-          .entries.filter((e) => e.kernelStatus !== 'deprecated')
-          .map((e) => ({
-            ...e,
-            author_notes: e.kernelSections?.author_notes ?? e.author_notes,
-            open_questions: e.kernelSections?.open_questions ?? e.open_questions,
-            in_universe_notes: e.kernelSections?.in_universe_notes ?? e.in_universe_notes,
-          }))
-      : []
+    const entries = worldEntries(world)
     const ctx = await worldPosition(tx, book, chapter.value, id, selection)
     const target = {
       ...base,
@@ -127,7 +179,7 @@ export function jumpToSource(target, anchor) {
   })
 }
 
-export function saveCard({ target, ctx, entries }, { id, type, name, aliases, notes, appearance }) {
+export function saveCard({ target, ctx, entries }, { id, type, name, aliases, notes, appearance, questions }, note) {
   if (!Object.hasOwn(types, type) || !name.trim()) throw Error('请填写名称和类型。')
   const keys = [...new Set([name.trim(), ...aliases.map((s) => s.trim()).filter(Boolean)])]
   const fields = {
@@ -135,7 +187,11 @@ export function saveCard({ target, ctx, entries }, { id, type, name, aliases, no
     keys,
     aliases: keys.slice(1),
     ...(appearance !== undefined && { appearance: appearance.trim() }),
-    kernelSections: { ...entries.find((e) => e.id === id)?.kernelSections, author_notes: notes.trim() },
+    kernelSections: {
+      ...entries.find((e) => e.id === id)?.kernelSections,
+      author_notes: notes.trim(),
+      ...(questions !== undefined && { open_questions: questions.trim() }),
+    },
   }
   if (!id)
     Object.assign(fields, {
@@ -143,9 +199,18 @@ export function saveCard({ target, ctx, entries }, { id, type, name, aliases, no
       kernelType: WORLD_ENTRY_TYPES[type],
       kernelStatus: 'provisional',
       content: '',
-      privateSource: ctx.passage?.manuscriptAnchor,
+      ...(ctx?.passage?.manuscriptAnchor && { privateSource: ctx.passage.manuscriptAnchor }),
     })
-  return library.editWorld(target, ({ row }) => mutate(row, id, fields))
+  return library.editWorld(target, async ({ row, tx }) => {
+    if (note && !id) {
+      const original = await tx.read(keyFor('note', note.id))
+      if (!original?.value || original.value.revision !== note.value.revision)
+        throw Error('速记已修改或移除，请重新打开速记。')
+      const source = { id: note.id, revision: note.value.revision }
+      fields.metadata = { pinixNote: source }
+    }
+    return mutate(row, id, fields)
+  })
 }
 
 export function addNote({ target }, entry, kind, text) {

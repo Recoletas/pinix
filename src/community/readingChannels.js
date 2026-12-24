@@ -3,7 +3,7 @@ import { isCentral } from '../../community/discovery.mjs'
 import { readKey } from '../../community/content.mjs'
 import { data, following, fromProgress, latestPosition, readLink, temporary } from './state'
 
-export const channels = { '/': ['推荐', '关注'], '/worlds': ['此刻', '世界', '书库'] }
+export const channels = { '/': ['推荐', '关注'] }
 export const worldTabs = ['作品', '同人圈', '人物', '关系', '主题']
 export const libraryTabs = ['全部', '原创', '同人', '完结', '图画', '命题']
 
@@ -53,24 +53,29 @@ export function startReading(work) {
 
 const selections = [
   {
+    id: 'winter',
+    image: sampleArt.cover,
+    category: '工业奇幻',
+    quote: '十二月的最后一天，有人送来一只不走的钟。',
+  },
+  {
     id: 'hogsmeade-mending',
     image: sampleArt.window,
     category: '短篇',
     quote: '“多比付了三个纳特，”他说，\n“是请您把洞往旁边挪一挪。”',
   },
-  {
-    id: 'winter',
-    image: sampleArt.cover,
-    category: '节选两章',
-    quote:
-      '十二月的最后一天，\n有人送来一只不走的钟。\n母亲让我把它送回去。她说，\n城里还没有穷到要卖时间的地步。',
-  },
-  { id: 'beika-owl', category: '推理' },
+  { id: 'horse-at-dawn', image: sampleArt.horse, category: '短篇' },
   { id: 'owl-post', image: sampleArt.marble, category: '书信' },
+  { id: 'beika-owl', category: '推理' },
 ]
 
 export const selection = (work) =>
   work.sample && work.version === work.id + '-1' && selections.find((s) => s.id === work.id)
+
+// Use public covers only. A chapter illustration belongs to its projected archive.
+export function illustratedWorks(feed) {
+  return recommendations(feed.filter((w) => w.id === w.world && (w.cover || selection(w)?.image)))
+}
 
 export function recommendations(feed) {
   if (temporary.value) return feed

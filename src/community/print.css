@@ -1,0 +1,30 @@
+/* Local book typography is shared by the PWA and WebView. Split the GB 2312
+   character set into installable ranges, leaving the UI on its platform face. */
+@font-face {
+  font-family: 'Pinix Serif';
+  src: url('../assets/fonts/PinixSerif-0.woff2') format('woff2');
+  font-weight: 200 900;
+  font-display: swap;
+  unicode-range: U+0000-5BFF;
+}
+@font-face {
+  font-family: 'Pinix Serif';
+  src: url('../assets/fonts/PinixSerif-1.woff2') format('woff2');
+  font-weight: 200 900;
+  font-display: swap;
+  unicode-range: U+5C00-6DFF;
+}
+@font-face {
+  font-family: 'Pinix Serif';
+  src: url('../assets/fonts/PinixSerif-2.woff2') format('woff2');
+  font-weight: 200 900;
+  font-display: swap;
+  unicode-range: U+6E00-81FF;
+}
+@font-face {
+  font-family: 'Pinix Serif';
+  src: url('../assets/fonts/PinixSerif-3.woff2') format('woff2');
+  font-weight: 200 900;
+  font-display: swap;
+  unicode-range: U+8200-FFFF;
+}

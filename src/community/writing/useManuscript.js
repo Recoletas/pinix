@@ -6,6 +6,7 @@ import { photoReference } from '../../services/writing/privatePictures'
 import { downloadTextFile } from '../../utils/download'
 import { notice } from '../state'
 import { locationFor, lastWritingRoute } from './locations'
+import { useManuscriptHistory } from './useManuscriptHistory'
 import { usePreedit } from './usePreedit'
 
 export function useManuscript() {
@@ -16,8 +17,9 @@ export function useManuscript() {
   const key = isNote ? keyFor('note', noteId) : chapterKey(bookId, chapterId)
   const entry = shallowRef(null),
     input = ref(null),
-    title = ref(''),
-    text = ref('')
+    title = ref('')
+  const edits = useManuscriptHistory(input, position)
+  const { text, canUndo, canRedo } = edits
   const photos = shallowRef([]),
     error = ref(''),
     composing = ref(false)
@@ -31,7 +33,7 @@ export function useManuscript() {
     if (error.value) return '未保存'
     if (composing.value) return '输入中'
     if (saving.value || version.value !== committed.value) return '保存中'
-    return entry.value?.seq ? '已存本机' : '仅在本机'
+    return entry.value?.seq ? '已保存' : '仅在本机'
   })
 
   let timer,
@@ -40,9 +42,9 @@ export function useManuscript() {
     disposed = false,
     restored = false
   const preedit = usePreedit()
-  let origins, offset, restore, compositionCursor
+  let origins, offset, restore, compositionCursor, editCursor
   const originals = new Map()
-  // The textarea handles undo. Match its history events to recently saved document identities.
+  // Match restored text to recently saved document identities and note origins.
   const history = new Map()
   function remember(row) {
     if (isNote) return
@@ -73,10 +75,10 @@ export function useManuscript() {
       remember(row)
       photos.value = row.photos
       title.value = row.value.title
-      text.value = row.value.content
+      edits.reset(row.value.content)
       await nextTick()
       if (!input.value) return
-      // Let the WebView own composition and undo. Never write .value on a save acknowledgement.
+      // The WebView owns the active composition. Saves never replace its buffer.
       const el = input.value
       el.value = text.value
       if (route.query.new && !row.cursor) el.focus({ preventScroll: true })
@@ -133,28 +135,56 @@ export function useManuscript() {
     timer = setTimeout(flush, wait)
   }
 
-  function beforeEdit(event) {
-    if (isNote || composing.value || offset !== undefined) return
-    const { selectionStart, selectionEnd } = input.value
-    offset =
-      event.inputType === 'deleteContentBackward' && selectionStart === selectionEnd
-        ? Math.max(0, selectionStart - 1)
-        : selectionStart
-  }
-  function edit(event) {
-    if (
-      !entry.value ||
-      !input.value ||
-      composing.value ||
-      event?.isComposing ||
-      text.value === input.value.value
-    )
-      return
-    text.value = input.value.value
-    const restored = event?.inputType?.startsWith('history') && history.get(text.value)
-    restore = restored?.editorDocument
-    if (restored) origins = restored.noteOrigins
+  function historyCommand(command) {
+    if (composing.value || !edits.move(command)) return
+    editCursor = undefined
+    const saved = history.get(text.value)
+    restore = saved?.editorDocument
+    if (saved) origins = saved.noteOrigins
     queue()
+  }
+  function historyKey(event) {
+    if (event.isComposing || event.altKey || !(event.ctrlKey || event.metaKey)) return
+    const key = event.key.toLowerCase()
+    if (key !== 'z' && key !== 'y') return
+    event.preventDefault()
+    historyCommand(key === 'y' || event.shiftKey ? 'redo' : 'undo')
+  }
+  function beforeEdit(event) {
+    if (composing.value || event.isComposing) return
+    if (event.inputType === 'historyUndo' || event.inputType === 'historyRedo') {
+      if (event.cancelable) {
+        event.preventDefault()
+        historyCommand(event.inputType === 'historyUndo' ? 'undo' : 'redo')
+      }
+      return
+    }
+    editCursor = position()
+    if (isNote || offset !== undefined) return
+    const { start, end } = editCursor
+    offset = event.inputType === 'deleteContentBackward' && start === end ? Math.max(0, start - 1) : start
+  }
+  function edit(event, before = editCursor) {
+    if (!entry.value || !input.value || composing.value || event?.isComposing) return
+    editCursor = undefined
+    if (event?.inputType === 'historyUndo' || event?.inputType === 'historyRedo') {
+      // A non-cancelable platform command may have already exposed a preedit.
+      input.value.value = text.value
+      historyCommand(event.inputType === 'historyUndo' ? 'undo' : 'redo')
+      return
+    }
+    if (text.value === input.value.value) return
+    edits.record(before || position())
+    restore = undefined
+    queue()
+  }
+  function replaceText(start, end, value, wrap = false) {
+    const el = input.value
+    const cursor = position()
+    el.setRangeText(value, start, end, 'end')
+    if (wrap) el.setSelectionRange(start + 1, end + 1)
+    offset ??= start
+    edit(null, cursor)
   }
   function compositionStart(event) {
     preedit.begin(event)
@@ -165,16 +195,15 @@ export function useManuscript() {
     const el = input.value
     if (preedit.canceled(event)) {
       const { start, end, scroll } = compositionCursor
-      if (el.value !== text.value && document.activeElement === el) document.execCommand('undo')
       if (el.value !== text.value) el.value = text.value
       el.setSelectionRange(start, end)
       el.scrollTop = scroll
     } else if (!isNote && el.value !== text.value) {
       offset ??= compositionCursor?.start
     }
-    compositionCursor = undefined
     composing.value = false
-    edit()
+    edit(null, compositionCursor)
+    compositionCursor = undefined
     queue(false)
   }
 
@@ -300,10 +329,7 @@ export function useManuscript() {
     const el = input.value
     el.focus({ preventScroll: true })
     const offset = el.selectionStart
-    const inserted = note.value.content
-    if (!document.execCommand('insertText', false, inserted))
-      el.setRangeText(inserted, offset, el.selectionEnd, 'end')
-    edit()
+    replaceText(offset, el.selectionEnd, note.value.content)
     origins = [
       ...(origins || entry.value.value.noteOrigins || []),
       { id: note.id, revision: note.value.revision, offset },
@@ -378,6 +404,11 @@ export function useManuscript() {
     error,
     composing,
     state,
+    canUndo,
+    canRedo,
+    historyCommand,
+    historyKey,
+    replaceText,
     beforeEdit,
     input,
     saving,

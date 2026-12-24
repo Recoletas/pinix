@@ -1,3 +1,4 @@
+import { trialText } from '../manuscriptPrompts.mjs'
 import { createHash } from 'node:crypto'
 import { alignPictures } from '@pinax/core/contracts/communityPictures'
 import { z } from 'zod'
@@ -280,21 +281,6 @@ function trialMessages(input, source, preferences) {
     { role: 'user', content: material.join('\n') },
   ]
 }
-// Some providers echo the exact preceding sentence before their continuation.
-function trialText(value, mode, original, { before = '', after = '' } = {}) {
-  let output = value.trim()
-  if (mode === 'continue') {
-    const prefix = [(before + original).trim(), original.trim()].find(
-      (part) => part.length > 1 && /[，,。！？?!…」”]$/u.test(part) && output.startsWith(part),
-    )
-    const suffix = after.trim()
-    if (prefix) output = output.slice(prefix.length).trimStart()
-    if (suffix.length > 1 && output.endsWith(suffix)) output = output.slice(0, -suffix.length).trimEnd()
-    if (/^[，。！？；、]/u.test(after) && output.endsWith(after[0])) output = output.slice(0, -1)
-  }
-  check(output, '未生成新的内容，请调整试写要求。', 502)
-  return output
-}
 const active = new Map()
 async function trial(req, res, stream) {
   const user = participant(req)
@@ -366,11 +352,14 @@ async function trial(req, res, stream) {
           )
     const value = result.text
     return {
-      ...(input.mode === 'check'
-        ? reviewResult(value, input)
-        : { text: trialText(value, input.mode, input.text, input) }),
+      ...(result.calls?.length
+        ? { calls: result.calls, text: value }
+        : input.mode === 'check'
+          ? reviewResult(value, input)
+          : { text: trialText(value, input.mode, input.text, input) }),
       modelId: selected.id,
       model: selected.model,
+      usage: result.usage,
       tokens: result.tokens,
       elapsedMs: result.elapsedMs,
       inputChars: result.inputChars,

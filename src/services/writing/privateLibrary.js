@@ -40,6 +40,7 @@ function summarize(row) {
     revision,
     chapterIds,
     ...(row.kind === 'chapter' && {
+      opening: content.slice(0, 64).trim().split('\n', 1)[0],
       units: row.value.editorDocument?.content.map((unit) => unit.attrs.unitId),
       scenes: row.value.sceneAnchors,
       branchId: row.value.branchId,
@@ -131,9 +132,10 @@ export function createPrivateLibrary(options = {}) {
     })
   }
 
-  function append(bookId, title) {
+  function append(bookId, title, expectedRevision) {
     return storage.write(async (tx) => {
       const book = await current(tx, keyFor('book', bookId))
+      if (expectedRevision !== undefined && expectedRevision !== book.value.revision) throw conflict()
       const { chapters } = services(tx)
       const chapter = await valueOf(chapters.create(bookId, { title, editorDocument: documentForText('') }))
       const b = book.value
@@ -264,15 +266,23 @@ export function createPrivateLibrary(options = {}) {
     return storage.write(
       async (tx) => {
         const { bookId, chapterId, chapterRevision, worldbookId, worldRevision } = target
+        // A world built before chapter one has its own explicit book-level target.
+        // Creating it and collecting a note share this transaction.
+        const bookOnly = target.scope === 'book'
+        if (bookOnly && target.createTitle) {
+          await valueOf(services(tx).books.create({
+            id: bookId, title: target.createTitle, worldbookId,
+            extra: { chapterIds: [], revision: 1 },
+          }))
+        }
         const book = await current(tx, keyFor('book', bookId))
-        const chapter = await current(tx, chapterKey(bookId, chapterId))
+        const chapter = bookOnly ? null : await current(tx, chapterKey(bookId, chapterId))
         const previous = await tx.read(worldKey(bookId, worldbookId))
         if (
           book.value.revision !== target.bookRevision ||
           (book.value.worldbookId && book.value.worldbookId !== worldbookId) ||
           (previous?.value?.revision || 0) !== worldRevision ||
-          chapter.value.revision !== chapterRevision ||
-          !book.value.chapterIds.includes(chapterId)
+          (!bookOnly && (chapter.value.revision !== chapterRevision || !book.value.chapterIds.includes(chapterId)))
         )
           throw Error('本章或设定已更新，请重新打开设定核对。')
         const row = previous?.value
@@ -305,7 +315,7 @@ export function createPrivateLibrary(options = {}) {
 
   async function save(
     base,
-    { content, title, cursor, photos = base.photos, origins, originals, offset, restore, readingOrigin },
+    { content, title, cursor, photos = base.photos, origins, originals, offset, restore, readingOrigin, ideaBookId },
   ) {
     const old = base.value
     const edited =
@@ -369,7 +379,9 @@ export function createPrivateLibrary(options = {}) {
       } else if (stored) {
         await valueOf(port.notes.update(base.id, { content, title: deriveNoteTitle(content) }))
       } else {
-        await valueOf(port.notes.create({ id: base.id, content, extra: readingOrigin ? { readingOrigin } : undefined }))
+        if (ideaBookId) await current(tx, keyFor('book', ideaBookId))
+        const extra = { ...(readingOrigin && { readingOrigin }), ...(ideaBookId && { ideaBookId }) }
+        await valueOf(port.notes.create({ id: base.id, content, extra }))
       }
       return saved
     }, originals)

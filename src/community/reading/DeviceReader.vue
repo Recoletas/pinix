@@ -52,7 +52,7 @@ const selected = shallowRef(),
   note = shallowRef(),
   encoding = ref(''),
   indexing = ref(false)
-const prefs = reactive({ font: options.font, leading: options.leading, theme: '', headings: true })
+const prefs = reactive({ face: options.face, font: options.font, leading: options.leading, theme: '', headings: true })
 const offset = computed(() => position.value?.offset || 0)
 const progress = computed(() => percent(seek.value ?? offset.value, text.value?.length || 1))
 const bookmarked = computed(() => info.value?.marks.some((m) => m.offset === offset.value))
@@ -236,6 +236,7 @@ onBeforeUnmount(() => {
     <p role="alert" class="section" v-if="problem">{{ problem }}</p>
     <article
       class="prose-reading-plane"
+      :data-face="prefs.face"
       ref="plane"
       tabindex="0"
       aria-label="本机书籍正文"
@@ -322,7 +323,7 @@ onBeforeUnmount(() => {
     @close="close"
   >
     <form v-if="panel === 'type'" class="stack" @submit.prevent="changeEncoding">
-      <ReadingType v-model:font="prefs.font" v-model:leading="prefs.leading" />
+      <ReadingType v-model:face="prefs.face" v-model:font="prefs.font" v-model:leading="prefs.leading" />
       <div class="row">
         <span>背景</span>
         <button
@@ -382,7 +383,7 @@ onBeforeUnmount(() => {
   width: min(var(--page), 100%);
   height: 100dvh;
   margin: 0 auto;
-  padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  padding: 0 env(safe-area-inset-right) var(--safe-bottom) env(safe-area-inset-left);
   background: var(--surface-workbench);
 }
 .device-reader .bar,

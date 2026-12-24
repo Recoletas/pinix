@@ -1,9 +1,21 @@
-import { computed, onMounted, ref, shallowRef } from 'vue'
+import { computed, onMounted, ref, shallowRef, watch } from 'vue'
+import { readExcerpt } from '../../services/writing/discussion'
+import { validateAssistantChanges } from '@pinax/core/assistantEditProposal'
 import { jumpToSource } from '../../services/writing/manuscriptWorld'
 import { assistantContext, checkSelection, selectedEvidence } from '../../services/writing/selectedEvidence'
-import { trialHints, trialSelection } from '../trialText'
-import { preview } from '../state'
+import { trialHints, trialSelection, trialRevision } from '../trialText'
+import { preview, sessionScope } from '../state'
 import { useTrialSession } from '../useTrialSession'
+
+// Grant lasts for this page and destination. No authorization in the backup.
+const grant = ref('')
+watch(
+  sessionScope,
+  () => {
+    grant.value = ''
+  },
+  { flush: 'sync' },
+)
 
 export function useManuscriptTrial(props) {
   const { start, end } = props.selection
@@ -32,6 +44,39 @@ export function useManuscriptTrial(props) {
     },
   })
   const { quota, sending, preparing, secret, error, prepare, stop, verify } = session
+  const status = ref('')
+  const destination = computed(() => {
+    const m = session.models.selected.value
+    if (!m) return ''
+    return JSON.stringify([m.id, m.model, m.personal?.baseUrl || m.provider, m.personal?.api])
+  })
+  const scope = computed(() =>
+    ready.value &&
+    world.ctx &&
+    !world.visualSource &&
+    destination.value &&
+    (quota.value?.personal || quota.value?.tools)
+      ? JSON.stringify([sessionScope(), props.chapter.bookId, destination.value])
+      : '',
+  )
+  const lookup = computed({
+    get: () => !!scope.value && grant.value === scope.value,
+    set: (value) => {
+      grant.value = value ? scope.value : ''
+    },
+  })
+  watch(destination, (next, last) => {
+    if (last && last !== next) grant.value = ''
+  })
+  async function visit(hit, turnId) {
+    try {
+      const source = await readExcerpt(props.chapter.bookId, hit)
+      await props.jump({ ...source, fromAssistant: true, turnId })
+    } catch (e) {
+      error.value = e.message
+      throw e
+    }
+  }
   const hint = computed(() => trialHints[mode.value])
   const checking = computed(() => mode.value === 'check')
   const selected = computed(() => evidence.value.sources.filter((s, i) => marked.value.includes(i)))
@@ -52,7 +97,7 @@ export function useManuscriptTrial(props) {
       excerpt.value =
         checking.value && !hasSelection && paragraph
           ? trialSelection(original, paragraph.start, paragraph.start + paragraph.source.length)
-          : trialSelection(original, start, end)
+          : trialSelection(original, start, end, props.chapter.id)
     } catch (e) {
       excerpt.value = null
       error.value = e.message
@@ -71,6 +116,19 @@ export function useManuscriptTrial(props) {
   function exchange(input, sources) {
     if (applying.value || !ready.value) return
     candidate.value = null
+    status.value = ''
+    const book = scope.value
+    const tools =
+      mode.value === 'ask' && lookup.value && !input.picture
+        ? {
+            chapter: props.chapter,
+            world,
+            changed: () => !lookup.value || scope.value !== book,
+            event: (text) => {
+              status.value = text
+            },
+          }
+        : undefined
     return session.exchange(
       {
         ...(mode.value === 'ask' && world.visualSource
@@ -81,9 +139,10 @@ export function useManuscriptTrial(props) {
         evidence: sources.filter((s) => s.payload).map((s) => s.payload),
       },
       sources,
+      tools,
     )
   }
-  async function generate() {
+  async function generate(previous) {
     const range = excerpt.value
     const sources = selected.value
     if (!range || mode.value === 'ask') return
@@ -93,6 +152,9 @@ export function useManuscriptTrial(props) {
     }
     const result = await exchange(
       {
+        ...(previous?.answer
+          ? { direction: { question: previous.question, answer: previous.answer.slice(0, 1500) } }
+          : {}),
         instruction: instruction.value.trim() || hint.value,
         text: range.text,
         before: before.value ? range.before : '',
@@ -100,7 +162,24 @@ export function useManuscriptTrial(props) {
       },
       sources,
     )
-    if (result) candidate.value = { ...result, mode: mode.value, start: range.start, end: range.end, sources }
+    if (!result) return
+    try {
+      if (props.chapter.kind === 'chapter' && !checking.value) {
+        const change = {
+          kind: 'chapter',
+          targetId: props.chapter.id,
+          field: 'content',
+          operation: mode.value === 'rewrite' ? 'replace' : range.after ? 'insert' : 'append',
+          before: mode.value === 'rewrite' ? range.text : range.after,
+          after: result.text,
+          reason: instruction.value.trim() || hint.value,
+        }
+        validateAssistantChanges({ changes: [change] })
+      }
+      candidate.value = { ...result, mode: mode.value, start: range.start, end: range.end, sources }
+    } catch (e) {
+      error.value = e.message
+    }
   }
   async function adopt() {
     const item = candidate.value
@@ -110,6 +189,16 @@ export function useManuscriptTrial(props) {
     try {
       await verify(item.sources)
       if (candidate.value !== item) return
+      if (
+        item.mode === 'rewrite' &&
+        !trialRevision(props.chapter.value.content, {
+          original: excerpt.value.text,
+          anchor: excerpt.value.anchor,
+          start: item.start,
+          end: item.end,
+        })
+      )
+        throw Error('原句已变化，请用新选段重新核对。')
       await props.apply(item)
       applied = true
     } catch (e) {
@@ -135,6 +224,11 @@ export function useManuscriptTrial(props) {
     return undefined
   })
   return {
+    status,
+    scope,
+    lookup,
+    visit,
+    destination,
     partial: session.partial,
     models: session.models,
     selectModel: session.selectModel,

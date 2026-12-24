@@ -1,7 +1,7 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
 import { useRouter } from 'vue-router'
-import { FileText, Plus, Trash2 } from 'lucide-vue-next'
+import { FileText, Trash2 } from 'lucide-vue-next'
 import { showConfirmDialog } from 'vant'
 import {
   deviceShelf,
@@ -158,7 +158,6 @@ onMounted(load)
 onBeforeUnmount(close)
 </script>
 <template>
-  <button aria-label="导入书籍" @click="open"><Plus /></button>
   <input
     ref="picker"
     hidden

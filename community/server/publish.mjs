@@ -238,7 +238,7 @@ export async function persist(db, item, body) {
   const { chapters, ...rest } = body
   if (existing) {
     const updated = await db.query(
-      'UPDATE works SET current_version=$1,featured=false WHERE id=$2 AND current_version=$3 AND owner=$4',
+      'UPDATE works SET current_version=$1,featured=false WHERE id=$2 AND current_version=$3 AND owner=$4 AND withdrawn_at IS NULL',
       [version, id, existing, owner],
     )
     check(updated.rowCount === 1, '版本已更新，请重新加载。', 409)

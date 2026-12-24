@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
-import { splitParagraphs } from '../content.mjs'
+import { isTopic, splitParagraphs } from '../content.mjs'
 import { check, pool, one, transaction, publicText, rows } from './database.mjs'
 import { login, participant } from './auth.mjs'
 import { allComments, catalog, passage } from './catalog.mjs'
@@ -226,11 +226,25 @@ async function feature(req) {
     check(row.world !== id && view.get(row.world).authorId === user.id, '仅原作者可选入世界精选。', 403)
     check(row.version === version, '作品已有修订，请先读新版。', 409)
     const changed = await db.query(
-      'UPDATE works SET featured=$1 WHERE id=$2 AND current_version=$3 RETURNING id',
+      'UPDATE works SET featured=$1 WHERE id=$2 AND current_version=$3 AND withdrawn_at IS NULL RETURNING id',
       [active, id, version],
     )
     check(changed.rowCount, '作品已有修订，请先读新版。', 409)
     if (active && !row.featured) await notify(db, row.authorId, user.id, 'feature', row.version)
+    return { ok: true }
+  })
+}
+async function withdrawTopic(req) {
+  const user = login(req)
+  const { id, version } = z.strictObject({ id: key, version: key }).parse(req.body)
+  return transaction(async (db) => {
+    const row = (await catalog(db, req)).get(id)
+    check(row.authorId === user.id && isTopic(row) && row.world !== id, '仅发帖人可以撤回讨论。', 403)
+    const changed = await db.query(
+      'UPDATE works SET withdrawn_at=now(),featured=false WHERE id=$1 AND current_version=$2 AND owner=$3 AND withdrawn_at IS NULL',
+      [id, version, user.id],
+    )
+    check(changed.rowCount, '讨论已有更新，请先打开最新版本。', 409)
     return { ok: true }
   })
 }
@@ -251,6 +265,7 @@ export function socialRoutes(router) {
     ['/comments/hide', hide],
     ['/lists', list],
     ['/feature', feature],
+    ['/topics/withdraw', withdrawTopic],
   ]) {
     router.post(path, async (req, res) => res.json(await run(req)))
   }

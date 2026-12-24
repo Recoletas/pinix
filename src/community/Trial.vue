@@ -60,6 +60,7 @@ function editFor() {
   }
 }
 const session = useTrialSession({
+  personal: false,
   matches() {
     const body = draft.chapters.find((c) => c.id === selection.chapter)?.body
     return trialRevision(body, editFor())

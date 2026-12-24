@@ -1,17 +1,13 @@
 <script setup>
-import { computed, ref, watch, onMounted, onBeforeUnmount, nextTick } from 'vue'
+import { computed, ref, watch, onMounted, onBeforeUnmount } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Popup, Loading } from 'vant'
 import {
-  BookOpen,
-  LibraryBig,
-  Compass,
   Search,
   Bell,
   Settings,
   ChevronLeft,
   X,
-  SquarePen,
   CircleUserRound,
 } from 'lucide-vue-next'
 import {
@@ -30,35 +26,42 @@ import {
   signedIn,
 } from './state'
 import ItemMenu from './ItemMenu.vue'
+import InkIcon from './InkIcon.vue'
+import { tabs, tabHref } from './dock'
 import { channels, channelOf } from './readingChannels'
 const route = useRoute(),
   router = useRouter()
-const tabs = [
-  ['/', '阅读', BookOpen],
-  ['/worlds', '探索', Compass],
-  ['/writing', '写作', SquarePen],
-  ['/shelf', '书架', LibraryBig],
-]
 const titles = { '/settings': '偏好与账号', '/search': '搜索', '/messages': '消息', '/write': '创作' }
 const top = computed(() => tabs.find(([path]) => route.path === path))
 const local = computed(() => route.path === '/writing' || route.path.startsWith('/writing/') || route.path.startsWith('/local-read/'))
-const needsCommunity = computed(() => !local.value && route.path !== '/shelf')
-const standalone = computed(() => local.value || ['/read/', '/world/'].some((p) => route.path.startsWith(p)))
+const needsCommunity = computed(() => !local.value && !['/shelf','/worlds'].includes(route.path))
+const standalone = computed(() => local.value || route.path === '/shelf' || route.path === '/worlds' || ['/read/', '/world/', '/fandom/'].some((p) => route.path.startsWith(p)))
 const account = ref({ name: '', email: '', password: '', invite: '' })
 const error = ref(''),
   busy = ref(false)
 let focus
+const shownPanel = ref('')
+const shownItem = ref()
+function closed() {
+  if (ui.panel) return
+  shownPanel.value = ''
+  shownItem.value = null
+  focus?.focus?.({ preventScroll: true })
+}
 watch(
   () => ui.panel,
   (panel, old) => {
-    if (panel && !old) focus = document.activeElement
+    if (panel) {
+      if (!old) focus = document.activeElement
+      shownPanel.value = panel
+      shownItem.value = ui.selected
+    }
     if (panel === 'account') focus?.blur?.()
     if (!panel && old) {
       ui.pendingWrite = null
       account.value.invite = ''
       error.value = ''
       account.value.password = ''
-      nextTick(() => focus?.focus?.({ preventScroll: true }))
     }
   },
 )
@@ -143,22 +146,18 @@ function messages() {
             :aria-pressed="channelOf(route) === label"
             @click="router.replace({ path: route.path, query: i ? { tab: label } : {} })"
           >
-            {{ label }}
+            {{ label === '推荐' ? '阅读' : label }}
           </button>
         </nav>
         <router-link v-else to="/" class="brand"
           ><img src="/pinax-icon-192.png" width="25" height="25" alt="" />Pinix</router-link
         >
         <div class="spacer"></div>
-        <button v-if="preview" class="quiet" @click="router.push('/settings')">离线试读</button>
         <button aria-label="搜索" @click="router.push('/search')"><Search /></button>
         <button v-if="!preview" aria-label="消息" class="bell" @click="messages">
           <Bell /><i v-if="unread" />
         </button>
-        <button v-if="route.path === '/shelf'" aria-label="设置" @click="router.push('/settings')">
-          <Settings />
-        </button>
-        <button v-else-if="!preview" aria-label="偏好与账号" @click="router.push('/settings')">
+        <button aria-label="偏好与账号" @click="router.push('/settings')">
           <CircleUserRound />
         </button>
       </template>
@@ -166,9 +165,6 @@ function messages() {
         <button aria-label="返回" @click="back()"><ChevronLeft /></button>
         <strong>{{ route.name === 'fandom' ? '同人圈' : titles[route.path] || '个人主页' }}</strong>
         <div class="spacer"></div>
-        <button v-if="route.name === 'fandom'" aria-label="搜索同人圈" @click="router.push('/search')">
-          <Search />
-        </button>
         <button v-if="me && route.path.startsWith('/profile/')" @click="router.push('/settings')">
           <Settings />
         </button>
@@ -194,12 +190,14 @@ function messages() {
       连接中断，点此重新连接
     </button>
     <nav v-if="top" class="dock" aria-label="主导航">
-      <router-link v-for="[path, label, icon] in tabs" :key="path" :to="path"
-        ><component :is="icon" />{{ label }}</router-link
+      <router-link v-for="[path, label, icon] in tabs" :key="path" :to="tabHref(path, route.path)"
+        ><InkIcon :name="icon + (route.path === path ? '-fill' : '')" />{{ label }}</router-link
       >
     </nav>
     <Popup
       :show="Boolean(ui.panel)"
+      :duration="ui.panel ? 0.23 : 0.18"
+      @closed="closed"
       position="bottom"
       round
       safe-area-inset-bottom
@@ -210,7 +208,7 @@ function messages() {
         }
       "
     >
-      <form v-if="ui.panel === 'account'" class="sheet stack" @submit.prevent="authenticate">
+      <form v-if="shownPanel === 'account'" class="sheet stack" @submit.prevent="authenticate">
         <header>
           <h2>{{ ui.authMode === 'join' ? '创建账号' : '登录 Pinix' }}</h2>
           <button type="button" aria-label="关闭" @click="ui.panel = ''"><X /></button>
@@ -254,7 +252,7 @@ function messages() {
           {{ ui.authMode === 'join' ? '已有账号，去登录' : '创建新账号' }}
         </button>
       </form>
-      <ItemMenu v-if="ui.panel === 'item' && ui.selected" :item="ui.selected" />
+      <ItemMenu v-if="shownPanel === 'item' && shownItem" :item="shownItem" />
     </Popup>
   </div>
 </template>

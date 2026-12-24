@@ -12,9 +12,10 @@ import {
   sceneTimes,
   affectedTimes,
 } from '../../services/writing/manuscriptWorld'
-import { namesOf, relatedEntries } from '../../services/writing/worldPassages'
+import { relatedEntries } from '../../services/writing/worldPassages'
 import { evidenceFor } from '../../services/writing/worldEvidence'
 import Pictures from './Pictures.vue'
+import WorldEntryForm from './WorldEntryForm.vue'
 import WorldCard from './WorldCard.vue'
 import WorldRecord from './WorldRecord.vue'
 import './worldLookup.css'
@@ -112,26 +113,9 @@ function commit(save) {
 }
 
 function edit() {
-  const entry = current.value
-  form.value = entry
-    ? {
-        id: entry.id,
-        type: entry.type,
-        name: entry.name,
-        aliases: namesOf(entry)
-          .filter((n) => n !== entry.name)
-          .join('、'),
-        notes: entry.author_notes || '',
-        appearance: entry.appearance || '',
-      }
-    : { type: filter.value || 'character', name: search.value.trim() || seed.value, aliases: '', notes: '' }
   page.value = 'edit'
 }
-const homonyms = computed(() =>
-  world.value.entries.filter((e) => e.id !== form.value.id && namesOf(e).includes(form.value.name.trim())),
-)
-function save() {
-  const data = { ...form.value, aliases: form.value.aliases.split(/[、,，\n]/u) }
+function save(data) {
   return commit(() => saveCard(world.value, data))
 }
 function record(item) {
@@ -241,39 +225,8 @@ async function retry() {
       @jump="reveal"
       @picture="page = 'picture'"
     />
-    <form v-else-if="page === 'edit'" class="stack" @submit.prevent="save">
-      <div v-if="!current" class="world-choices" aria-label="选择类型">
-        <button
-          type="button"
-          v-for="(label, key) in types"
-          :key="key"
-          :aria-pressed="form.type === key"
-          @click="form.type = key"
-        >
-          {{ label }}
-        </button>
-      </div>
-      <input required maxlength="120" aria-label="设定名称" placeholder="名称" v-model="form.name" />
-      <input aria-label="别名" placeholder="别名，用顿号隔开" v-model="form.aliases" />
-      <textarea
-        v-if="['character', 'location'].includes(form.type)"
-        rows="2"
-        maxlength="500"
-        aria-label="外观"
-        v-model="form.appearance"
-        placeholder="外观，可在试画时选用"
-      />
-      <textarea
-        rows="3"
-        placeholder="作者私注，只有自己能看"
-        aria-label="作者私注"
-        v-model="form.notes"
-      ></textarea>
-      <small v-if="homonyms.length">另有 {{ homonyms.length }} 张同名卡片，保存后各自独立。</small>
-      <button class="action" :disabled="busy || !form.name.trim()">
-        {{ current ? '保存' : homonyms.length ? '另建同名卡片' : '建卡' }}
-      </button>
-    </form>
+    <WorldEntryForm v-else-if="page === 'edit'" :world="world" :current="current" :busy="busy"
+      :type="filter || 'character'" :seed="search.trim() || seed" @save="save" />
     <WorldRecord
       v-else-if="page === 'record'"
       :entry="current"

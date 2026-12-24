@@ -16,7 +16,6 @@ import {
   selection,
 } from './readingChannels'
 import FrontIssue from './FrontIssue.vue'
-import ReadingMoments from './ReadingMoments.vue'
 import FandomDirectory from './FandomDirectory.vue'
 import ReaderTopics from './ReaderTopics.vue'
 import Feature from './Feature.vue'
@@ -45,6 +44,7 @@ const worlds = computed(() => {
   )
   return (rich.length ? rich : roots).sort((a, b) => Number(!!archive(b)?.map) - Number(!!archive(a)?.map))
 })
+const hasMap = (w) => !options.pure && archive(w)?.map && archive(w).objects.some((o) => Number.isFinite(o.x))
 function waypoints(w) {
   const objects = archive(w)?.objects || []
   const place = objects.find((o) => o.kind === 'place')
@@ -121,7 +121,7 @@ async function reload() {
         :aria-pressed="tab === label"
         @click="router.replace({ query: { tab: label } })"
       >
-        {{ label }}
+        {{ label === '同人圈' ? '圈子' : label }}
       </button>
       <router-link v-if="channel === '书库'" aria-label="筛选书库" to="/search?expanded=1"
         ><SlidersHorizontal
@@ -147,8 +147,7 @@ async function reload() {
       loosing-text="松开刷新"
       loading-text="刷新中"
     >
-      <ReadingMoments v-if="channel === '此刻'" />
-      <section v-else-if="channel === '关注' && !results.length" class="section following">
+      <section v-if="channel === '关注' && !results.length" class="section following">
         <h2>想看谁的更新？</h2>
         <p>关注作品、作者或同人圈，更新会按时间排在这里。</p>
         <div class="row" v-for="w in worlds.slice(0, 3)" :key="w.id">
@@ -171,7 +170,7 @@ async function reload() {
           <template v-for="w of results.slice(0, limit)" :key="w.id">
             <article v-if="channel === '世界'" class="world-entry">
               <router-link
-                v-if="archive(w)?.map && !options.pure"
+                v-if="hasMap(w)"
                 class="map"
                 :to="'/world/' + w.id + '?tab=档案#places'"
                 :aria-label="w.title + '地图'"
@@ -180,7 +179,7 @@ async function reload() {
               </router-link>
               <router-link :to="'/world/' + w.id" class="world-title">
                 <Cover
-                  v-if="!archive(w)?.map"
+                  v-if="!hasMap(w)"
                   :source="w.thumbnail || w.cover || selection(w)?.image"
                   loading="lazy"
                 />
@@ -189,7 +188,7 @@ async function reload() {
               </router-link>
               <div class="places">
                 <router-link
-                  v-if="archive(w)?.map && !options.pure"
+                  v-if="hasMap(w)"
                   :to="'/world/' + w.id + '?tab=档案#places'"
                   >地图</router-link
                 >

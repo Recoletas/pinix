@@ -1,5 +1,8 @@
 import { computed, ref } from 'vue'
+import { readComicPosition } from '../../services/media/comicPositions'
 import { loadWritingBooks } from '../../services/writing/writingBooksRepository'
+import { isComicRequestActive } from '../../services/media/comicRequestGuard'
+import { getComicPersistRetry } from '../../services/media/comicProductionService'
 import {
   adoptComicPageProject,
   listComicPagesInOrder
@@ -132,19 +135,21 @@ export function useComicWorkspaceSelection({ route } = {}) {
     }
     for (const hook of flushHooks) {
       try {
-        hook()
+        if (hook() === false) return false
       } catch {
-        // flush 失败不阻断导航；草稿仍在输入框内存中，由调用方提示。
+        return false
       }
     }
+    return true
   }
 
   function selectPage(pageId, { flush = true } = {}) {
-    if (flush && pageId !== activePageId.value) flushPendingEdits()
+    if (flush && pageId !== activePageId.value && !flushPendingEdits()) return false
     const page = bookPages.value.find((item) => item.id === pageId)
     if (!page) return false
+    const previous = readComicPosition(page.projectId, [page], page.id)
     activePageId.value = page.id
-    activePanelId.value = page.panels[0]?.id || ''
+    activePanelId.value = previous?.panelId || page.panels[0]?.id || ''
     return true
   }
 
@@ -155,9 +160,10 @@ export function useComicWorkspaceSelection({ route } = {}) {
   }
 
   function startNewPage() {
-    flushPendingEdits()
+    if (!flushPendingEdits()) return false
     activePageId.value = ''
     activePanelId.value = ''
+    return true
   }
 
   function adoptLegacyPage(pageId, targetBookId) {
@@ -173,11 +179,11 @@ export function useComicWorkspaceSelection({ route } = {}) {
       : allPages.value
     for (const page of inScope) {
       for (const panel of page.panels) {
-        if (panel.pendingGeneration) {
+        if (panel.pendingGeneration && !isComicRequestActive(panel.pendingGeneration.requestId) && !getComicPersistRetry(panel.pendingGeneration.requestId)) {
           summaries.push({ pageId: page.id, panelId: panel.id, stage: '', kind: 'panel', sentAt: panel.pendingGeneration.sentAt })
         }
         for (const [stage, state] of Object.entries(panel.production || {})) {
-          if (state?.pendingRequest) {
+          if (state?.pendingRequest && !isComicRequestActive(state.pendingRequest.requestId) && !getComicPersistRetry(state.pendingRequest.requestId)) {
             summaries.push({ pageId: page.id, panelId: panel.id, stage, kind: 'stage', sentAt: state.pendingRequest.sentAt })
           }
         }

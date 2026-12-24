@@ -58,6 +58,7 @@ export const STORAGE_KEY_POLICY = Object.freeze({
   MEDIA_ASSETS: 'project',
   IMAGE_GENERATION_RUNS: 'project',
   COMIC_PAGES: 'project',
+  COMIC_POSITIONS: 'preference',
   TEXT_MODEL_CONFIGS: 'secret-config',
   TEXT_MODEL_SELECTED: 'preference',
 

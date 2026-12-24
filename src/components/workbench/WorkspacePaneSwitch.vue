@@ -47,7 +47,7 @@ function move(event, index) {
       :class="{ active: modelValue === item.value }"
       @click="select(item.value, index)"
       @keydown="move($event, index)"
-    >{{ item.label }}</button>
+    ><slot :item="item">{{ item.label }}</slot></button>
   </div>
 </template>
 

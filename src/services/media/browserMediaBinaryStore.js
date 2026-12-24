@@ -63,22 +63,19 @@ function runIndexedDbRequest(indexedDBImpl, mode, execute) {
   if (!indexedDBImpl?.open) return Promise.reject(new Error('当前环境不支持 IndexedDB 媒体存储'))
 
   return openMediaDatabase(indexedDBImpl).then((database) => new Promise((resolve, reject) => {
-    const transaction = database.transaction(MEDIA_BINARY_STORE_NAME, mode)
+    const transaction = database.transaction(MEDIA_BINARY_STORE_NAME, mode, mode === 'readwrite' ? { durability: 'strict' } : undefined)
+    // close() waits for the active transaction and rejects new transactions.
+    database.close()
     const request = execute(transaction.objectStore(MEDIA_BINARY_STORE_NAME))
     let result = null
 
     request.onsuccess = () => { result = request.result ?? null }
     request.onerror = () => reject(request.error || new Error('媒体二进制存储请求失败'))
-    transaction.oncomplete = () => {
-      database.close()
-      resolve(result)
-    }
+    transaction.oncomplete = () => resolve(result)
     transaction.onerror = () => {
-      database.close()
       reject(transaction.error || new Error('媒体二进制存储事务失败'))
     }
     transaction.onabort = () => {
-      database.close()
       reject(transaction.error || new Error('媒体二进制存储事务已取消'))
     }
   }))
@@ -101,6 +98,15 @@ export function createIndexedDbBinaryStore(options = {}) {
   const indexedDBImpl = options.indexedDBImpl || globalThis.indexedDB
   return {
     put: (id, blob) => runIndexedDbRequest(indexedDBImpl, 'readwrite', (store) => store.put(blob, id)),
+    // Within one transaction, keep a racing writer's bytes and never
+    // resurrect a deleted or replaced reference during asynchronous recovery.
+    restoreMissing: (id, blob, stillOwned) => runIndexedDbRequest(indexedDBImpl, 'readwrite', store => {
+      const request = store.get(id)
+      request.addEventListener('success', () => {
+        if (request.result === undefined && stillOwned()) store.add(blob, id)
+      })
+      return request
+    }),
     get: (id) => runIndexedDbRequest(indexedDBImpl, 'readonly', (store) => store.get(id)),
     delete: (id) => runIndexedDbRequest(indexedDBImpl, 'readwrite', (store) => store.delete(id)),
     keys: () => runIndexedDbRequest(indexedDBImpl, 'readonly', (store) => store.getAllKeys())

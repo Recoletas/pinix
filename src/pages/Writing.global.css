@@ -2248,3 +2248,14 @@ body.is-writing-zen .app-shell__rail {
 .writing-page .writing-notebook-editor.is-focus-paragraph .ProseMirror .is-focus-current-block {
   opacity: 1;
 }
+
+@media (max-width: 980px) {
+  .writing-selection-actions {
+    width: min(100%, 404px);
+    max-width: calc(100% - 12px);
+    border-radius: 12px;
+    overflow-x: auto;
+  }
+  .writing-selection-actions button { min-width: 52px; min-height: 52px; padding: 4px; font-size: 15px; justify-content: center; }
+  .writing-selection-actions button[title*="收为素材"] { color: var(--accent); font-weight: 650; }
+}

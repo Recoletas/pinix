@@ -1,20 +1,17 @@
 <script setup>
 import { computed, nextTick, ref, shallowRef, watch, defineAsyncComponent } from 'vue'
-import {
-  ArrowDownToLine,
-  ArrowLeftRight,
-  BookOpen,
-  ChevronRight,
-  Undo2,
-  ImagePlus,
-  ScanText,
-  PenLine,
-} from 'lucide-vue-next'
 import { atParagraph, layoutOf, positioned, withPlacement } from '../../services/writing/chapterPictures'
 import Pictures from './Pictures.vue'
+import InkIcon from '../InkIcon.vue'
 import Passage from '../Passage.vue'
 
 const SceneSketch = defineAsyncComponent(() => import('./SceneSketch.vue'))
+const ComicDesk = defineAsyncComponent(() => import('./ComicDesk.vue'))
+const comic=ref(),fromArt=shallowRef()
+function drawPage(photo) {
+  fromArt.value=photo
+  tab.value='comic'
+}
 const props = defineProps({
   chapter: Object,
   selection: Object,
@@ -73,11 +70,11 @@ const unresolved = (photo) => all.value.find((p) => p.index < 0 && p.photo.id ==
 const current = computed(() => layout.value.lines[layout.value.selected])
 const title = computed(
   () =>
-    ({ read: '图文预览', edit: '编辑配图', move: '选择新的位置', sketch: '图文助手' })[tab.value] ||
+    ({ read: '图文预览', edit: '编辑配图', move: '选择新的位置', sketch: '图文助手', comic: comic.value?.title||'漫画' })[tab.value] ||
     '参考图与配图',
 )
 const back = computed(() =>
-  props.fromChat && (!tab.value || (tab.value === 'sketch' && !sketch.value.origin))
+  tab.value==='comic' ? comic.value?.back : props.fromChat && (!tab.value || (tab.value === 'sketch' && !sketch.value.origin))
     ? () => emit('return')
     : tab.value && !props.standalone
       ? () => {
@@ -85,7 +82,7 @@ const back = computed(() =>
         }
       : undefined,
 )
-defineExpose({ title, back, stretch: computed(() => tab.value === 'sketch') })
+defineExpose({ title, back, flush:()=>comic.value?.flush()??true, stretch: computed(() => ['sketch','comic'].includes(tab.value)) })
 watch(tab, async () => {
   search.value = ''
   await nextTick()
@@ -160,15 +157,16 @@ const cards = computed(() => {
     <p v-if="error" role="alert">{{ error }}</p>
     <section v-show="!tab">
       <div class="scene-actions">
-        <button :disabled="busy" @click="startSketch('draw')"><ImagePlus />画这一场</button>
-        <button :disabled="busy" @click="startSketch('write')"><PenLine />看图试写</button>
-        <button v-if="current" :disabled="busy" @click="startSketch('compare')"><ScanText />对照原文</button>
+        <button aria-label="画这一场" :disabled="busy" @click="startSketch('draw')"><InkIcon name="image-square"/>试画</button>
+        <button aria-label="看图试写" :disabled="busy" @click="startSketch('write')"><InkIcon name="pencil-line"/>试写</button>
+        <button aria-label="对照原文" v-if="current" :disabled="busy" @click="startSketch('compare')"><InkIcon name="book-open"/>对照</button>
+        <button v-if="chapterPage" @click="drawPage()"><InkIcon name="rows"/>漫画</button>
       </div>
       <div class="row sketch-row" v-if="all.length || recent">
-        <button v-if="all.length" class="quiet" @click="tab = 'read'"><BookOpen /> 预览本章</button>
+        <button v-if="all.length" class="quiet" @click="tab = 'read'"><InkIcon name="book-open" /> 预览本章</button>
         <span class="spacer" />
         <button class="quiet" v-if="recent" :disabled="busy" @click="save(recent, previous.items, true)">
-          <Undo2 />撤销排版
+          <InkIcon name="arrow-u-up-left" />撤销排版
         </button>
       </div>
       <p
@@ -181,7 +179,7 @@ const cards = computed(() => {
       <Pictures ref="gallery" :photos="photos" :apply="apply">
         <template #default="{ photo, busy: picking, url: src }">
           <button v-if="unresolved(photo)" class="link put" @click="open(unresolved(photo), 'move')">
-            核对原句 <ChevronRight :size="16" />
+            核对原句 <InkIcon name="caret-right" :size="16" />
           </button>
           <button
             v-else-if="chapterPage && current && !atCaret(photo)"
@@ -189,14 +187,15 @@ const cards = computed(() => {
             :disabled="busy || picking || !src"
             @click="insert(photo)"
           >
-            <ArrowDownToLine />放到这段后
+            <InkIcon name="download-simple" />放到这段后
           </button>
           <button v-else-if="atCaret(photo)" class="link put" @click="open(atCaret(photo), 'edit')">
-            编辑配图 <ChevronRight :size="16" />
+            编辑配图 <InkIcon name="caret-right" :size="16" />
           </button>
           <small v-else class="spacer">{{ photo.width }} × {{ photo.height }}</small>
         </template>
         <template #layout="{ photo }">
+          <button class="link put" v-if="chapterPage" @click="drawPage(photo)"><InkIcon name="rows"/>画成漫画</button>
           <div
             class="layout-row"
             v-for="p in all.filter((item) => item.photo.id === photo.id)"
@@ -210,12 +209,13 @@ const cards = computed(() => {
               <span>{{ p.image.caption || p.image.anchor.quote }}</span>
             </button>
             <button class="quiet" @click="open(p, 'move')">
-              <ArrowLeftRight /> {{ p.index < 0 ? '定位' : '移动' }}
+              <InkIcon name="arrows-left-right" /> {{ p.index < 0 ? '定位' : '移动' }}
             </button>
           </div>
         </template>
       </Pictures>
     </section>
+    <ComicDesk v-if="tab==='comic'" ref="comic" :book-id="chapter.bookId" :chapter="chapter" :range="layout.ranges[layout.selected]" :photo="fromArt" :apply="apply" @exit="tab=''"/>
     <SceneSketch
       v-if="tab === 'sketch'"
       :initial="sketch"
@@ -288,7 +288,7 @@ const cards = computed(() => {
       >
         <small>{{ part.index + 1 }}<span v-if="part.index === active.proposal"> · 改后</span></small>
         <span>{{ part.line }}</span>
-        <ChevronRight :size="16" />
+        <InkIcon name="caret-right" :size="16" />
       </button>
     </template>
   </section>
@@ -320,12 +320,14 @@ const cards = computed(() => {
   margin-bottom: 12px;
 }
 .scene-actions button {
+  min-width: 56px;
+  min-height: 48px;
   font-size: 14px;
   gap: 4px;
   padding: 0 2px;
 }
 .scene-actions svg {
-  width: 17px;
+  width: 19px;
 }
 .quote {
   font: 16px/1.7 var(--font-body);

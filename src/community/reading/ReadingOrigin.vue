@@ -1,6 +1,6 @@
 <script setup>
+import InkIcon from '../InkIcon.vue'
 import { onMounted, ref } from 'vue'
-import { ChevronDown } from 'lucide-vue-next'
 import { useRouter } from 'vue-router'
 import Sheet from '../Sheet.vue'
 import { devicePath, deviceShelf } from '../../services/reading/deviceBooks'
@@ -26,7 +26,7 @@ async function revisit() {
 <template>
   <button aria-label="速记来源" class="from-book" @click="show = true">
     <span>{{ info?.title || origin.title }}</span
-    ><ChevronDown />
+    ><InkIcon name="caret-down" />
   </button>
   <Sheet title="速记来源" :show="show" @close="show = false">
     <article class="stack">

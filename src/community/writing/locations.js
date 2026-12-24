@@ -1,11 +1,13 @@
-import { chapterTitleOrdinal, chineseChapterNumber } from '../../services/writing/writingChapterLabels'
+import { chapterPrefix, chapterTitleOrdinal, chineseChapterNumber } from '../../services/writing/writingChapterLabels'
 import { defaultWritingTitle } from '../../../shared/writingLanguage'
 
 export function chapterLabel(title, index = 0) {
-  const prefix = title.match(/^第\s*[零〇一二三四五六七八九十百千万两\d]+\s*[章节回]/u)?.[0]
+  const prefix = title.match(chapterPrefix)?.[0]
   const name = prefix ? title.slice(prefix.length).replace(/^[\s、:：.．-]+/u, '') : title
+  const number = name && (prefix || (index ? '第' + chineseChapterNumber(index) + '章' : ''))
   return {
-    number: name && (prefix || (index ? '第' + chineseChapterNumber(index) + '章' : '')),
+    number,
+    ordinal: number && String(chapterTitleOrdinal(prefix) ?? index).padStart(2, '0'),
     name: name || title || '第 ' + index + ' 章',
   }
 }

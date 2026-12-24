@@ -63,6 +63,7 @@ export function useManuscriptTrial(props) {
     get: () => !!scope.value && grant.value === scope.value,
     set: (value) => {
       grant.value = value ? scope.value : ''
+      if (!value && sending.value) stop()
     },
   })
   watch(destination, (next, last) => {
@@ -122,6 +123,7 @@ export function useManuscriptTrial(props) {
       mode.value === 'ask' && lookup.value && !input.picture
         ? {
             chapter: props.chapter,
+            sent: input.text && hasSelection ? { start, end } : null,
             world,
             changed: () => !lookup.value || scope.value !== book,
             event: (text) => {

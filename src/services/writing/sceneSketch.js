@@ -38,21 +38,35 @@ export function sketchMatches(details, passage, target) {
 
 // Encode pixels only. Original bytes, filename, orientation tags and GPS never
 // enter the model request. The author sees the same reduced frame before sending.
-export async function previewFrame(photo) {
+export async function previewFrame(photo, crop) {
   const file = await checkedPhoto(await library.readPhoto(photo), photo)
-  return reduceFrame(file)
+  return reduceFrame(file, crop)
 }
-export async function reduceFrame(file) {
+export async function reduceFrame(file, crop) {
   const image = await createImageBitmap(file)
   try {
-    const scale = Math.min(1, 1024 / Math.max(image.width, image.height))
+    // A single scan can supply both panels. Send only the 2:1 window the author framed.
+    const width = crop ? Math.min(image.width, image.height * 2) : image.width
+    const height = crop ? width / 2 : image.height
+    const y = crop === '50% 0%' ? 0 : crop === '50% 100%' ? 1 : 0.5
+    const scale = Math.min(1, 1024 / Math.max(width, height))
     const canvas = document.createElement('canvas')
-    canvas.width = Math.max(1, Math.round(image.width * scale))
-    canvas.height = Math.max(1, Math.round(image.height * scale))
+    canvas.width = Math.max(1, Math.round(width * scale))
+    canvas.height = Math.max(1, Math.round(height * scale))
     const ctx = canvas.getContext('2d')
     ctx.fillStyle = '#fff'
     ctx.fillRect(0, 0, canvas.width, canvas.height)
-    ctx.drawImage(image, 0, 0, canvas.width, canvas.height)
+    ctx.drawImage(
+      image,
+      (image.width - width) / 2,
+      (image.height - height) * y,
+      width,
+      height,
+      0,
+      0,
+      canvas.width,
+      canvas.height,
+    )
     return canvas.toDataURL('image/jpeg', 0.9)
   } finally {
     image.close()

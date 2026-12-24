@@ -1,6 +1,6 @@
 <script setup>
+import InkIcon from './InkIcon.vue'
 import { computed, onMounted, ref } from 'vue'
-import { RefreshCw, BookOpen, Bookmark, BookmarkCheck, ChevronRight, Ellipsis } from 'lucide-vue-next'
 import { authorship, kinds } from '../../community/content.mjs'
 import { menu, react, reacted, temporary } from './state'
 import { startReading, selection } from './readingChannels'
@@ -50,7 +50,7 @@ onMounted(issueVisit)
           <small>{{ lead.byline }}</small>
           <h1>{{ lead.work.title }}</h1>
           <p v-if="lead.quote">{{ lead.quote }}</p>
-          <span><BookOpen />{{ lead.action }}</span>
+          <span><InkIcon name="book-open" />{{ lead.action }}</span>
         </div>
       </router-link>
       <div class="controls" v-if="!temporary">
@@ -59,10 +59,10 @@ onMounted(issueVisit)
           :aria-pressed="reacted('save', lead.work.id)"
           @click="react('save', lead.work.id)"
         >
-          <BookmarkCheck v-if="reacted('save', lead.work.id)" /><Bookmark v-else />
+          <InkIcon name="bookmark-fill" v-if="reacted('save', lead.work.id)" /><InkIcon name="bookmark" v-else />
         </button>
         <button :aria-label="'更多关于《' + lead.work.title + '》'" @click="menu(lead.work)">
-          <Ellipsis />
+          <InkIcon name="dots-three" />
         </button>
       </div>
     </article>
@@ -71,7 +71,7 @@ onMounted(issueVisit)
         <h2>
           {{ rest.slice(0, 3).every(({ work }) => work.chapters.length === 1) ? '短篇精选' : '选读作品' }}
         </h2>
-        <button v-if="rest.length > 3" @click="rotate"><RefreshCw />换一批</button>
+        <button v-if="rest.length > 3" @click="rotate"><InkIcon name="arrows-clockwise" />换一批</button>
       </header>
       <div class="picks">
         <router-link
@@ -91,7 +91,7 @@ onMounted(issueVisit)
     </template>
     <header v-if="rest.length > 3">
       <h2>翻开一句</h2>
-      <router-link to="/worlds?tab=书库">书库<ChevronRight /></router-link>
+      <router-link to="/worlds?tab=书库">书库<InkIcon name="caret-right" /></router-link>
     </header>
     <article v-for="{ work, link, quote } of rest.slice(3)" :key="work.id" class="passage">
       <router-link :to="link" :aria-label="'读《' + work.title + '》'">
@@ -99,7 +99,7 @@ onMounted(issueVisit)
         <span>{{ work.title }}</span>
       </router-link>
       <button v-if="!temporary" :aria-label="'更多关于《' + work.title + '》'" @click="menu(work)">
-        <Ellipsis />
+        <InkIcon name="dots-three" />
       </button>
     </article>
   </section>
@@ -173,6 +173,9 @@ onMounted(issueVisit)
   text-wrap: pretty;
   line-break: strict;
   text-spacing-trim: trim-start;
+}
+.intro p {
+  text-wrap: balance;
 }
 .intro p,
 .intro h1,
@@ -264,6 +267,12 @@ header svg {
   width: 15px;
   height: 15px;
 }
+.picks a {
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  align-items: start;
+  min-width: 0;
+}
 .picks b {
   display: -webkit-box;
   -webkit-line-clamp: 2;
@@ -271,6 +280,7 @@ header svg {
   overflow: hidden;
   margin-top: 9px;
   text-wrap: balance;
+  overflow-wrap: anywhere;
   font-size: 14px;
   line-height: 1.5;
   font-weight: 560;
@@ -282,8 +292,8 @@ header svg {
 }
 .picks small {
   display: flex;
-  flex-wrap: wrap;
-  column-gap: 6px;
+  column-gap: 4px;
+  min-width: 0;
   margin-top: 3px;
   font-size: 12px;
 }

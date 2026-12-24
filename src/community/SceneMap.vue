@@ -1,10 +1,10 @@
 <script setup>
 import { computed, defineAsyncComponent, onBeforeUnmount, ref, watch, onMounted } from 'vue'
 import { FloatingPanel } from 'vant'
-import { ArrowRight, ChevronUp, Image as Picture, ChevronRight } from 'lucide-vue-next'
 import { options } from './state'
 import { connections } from './worldScene'
 import WorldRecord from './WorldRecord.vue'
+import InkIcon from './InkIcon.vue'
 
 const Atlas = defineAsyncComponent(() => import('./Atlas.vue'))
 const props = defineProps({
@@ -15,7 +15,7 @@ const props = defineProps({
   memory: Object,
   sourceParagraph: Number,
 })
-const emit = defineEmits(['place', 'pick', 'origin', 'gallery'])
+const emit = defineEmits(['place', 'pick', 'origin', 'gallery','comic'])
 const locations = computed(() => props.archive.objects.filter((o) => o.kind === 'place'))
 const pinned = (o) => Number.isFinite(o.x) && Number.isFinite(o.y)
 // Asset keys are stable across renewals of the short-lived file signature.
@@ -108,33 +108,35 @@ defineExpose({ back, locate })
         >
           <span>{{ selected.name }}</span>
           <small v-if="!pinned(selected)">未标注</small>
-          <ChevronUp :class="{ down: enlarged }" />
+          <InkIcon name="caret-up" :class="{ down: enlarged }" />
         </button>
       </template>
       <div v-if="!enlarged" class="brief" :key="selected.id">
         <div v-if="event" class="row">
           <button class="event" @click="$emit('pick', event.id)">
             <span>{{ event.name }}</span
-            ><ChevronRight />
+            ><InkIcon name="caret-right" />
           </button>
           <button v-if="actor" class="actor" @click="$emit('pick', actor.id)">
             <span>{{ actor.name }}</span
-            ><ChevronRight />
+            ><InkIcon name="caret-right" />
           </button>
         </div>
         <p>{{ source.text }}</p>
         <div class="row paths">
           <button v-if="source.at" class="source" @click="$emit('origin', source.at)">
-            <span>出自〈{{ title || '原作' }}〉</span><ArrowRight />
+            <span>出自〈{{ title || '原作' }}〉</span><InkIcon name="arrow-right" />
           </button>
           <button v-if="details.pictures.length" @click="$emit('gallery', selected.id)">
-            <Picture />相关插图
+            <InkIcon name="image" />相关插图
           </button>
+          <button v-if="archive.comic?.panels.some(p=>p.links.includes(selected.id))" @click="$emit('comic', selected.id)"><InkIcon name="rows"/>漫画</button>
         </div>
       </div>
       <WorldRecord
         v-else
         inside-map
+        @comic="$emit('comic', $event)"
         :entry="selected"
         :archive="archive"
         :book="book"
@@ -150,7 +152,7 @@ defineExpose({ back, locate })
       <span
         ><strong>{{ o.name }}</strong
         ><small>{{ book.chapters?.find((c) => c.id === o.at)?.title || o.text }}</small></span
-      ><ChevronRight />
+      ><InkIcon name="caret-right" />
     </button>
   </section>
 </template>

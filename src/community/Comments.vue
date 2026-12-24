@@ -1,6 +1,6 @@
 <script setup>
+import InkIcon from './InkIcon.vue'
 import { computed, nextTick, ref, watch } from 'vue'
-import { CornerDownRight, ArrowUp, X, Ellipsis } from 'lucide-vue-next'
 import { api, refresh, me, notice, signedIn, send } from './state'
 import Sheet from './Sheet.vue'
 
@@ -162,11 +162,11 @@ async function moderate(action) {
               <router-link :to="'/profile/' + msg.authorId" class="muted"
                 >{{ msg.author }}<small v-if="subject && byAuthor(msg)">楼主</small></router-link
               >
-              <button aria-label="管理评论" @click="signedIn() && (target = msg)"><Ellipsis /></button>
+              <button aria-label="管理评论" @click="signedIn() && (target = msg)"><InkIcon name="dots-three" /></button>
             </div>
             <blockquote v-if="msg.quote">{{ fragment }}</blockquote>
             <p>{{ msg.text }}</p>
-            <button class="quiet" @click="answer(msg)"><CornerDownRight />回复</button>
+            <button class="quiet" @click="answer(msg)"><InkIcon name="arrow-bend-down-right" />回复</button>
           </template>
         </div>
       </section>
@@ -184,7 +184,7 @@ async function moderate(action) {
               }
             "
           >
-            回复 {{ reply.author }} <X />
+            回复 {{ reply.author }} <InkIcon name="x" />
           </button>
           <label v-else-if="fragment"><input type="checkbox" v-model="quote" /> 引用原句</label>
           <span v-else-if="!subject">可用 @ 提醒读者</span>
@@ -212,7 +212,7 @@ async function moderate(action) {
             placeholder="写下你的想法…"
           ></textarea>
           <button v-if="me" type="submit" class="action" aria-label="发送" :disabled="busy || !body.trim()">
-            <ArrowUp />
+            <InkIcon name="arrow-up" />
           </button>
         </div>
       </form>

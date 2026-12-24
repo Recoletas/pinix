@@ -1,6 +1,6 @@
 <script setup>
+import InkIcon from '../InkIcon.vue'
 import { computed, ref, shallowRef } from 'vue'
-import { FileCheck2 } from 'lucide-vue-next'
 import Sheet from '../Sheet.vue'
 import { notice, sessionScope } from '../state'
 import { library } from '../../services/writing/privateLibrary'
@@ -97,10 +97,10 @@ defineExpose({
       </details>
       <label
         class="import-row"
-        v-for="{ row, chapters, present, world, supplement } in groups"
+        v-for="{ row, chapters, comics, present, world, supplement } in groups"
         :key="row.key"
       >
-        <FileCheck2 v-if="present" :size="20" />
+        <InkIcon name="file-text" v-if="present" :size="20" />
         <input v-else v-model="checked" :value="row.key" type="checkbox" :disabled="busy" />
         <span
           >{{ row.value.title || (row.kind === 'note' ? '速记' : '未命名作品') }}
@@ -110,6 +110,7 @@ defineExpose({
             {{ chapters.concat(row).reduce((s, c) => s + c.photos.length, world?.photos.length || 0) }}
             张参考图
             {{ world ? ' · ' + world.value.entries.length + ' 条设定' : '' }}
+            {{ comics.length ? ' · ' + comics.length + ' 页漫画' : '' }}
             {{ present ? ' · 本机已有，不覆盖' : '' }}</small
           >
         </span>

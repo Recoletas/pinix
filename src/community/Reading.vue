@@ -1,8 +1,8 @@
 <script setup>
+import InkIcon from './InkIcon.vue'
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { PullRefresh } from 'vant'
-import { ChevronRight, RefreshCw, SlidersHorizontal } from 'lucide-vue-next'
 import { data, follow, refresh, temporary, options } from './state'
 import { isVisual } from '../../community/fandoms.mjs'
 import { fandomFeed } from './fandomDirectory'
@@ -112,7 +112,7 @@ async function reload() {
 <template>
   <main>
     <router-link v-if="temporary" class="row section muted" to="/settings"
-      >临时阅读 · 返回日常书架<ChevronRight
+      >临时阅读 · 返回日常书架<InkIcon name="caret-right"
     /></router-link>
     <nav v-if="filters.length" class="filters" :aria-label="channel + '分类'">
       <button
@@ -124,7 +124,7 @@ async function reload() {
         {{ label === '同人圈' ? '圈子' : label }}
       </button>
       <router-link v-if="channel === '书库'" aria-label="筛选书库" to="/search?expanded=1"
-        ><SlidersHorizontal
+        ><InkIcon name="sliders-horizontal"
       /></router-link>
     </nav>
     <nav v-if="tab === '同人'" class="line-tabs section" aria-label="同人筛选">
@@ -159,13 +159,13 @@ async function reload() {
             关注
           </button>
         </div>
-        <router-link class="row link" to="/worlds?tab=世界">浏览世界<ChevronRight /></router-link>
+        <router-link class="row link" to="/worlds?tab=世界">浏览世界<InkIcon name="caret-right" /></router-link>
       </section>
       <template v-else>
         <FrontIssue v-if="channel === '推荐'" :items="results.slice(0, limit)" :current="current" />
         <template v-else>
           <router-link v-if="tab === '同人'" to="/worlds?tab=同人圈" class="row section link"
-            >浏览同人圈<ChevronRight
+            >浏览同人圈<InkIcon name="caret-right"
           /></router-link>
           <template v-for="w of results.slice(0, limit)" :key="w.id">
             <article v-if="channel === '世界'" class="world-entry">
@@ -184,7 +184,7 @@ async function reload() {
                   loading="lazy"
                 />
                 <small>{{ w.fandoms.join(' × ') || w.author }}</small>
-                <h2>{{ w.title }}<ChevronRight /></h2>
+                <h2>{{ w.title }}<InkIcon name="caret-right" /></h2>
               </router-link>
               <div class="places">
                 <router-link
@@ -208,7 +208,7 @@ async function reload() {
         </template>
         <p v-if="!results.length && !current" class="empty">没有符合条件的作品</p>
         <button class="listing quiet" v-if="limit < results.length" @click="limit += 12">继续浏览</button>
-        <button class="listing quiet" v-else-if="results.length" @click="reload"><RefreshCw />刷新</button>
+        <button class="listing quiet" v-else-if="results.length" @click="reload"><InkIcon name="arrows-clockwise" />刷新</button>
       </template>
     </PullRefresh>
   </main>

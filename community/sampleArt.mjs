@@ -3,6 +3,7 @@ export const sampleArt = {
   cover: 'winter.webp',
   map: 'winter-map.webp',
   market: 'winter-market.webp',
+  bells: 'winter-bells.webp',
   mending: 'three-coins.webp',
   horse: 'horse-rain.webp',
   marble:'green-marble.webp',
@@ -10,3 +11,11 @@ export const sampleArt = {
 }
 const bundled = new Set(Object.values(sampleArt))
 export const isSampleArt = (id) => bundled.has(id)
+
+// The catalogue only contains chapter metadata. The printed captions and the
+// sample prose use the same lines without loading a private manuscript.
+export const winterBells = {
+  corner: '刚拐过街角，怀里的钟响了一声。',
+  again: '接着是第二声，第三声。',
+  vendor: '“你迟到了，”他说。',
+}

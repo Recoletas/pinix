@@ -1,7 +1,7 @@
 <script setup>
+import InkIcon from '../InkIcon.vue'
 import { computed, ref, shallowRef, onMounted, onBeforeUnmount, watch } from 'vue'
 import { useRoute, useRouter, onBeforeRouteLeave } from 'vue-router'
-import { ChevronLeft, Check } from 'lucide-vue-next'
 import { authorship, policyLabels } from '../../../community/content.mjs'
 import { api, me, preview, refresh, server, temporary, ui, back } from '../state'
 import {
@@ -145,14 +145,14 @@ function previous() {
   <main class="release">
     <header class="bar">
       <button :disabled="busy" :aria-label="proof && !done ? '返回修改' : '返回原稿'" @click="previous">
-        <ChevronLeft />
+        <InkIcon name="caret-left" />
       </button>
       <strong>{{ done ? '发布成功' : proof ? '公开预览' : prior ? '修订发布' : '选章发布' }}</strong>
       <span class="spacer" />
       <small v-if="form && !done">{{ chapters.length }} / {{ form.chapters.length }} 章</small>
     </header>
     <section v-if="done" class="section stack">
-      <Check />
+      <InkIcon name="check" />
       <h1>{{ proof.title }}</h1>
       <p>已发布 {{ proof.chapters.length }} 章。继续修改本机原稿不会改变这个版本。</p>
       <button class="action" @click="previous">继续写作</button>

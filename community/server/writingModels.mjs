@@ -198,9 +198,10 @@ export async function completeText({ selected, config, input, signal, messages, 
     : selected.url
   const headers = { 'Content-Type': 'application/json' }
   if (!runtime) headers.Authorization = 'Bearer ' + config.apiKey
+  const maxTokens = input.mode === 'shots' ? 2000 : 1200
   const body = runtime
-    ? { modelConfig: config, messages, maxTokens: 1200, temperature }
-    : { model: config.model, messages, max_tokens: 1200, temperature }
+    ? { modelConfig: config, messages, maxTokens, temperature }
+    : { model: config.model, messages, max_tokens: maxTokens, temperature }
   const response = await fetch(destination, {
     method: 'POST',
     redirect: 'error',

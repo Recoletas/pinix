@@ -47,6 +47,13 @@ function summarize(row) {
       sessionId: row.value.sessionId,
     }),
     ...(row.kind === 'book' && { worldbookId: row.value.worldbookId }),
+    ...(row.kind === 'comic' && {
+      panels: row.value.panels.map(p => p.id),
+      links: row.value.links.map(({ panelId, refType, refId, hash }) => ({panelId, refType, refId, hash})),
+      sequenceId: row.value.sequenceId,
+      pageNumber: row.value.pageNumber,
+      sequenceTitle: row.value.sequenceTitle,
+    }),
     sourceKey,
     ideaBookId: row.value.ideaBookId,
     preview: excerpt,
@@ -229,6 +236,7 @@ export function createPrivateLibrary(options = {}) {
         if (head.revision !== row.value.revision) throw conflict()
         const { books, chapters, notes } = services(tx)
         if (row.kind === 'note') return valueOf(notes.remove(row.id))
+        if (row.kind === 'comic') return tx.save({ key: row.key, value: null, photos: [] }, row)
         if (row.kind === 'book') {
           if (row.value.worldbookId) {
             const settings = await tx.read(worldKey(row.id, row.value.worldbookId))
@@ -237,6 +245,8 @@ export function createPrivateLibrary(options = {}) {
           for (const note of await tx.list()) {
             if (note.kind === 'note' && note.ideaBookId === row.id)
               await assignNote(tx, await current(tx, note.key), null)
+            if (note.kind === 'comic' && note.bookId === row.id)
+              await tx.save({ key: note.key, value: null, photos: [] }, await current(tx, note.key))
           }
           for (const id of row.value.chapterIds) {
             const chapter = await current(tx, chapterKey(row.id, id))
@@ -405,6 +415,7 @@ export function createPrivateLibrary(options = {}) {
     flush: storage.flush,
     readPhoto: storage.readPhoto,
     snapshot: storage.snapshot,
+    editComic: storage.write,
     editWorld,
     inspectWorld: (choose) => storage.snapshot(choose, true),
     importRecords: (change, files) => storage.write(change, files, true),

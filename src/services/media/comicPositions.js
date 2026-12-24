@@ -9,9 +9,9 @@ function positions() {
   return Array.isArray(value) ? value.filter(item => item?.projectId && item.pageId && item.panelId) : []
 }
 
-export function readComicPosition(projectId, pages, pageId = '') {
+export function readComicPosition(projectId, pages, pageId = '', hints = positions()) {
   if (!projectId) return null
-  for (const saved of positions()) {
+  for (const saved of hints) {
     if (saved.projectId !== projectId || (pageId && saved.pageId !== pageId)) continue
     const page = pages.find(p => p.projectId === projectId && p.id === saved.pageId)
     if (!page) continue

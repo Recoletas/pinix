@@ -41,6 +41,7 @@ defineExpose({
   back,
   chat: chatStarted,
   stretch: computed(() => gallery.value?.stretch),
+  flush: () => gallery.value?.flush() ?? true,
 })
 
 let alive = true

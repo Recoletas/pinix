@@ -1,6 +1,6 @@
 <script setup>
+import InkIcon from '../InkIcon.vue'
 import { ref, shallowRef, watch } from 'vue'
-import { ArrowUpRight, Search } from 'lucide-vue-next'
 import './worldLookup.css'
 import { findInBook, readExcerpt } from '../../services/writing/discussion'
 
@@ -82,12 +82,12 @@ async function open(hit, go = false) {
       <button v-if="cite" class="action" @click="emit('choose', preview.passage)">
         引用这段 · {{ preview.passage.quote.length }} 字符
       </button>
-      <button v-else class="action" @click="open(preview.match, true)">去原文<ArrowUpRight /></button>
+      <button v-else class="action" @click="open(preview.match, true)">去原文<InkIcon name="arrow-up-right" /></button>
     </template>
     <template v-else>
       <div class="world-search">
         <label
-          ><Search /><input
+          ><InkIcon name="magnifying-glass" /><input
             aria-label="搜索本书正文"
             type="search"
             v-model="query"

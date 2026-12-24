@@ -108,6 +108,14 @@ const lookup = z
   .max(13)
 export const manuscriptTrial = z.discriminatedUnion('mode', [
   revision,
+  z.strictObject({
+    ...trialFields,
+    kind: z.literal('manuscript'),
+    mode: z.literal('shots'),
+    before: z.literal(''),
+    after: z.literal(''),
+    text: z.string().trim().min(1).max(3000),
+  }),
   discussionInput({ kind: z.literal('manuscript'), lookup: lookup.optional() }).refine(
     (i) => !i.picture || !i.lookup,
   ),

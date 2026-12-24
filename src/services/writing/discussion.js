@@ -14,7 +14,7 @@ export function followUp(turns) {
   return pairs
 }
 
-export async function findInBook(chapter, query, limit, throughCurrent = false, signal) {
+export async function findInBook(chapter, query, limit, throughCurrent = false, { signal, sent } = {}) {
   const bookId = chapter.bookId
   return library.snapshot(async ({ read }) => {
     const book = (await read(keyFor('book', bookId)))?.value
@@ -29,6 +29,7 @@ export async function findInBook(chapter, query, limit, throughCurrent = false, 
       const { value } = await read(chapterKey(bookId, id))
       const { content, title, revision } = value
       for (const { start, end } of literalMatches(content, query)) {
+        if (id === chapter.id && sent && start >= sent.start && end <= sent.end) continue
         results.push({ chapterId: id, title, revision, start, end, ...excerptFor(content, start, end) })
         if (results.length > limit) return results
       }

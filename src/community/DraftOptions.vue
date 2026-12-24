@@ -1,5 +1,5 @@
 <script setup>
-import { FileInput } from 'lucide-vue-next'
+import InkIcon from './InkIcon.vue'
 import { kinds, modes, tagList } from '../../community/content.mjs'
 import { isVisual } from '../../community/fandoms.mjs'
 import FandomPicker from './FandomPicker.vue'
@@ -70,7 +70,7 @@ defineEmits(['select', 'import', 'close'])
     <label>分享的文风卡<input v-model="draft.style" maxlength="500" placeholder="可选，随作品公开" /></label>
     <label>原始素材署名<input v-model="draft.credit" maxlength="250" placeholder="可选" /></label>
     <label v-if="isOriginal" class="subtle"
-      ><FileInput />导入角色卡或世界书<input
+      ><InkIcon name="file-arrow-up" />导入角色卡或世界书<input
         hidden
         type="file"
         accept=".json,.png"

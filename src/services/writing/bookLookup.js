@@ -12,7 +12,7 @@ const thin = (text) =>
 
 // Handles are local to this question. A model never chooses a book, a path,
 // a revision or an offset. Even read_excerpt must use a handle we issued.
-export async function bookLookup({ chapter, world, changed, event }, signal, step) {
+export async function bookLookup({ chapter, world, sent, changed, event }, signal, step) {
   const passages = []
   const records = []
   const evidence = []
@@ -49,7 +49,7 @@ export async function bookLookup({ chapter, world, changed, event }, signal, ste
     for (const term of terms) {
       active()
       const limit = terms.length === 1 ? 5 : 3
-      const hits = await findInBook(chapter, term, limit, true, signal)
+      const hits = await findInBook(chapter, term, limit, true, { signal, sent })
       matches.push({
         term,
         more: hits.length > limit,

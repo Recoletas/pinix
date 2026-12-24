@@ -1,7 +1,7 @@
 <script setup>
+import InkIcon from '../InkIcon.vue'
 import { inject, onBeforeUnmount, ref, watch } from 'vue'
 import { ImagePreview, showConfirmDialog } from 'vant'
-import { ImagePlus, Trash2 } from 'lucide-vue-next'
 import { library } from '../../services/writing/privateLibrary'
 import { preparePhoto } from '../../services/writing/privatePictures'
 import { pickedImage } from '../state'
@@ -109,13 +109,13 @@ async function remove(item) {
       </button>
       <slot :photo="photo" :index="i" :url="urls[photo.hash]" :busy="busy" />
       <button v-if="apply" :aria-label="'移除参考图 ' + (i + 1)" @click="remove(photo)" :disabled="busy">
-        <Trash2 />
+        <InkIcon name="trash" />
       </button>
     </div>
     <slot name="layout" :photo="photo" :url="urls[photo.hash]" />
   </div>
   <button v-if="apply" class="action" :disabled="busy" @click="picker.click()">
-    <ImagePlus />{{ busy ? '正在保存' : '从相册添加' }}
+    <InkIcon name="image-square" />{{ busy ? '正在保存' : '从相册添加' }}
   </button>
   <ImagePreview
     v-model:show="preview"

@@ -1,6 +1,6 @@
 <script setup>
+import InkIcon from './InkIcon.vue'
 import { computed, inject, ref, watch } from 'vue'
-import { ChevronLeft, RefreshCw } from 'lucide-vue-next'
 import { ImagePreview } from 'vant'
 import { pictureIndex } from '@pinax/core/contracts/communityPictures'
 import { sha256HexOfText } from '@pinax/core/domain/contentHash'
@@ -88,8 +88,8 @@ const titles = { draw: '试画', write: '看图试读', compare: '对照原文' 
 <template>
   <section class="stack">
     <div class="row">
-      <button class="quiet" @click="emit('back')"><ChevronLeft />配图</button>
-      <button class="quiet" @click="studio.refresh"><RefreshCw />刷新结果</button>
+      <button class="quiet" @click="emit('back')"><InkIcon name="caret-left" />配图</button>
+      <button class="quiet" @click="studio.refresh"><InkIcon name="arrows-clockwise" />刷新结果</button>
     </div>
     <small v-if="studio.error" role="alert">{{ studio.error }}</small>
     <small v-if="studio.busy" role="status">生成中，可以先回正文。稍后在这里查看结果。</small>

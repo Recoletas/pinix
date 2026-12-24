@@ -1,9 +1,11 @@
 <script setup>
 import { computed, ref, watch, nextTick, onBeforeUnmount } from 'vue'
 import { useRouter } from 'vue-router'
-import { ArrowLeft, ChevronRight, Search, X } from 'lucide-vue-next'
 import { roles } from '../../community/content.mjs'
-import { options } from './state'
+import { imageUrl, options } from './state'
+import Sheet from './Sheet.vue'
+import ComicStrips from './ComicStrips.vue'
+import InkIcon from './InkIcon.vue'
 import { passageLink } from './worldScene'
 import WorldRecord from './WorldRecord.vue'
 import SceneGallery from './SceneGallery.vue'
@@ -31,6 +33,19 @@ const input = ref()
 const tab = ref(props.memory?.tab || '此刻')
 const selection = ref(props.memory.selection ?? props.initial ?? '')
 const galleryFilter = ref(props.memory?.filter || '')
+const comicPanel=ref('')
+const comic=computed(()=>!options.pure && props.archive.comic)
+const frames=computed(()=>(comic.value?.panels||[]).map(p=>({...p,url:imageUrl(p.url)})))
+const frame=computed(()=>frames.value.find(p=>p.id===comicPanel.value))
+function readPage(entry){
+  comicPanel.value=(frames.value.find(p=>p.links.includes(entry))||frames.value[0])?.id||''
+}
+function sourceLine(id) {
+  const panel=frames.value.find(p=>p.id===id)
+  comicPanel.value=''
+  if(panel) origin(comic.value.chapter,panel.paragraph)
+}
+watch(comic,()=>{ comicPanel.value='' })
 const placeId = ref(props.memory?.place || '')
 const objects = computed(() => props.archive.objects)
 const byId = (id) => objects.value.find((o) => o.id === id)
@@ -155,6 +170,10 @@ function resetDirectory() {
   top()
 }
 function back() {
+  if (comicPanel.value) {
+    comicPanel.value=''
+    return true
+  }
   if (lookup.value) {
     lookup.value = false
     term.value = ''
@@ -212,13 +231,13 @@ defineExpose({
         aria-label="查找人物、地点与事件"
         @click="toggleLookup"
       >
-        <X v-if="lookup" /><Search v-else />
+        <InkIcon name="x" v-if="lookup" /><InkIcon name="magnifying-glass" v-else />
       </button>
     </nav>
     <section v-if="lookup || listing" class="index-list">
       <div v-if="lookup" class="row">
         <label class="searchbox spacer"
-          ><Search /><input
+          ><InkIcon name="magnifying-glass" /><input
             ref="input"
             v-model="term"
             type="search"
@@ -233,14 +252,14 @@ defineExpose({
           <span
             >{{ o.name }}<small v-if="o.brief">{{ o.brief }}</small></span
           >
-          <ChevronRight />
+          <InkIcon name="caret-right" />
         </button>
       </section>
       <p v-if="!results.length && lookup" class="muted">当前阅读范围内没有匹配资料。</p>
     </section>
     <template v-else>
       <button v-if="path.length || (!embedded && (entry || current !== '此刻'))" class="trail" @click="back">
-        <ArrowLeft />{{
+        <InkIcon name="arrow-left" />{{
           path.at(-1)?.selection
             ? byId(path.at(-1).selection)?.name
             : path.at(-1)?.tab !== '此刻' && path.length
@@ -254,6 +273,7 @@ defineExpose({
         :book="book"
         :archive="archive"
         :entry="entry"
+        @comic="readPage"
         :source-paragraph="sourceParagraph"
         @pick="pick"
         @gallery="gallery"
@@ -269,6 +289,7 @@ defineExpose({
       :book="book"
       :archive="archive"
       :focus="focus?.id"
+      @comic="readPage"
       :priority="priority"
       :memory="memory?.map"
       :source-paragraph="sourceParagraph"
@@ -283,14 +304,23 @@ defineExpose({
       :book="book"
       :archive="archive"
       :filter="galleryFilter"
+      @comic="readPage"
       @clear="galleryFilter = ''"
       @map="showMap"
       @pick="pick"
       @origin="origin"
     />
+    <Sheet v-if="comic" :show="!!frame" :title="comic.title" expanded @close="comicPanel=''">
+      <ComicStrips :panels="frames" :selected="comicPanel" @pick="sourceLine"/>
+      <div class="row comic-credit">
+        <small class="spacer">{{comic.author}} · 两格</small>
+        <button v-if="frame" class="link" @click="sourceLine(frame.id)">第 {{frame.paragraph+1}} 段 <InkIcon name="arrow-right"/></button>
+      </div>
+    </Sheet>
   </section>
 </template>
 <style scoped>
+.comic-credit {padding-top:14px; margin-top:18px; border-top:1px solid var(--hairline-soft)}
 .scene-tabs {
   display: flex;
   gap: 14px;

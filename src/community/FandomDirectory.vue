@@ -1,6 +1,6 @@
 <script setup>
+import InkIcon from './InkIcon.vue'
 import { computed, ref } from 'vue'
-import { Search, ChevronRight, Plus, Check } from 'lucide-vue-next'
 import { circleLink, matchesFandom, fandomName } from '../../community/fandoms.mjs'
 import { directory, findCircle, blockedCircle, circleTerms, circleWorks } from './fandomDirectory'
 const props = defineProps({ search: String, following: Boolean })
@@ -34,7 +34,7 @@ const custom = computed(
 <template>
   <section v-if="(!following && search === undefined) || results.length || joint" class="section circles">
     <label class="searchbox" v-if="search === undefined && !following">
-      <Search /><input
+      <InkIcon name="magnifying-glass" /><input
         type="search"
         v-model.trim="query"
         placeholder="搜原作或联动，如 HP × 柯南"
@@ -64,7 +64,7 @@ const custom = computed(
           }}写联动或发图画</small
         >
       </span>
-      <ChevronRight />
+      <InkIcon name="caret-right" />
     </router-link>
     <template v-else>
       <div :class="['circle-list', { compact: search !== undefined || following }]">
@@ -73,11 +73,11 @@ const custom = computed(
             ><strong>{{ c.name }}</strong
             ><small>{{ c.category }}{{ c.works.length ? ' · ' + c.works.length + ' 篇' : '' }}</small></span
           >
-          <Check v-if="c.following && !following" class="link" aria-label="已关注" /><ChevronRight v-else />
+          <InkIcon name="check" v-if="c.following && !following" class="link" aria-label="已关注" /><InkIcon name="caret-right" v-else />
         </router-link>
       </div>
       <router-link v-if="custom" class="row start-circle" :to="circleLink(custom)"
-        ><Plus /> 去「{{ custom }}」写同人</router-link
+        ><InkIcon name="plus" /> 去「{{ custom }}」写同人</router-link
       >
       <small v-else-if="!following && !term">搜索完整名称，可以开一个新的同人圈。</small>
       <small v-else-if="!results.length">请输入作品名称</small>

@@ -1,6 +1,6 @@
 <script setup>
+import InkIcon from '../../community/InkIcon.vue'
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
-import { RefreshCw, ArrowDownToLine, ArrowUpFromLine, ChevronLeft, Check, ArrowRight } from 'lucide-vue-next'
 import { changeExcerpt, resolvedText } from '../../../shared/relayText.js'
 import RelayPictures from './RelayPictures.vue'
 
@@ -188,13 +188,13 @@ defineExpose({ back, hasDetail: () => !!mode.value })
 <template>
   <div class="relay" :class="{ 'relay-desktop': !phone }" :aria-busy="busy">
     <div v-if="!phone || !mode" class="relay-top">
-      <button v-if="mode" :disabled="busy" @click="back"><ChevronLeft />返回</button>
+      <button v-if="mode" :disabled="busy" @click="back"><InkIcon name="caret-left" />返回</button>
       <span v-else>{{ phone ? account : '我的接力' }}</span>
-      <button v-if="!mode" :disabled="busy" aria-label="刷新接力" @click="refresh"><RefreshCw /></button>
+      <button v-if="!mode" :disabled="busy" aria-label="刷新接力" @click="refresh"><InkIcon name="arrows-clockwise" /></button>
     </div>
     <p v-if="busy" role="status">{{ progress || '正在核对…' }}</p>
     <p v-else-if="problem" role="alert">{{ problem }}</p>
-    <p v-if="message" class="success" role="status"><Check />{{ message }}</p>
+    <p v-if="message" class="success" role="status"><InkIcon name="check" />{{ message }}</p>
     <fieldset :disabled="busy">
       <template v-if="repair">
         <h3>重连原文件</h3>
@@ -364,19 +364,19 @@ defineExpose({ back, hasDetail: () => !!mode.value })
           >
           <div class="relay-actions">
             <button v-if="entry.incoming.length && !entry.missing" class="go" @click="inspect(entry)">
-              <ArrowDownToLine />查看来稿
+              <InkIcon name="download-simple" />查看来稿
             </button>
             <button v-else-if="entry.retry.length && !entry.missing" class="go" @click="retry(entry)">
               重试发送
             </button>
             <button v-else-if="entry.canSend" class="go" @click="prepare(entry)">
-              <ArrowUpFromLine />{{ entry.last ? '查看可发送章节' : '选择末章' }}
+              <InkIcon name="upload-simple" />{{ entry.last ? '查看可发送章节' : '选择末章' }}
             </button>
             <button
               v-if="phone && !entry.unknown && !entry.missing && entry.link.chapters.length"
               @click="emit('open', entry.link)"
             >
-              继续写<ArrowRight />
+              继续写<InkIcon name="arrow-right" />
             </button>
             <button v-if="entry.link.rev || entry.last" class="quiet" @click="askClose(entry)">
               关闭接力

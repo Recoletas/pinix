@@ -1,6 +1,6 @@
 <script setup>
+import InkIcon from './InkIcon.vue'
 import { computed, ref } from 'vue'
-import { ImagePlus, X } from 'lucide-vue-next'
 import { api, imageUrl, pickedImage } from './state'
 
 const props = defineProps({ draft: Object, images: Object, context: Object, disabled: Boolean })
@@ -54,7 +54,7 @@ async function upload(event) {
     <div v-if="model" class="row">
       <img :src="model.src" alt="本次参考图" />
       <small class="spacer">{{ model.label }}</small>
-      <button type="button" :disabled="disabled" @click="choose()" aria-label="移除参考图"><X /></button>
+      <button type="button" :disabled="disabled" @click="choose()" aria-label="移除参考图"><InkIcon name="x" /></button>
     </div>
     <template v-else>
       <button
@@ -65,7 +65,7 @@ async function upload(event) {
         :aria-expanded="picking"
         @click="picking = !picking"
       >
-        <ImagePlus />{{ picking ? '收起参考图' : '添加参考图' }}
+        <InkIcon name="image-square" />{{ picking ? '收起参考图' : '添加参考图' }}
       </button>
       <div v-if="picking" class="strip">
         <button
@@ -82,7 +82,7 @@ async function upload(event) {
         </button>
       </div>
       <label v-if="picking || !options.length" class="quiet">
-        <ImagePlus />{{ uploading ? '正在上传…' : picking ? '从相册选择' : '添加参考图' }}
+        <InkIcon name="image-square" />{{ uploading ? '正在上传…' : picking ? '从相册选择' : '添加参考图' }}
         <input
           type="file"
           hidden

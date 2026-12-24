@@ -1,4 +1,5 @@
 <script setup>
+import InkIcon from '../InkIcon.vue'
 import {
   computed,
   defineAsyncComponent,
@@ -10,17 +11,6 @@ import {
   watch,
 } from 'vue'
 import { useRoute } from 'vue-router'
-import {
-  Bookmark,
-  BookmarkCheck,
-  ChevronLeft,
-  ChevronRight,
-  List,
-  Search,
-  Type,
-  NotebookPen,
-  Undo2,
-} from 'lucide-vue-next'
 import { showConfirmDialog } from 'vant'
 import { applyTheme, back, notice, options } from '../state'
 import { useAssistantBack } from '../usePageViewport'
@@ -219,7 +209,7 @@ onBeforeUnmount(() => {
 <template>
   <main class="reader game-page device-reader">
     <header v-if="tools || problem" class="bar">
-      <button aria-label="返回" @click="exit"><ChevronLeft /></button>
+      <button aria-label="返回" @click="exit"><InkIcon name="caret-left" /></button>
       <button v-if="segmented" class="book-title spacer" aria-label="打开目录" @click="choose('chapters')">
         {{ info.title }}
       </button>
@@ -230,7 +220,7 @@ onBeforeUnmount(() => {
         :aria-pressed="bookmarked"
         @click="mark(position)"
       >
-        <BookmarkCheck v-if="bookmarked" /><Bookmark v-else />
+        <InkIcon name="bookmark-fill" v-if="bookmarked" /><InkIcon name="bookmark" v-else />
       </button>
     </header>
     <p role="alert" class="section" v-if="problem">{{ problem }}</p>
@@ -272,7 +262,7 @@ onBeforeUnmount(() => {
           :disabled="chapterIndex < 0 || chapter?.offset === 0"
           @click="go(text.chapters[chapterIndex - 1]?.offset ?? 0)"
         >
-          <ChevronLeft />
+          <InkIcon name="caret-left" />
         </button>
         <input
           type="range"
@@ -290,27 +280,27 @@ onBeforeUnmount(() => {
           :disabled="!text.chapters[chapterIndex + 1]"
           @click="go(text.chapters[chapterIndex + 1]?.offset)"
         >
-          <ChevronRight />
+          <InkIcon name="caret-right" />
         </button>
         <span v-if="seek != null && seekTitle" class="seek-title">{{ seekTitle }}</span>
       </div>
       <div v-if="tools && !selected" class="row icons">
-        <button v-if="segmented" @click="choose('chapters')"><List />目录</button>
-        <button @click="choose('marks')"><Bookmark />书签</button>
-        <button @click="choose('find')"><Search />查找</button>
-        <button @click="choose('type')"><Type />排版</button>
-        <button @click="annotate"><NotebookPen />想法</button>
+        <button v-if="segmented" @click="choose('chapters')"><InkIcon name="list" />目录</button>
+        <button @click="choose('marks')"><InkIcon name="bookmark" />书签</button>
+        <button @click="choose('find')"><InkIcon name="magnifying-glass" />查找</button>
+        <button @click="choose('type')"><InkIcon name="text-aa" />排版</button>
+        <button @click="annotate"><InkIcon name="note-pencil" />想法</button>
       </div>
       <button v-else-if="selected" class="link" @pointerdown.prevent @click="annotate">
-        <NotebookPen />记想法
+        <InkIcon name="note-pencil" />记想法
       </button>
       <div v-else class="row">
-        <button v-if="previous != null" class="link" @click="go(previous, true)"><Undo2 />回到原处</button>
+        <button v-if="previous != null" class="link" @click="go(previous, true)"><InkIcon name="arrow-u-up-left" />回到原处</button>
         <button aria-label="阅读工具" :class="{ 'open-tools': previous == null }" @click="tools = true">
           <span v-if="previous == null" class="address">{{
             segmented && chapter ? chapter.title : info.title
           }}</span>
-          <BookmarkCheck v-if="bookmarked" class="marked" />
+          <InkIcon name="bookmark-fill" v-if="bookmarked" class="marked" />
           <span>{{ progress }}%</span>
         </button>
       </div>

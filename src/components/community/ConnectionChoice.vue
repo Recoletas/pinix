@@ -1,6 +1,6 @@
 <script setup>
+import InkIcon from '../../community/InkIcon.vue'
 import { ref } from 'vue'
-import { ChevronDown, Check } from 'lucide-vue-next'
 const props = defineProps({ label: String, items: Object })
 const value = defineModel()
 const menu = ref()
@@ -14,7 +14,7 @@ function choose(id) {
   <details ref="menu" class="choice">
     <summary :aria-label="label">
       <span>{{ props.items[value] || '请重新选择' }}</span
-      ><ChevronDown :size="15" />
+      ><InkIcon name="caret-down" :size="15" />
     </summary>
     <button
       type="button"
@@ -23,7 +23,7 @@ function choose(id) {
       :aria-pressed="value === id"
       @click="choose(id)"
     >
-      {{ name }} <Check v-if="value === id" :size="15" />
+      {{ name }} <InkIcon name="check" v-if="value === id" :size="15" />
     </button>
   </details>
 </template>

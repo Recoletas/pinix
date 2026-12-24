@@ -1,6 +1,6 @@
 <script setup>
+import InkIcon from '../InkIcon.vue'
 import { computed, nextTick, onMounted, ref, shallowRef, watch } from 'vue'
-import { ChevronRight, Clock3, Plus, Search } from 'lucide-vue-next'
 import { library } from '../../services/writing/privateLibrary'
 import {
   openWorld,
@@ -156,9 +156,9 @@ async function retry() {
     <template v-else-if="page === 'list'">
       <div class="world-search">
         <label
-          ><Search /><input type="search" aria-label="查本书设定" v-model="search" placeholder="名称或别名"
+          ><InkIcon name="magnifying-glass" /><input type="search" aria-label="查本书设定" v-model="search" placeholder="名称或别名"
         /></label>
-        <button class="link" @click="edit"><Plus />新建</button>
+        <button class="link" @click="edit"><InkIcon name="plus" />新建</button>
       </div>
       <nav class="world-tabs" aria-label="设定类型">
         <button :aria-pressed="!filter" @click="filter = ''">全部</button>
@@ -167,7 +167,7 @@ async function retry() {
         </button>
       </nav>
       <button v-if="!search" class="world-scene" :disabled="busy" @click="run(scene)">
-        <Clock3 />本场<span
+        <InkIcon name="clock" />本场<span
           >{{ world.ctx.anchor?.time.label || ''
           }}{{
             world.ctx.storyAt == null
@@ -182,7 +182,7 @@ async function retry() {
           world.ctx.anchor?.presentCharacterIds.length
             ? world.ctx.anchor.presentCharacterIds.length + ' 人在场'
             : '设置场景'
-        }}<ChevronRight />
+        }}<InkIcon name="caret-right" />
       </button>
       <template v-for="group in groups" :key="group.label">
         <small v-if="group.label && group.items.length" class="world-group">{{ group.label }}</small>
@@ -201,13 +201,13 @@ async function retry() {
             }}</small></span
           >
           <small>{{ types[entry.type] || '设定' }}</small
-          ><ChevronRight />
+          ><InkIcon name="caret-right" />
         </button>
       </template>
       <div class="world-empty" v-if="!suggestions.length">
         <p>{{ world.entries.length ? '没有匹配的设定' : '本书还没有设定' }}</p>
         <button class="link" @click="edit">
-          <Plus />{{
+          <InkIcon name="plus" />{{
             search.trim() || seed
               ? '为「' + (search.trim() || seed) + '」建卡'
               : '新建' + (types[filter] || '第一张设定卡')

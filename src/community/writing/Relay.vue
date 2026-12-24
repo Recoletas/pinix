@@ -1,7 +1,7 @@
 <script setup>
+import InkIcon from '../InkIcon.vue'
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { useRoute, useRouter, onBeforeRouteLeave } from 'vue-router'
-import { ChevronLeft } from 'lucide-vue-next'
 import { showConfirmDialog } from 'vant'
 import RelayPanel from '../../components/community/RelayPanel.vue'
 import { me, preview, refresh, server, temporary, ui } from '../state'
@@ -92,7 +92,7 @@ onBeforeUnmount(() => {
 <template>
   <main class="mobile-relay">
     <header class="bar">
-      <button aria-label="返回写作" :disabled="busy" @click="back()"><ChevronLeft /></button>
+      <button aria-label="返回写作" :disabled="busy" @click="back()"><InkIcon name="caret-left" /></button>
       <h1>电脑接力</h1>
     </header>
     <p v-if="issue" role="alert">{{ issue }}</p>

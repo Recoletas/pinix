@@ -12,12 +12,6 @@ import {
 import { keyboardVisible } from '../../platform/lifecycle/mobileLifecycle'
 import { isNativePlatform } from '../../platform/runtime'
 import { useRouter } from 'vue-router'
-import {
-  Download,
-  MonitorSmartphone,
-  Send,
-  Trash2,
-} from 'lucide-vue-next'
 import { showConfirmDialog } from 'vant'
 import InkIcon from '../InkIcon.vue'
 import ReadingType from '../ReadingType.vue'
@@ -26,6 +20,7 @@ import { keyFor, library } from '../../services/writing/privateLibrary'
 import { notice, options, saveOptions } from '../state'
 import { chapterLabel, locationFor, nextChapterTitle } from './locations'
 import { useManuscriptDock } from './useManuscriptDock'
+import ProposedText from './ProposedText.vue'
 import { useManuscript } from './useManuscript'
 import { trialEdit } from '../trialText'
 import Sheet from '../Sheet.vue'
@@ -138,7 +133,8 @@ watch(opener, (el, _, cleanup) => {
   }
   measure()
   const observer = new ResizeObserver(measure)
-  observer.observe(el)
+  // Artwork and keyboard height can change only the opener's padding.
+  observer.observe(el, { box: 'border-box' })
   cleanup(() => observer.disconnect())
 }, { flush: 'post' })
 function onScroll() {
@@ -222,6 +218,7 @@ function cursorChanged() {
   track()
 }
 async function close() {
+  if (panel.value === 'pictures' && tool.value?.flush && !(await tool.value.flush())) return
   if (panel.value === 'notes' && tool.value && !(await tool.value.commit())) return
   panel.value = ''
   problem.value = ''
@@ -477,6 +474,12 @@ async function deleteChapter() {
           @focus="focused = true"
           @blur="finishText"
         ></textarea>
+        <ProposedText
+          v-if="open && !focused && !composing && dock?.revision"
+          :input="input"
+          :selection="target.selection"
+          :parts="dock.revision"
+        />
       </div>
       <ManuscriptDock
         v-if="target"
@@ -602,7 +605,7 @@ async function deleteChapter() {
         <button v-if="!isNote" @click="show('find')"><InkIcon name="magnifying-glass" />查找正文</button>
         <button v-if="!isNote" @click="show('rename')"><InkIcon name="pencil-line" />修改章名</button>
         <button v-if="!isNote" @click="router.push({ path: '/writing/relay', query: { book: bookId } })">
-          <MonitorSmartphone />电脑接力
+          <InkIcon name="devices" />电脑接力
         </button>
         <button
           v-if="!isNote"
@@ -613,12 +616,12 @@ async function deleteChapter() {
             })
           "
         >
-          <Send />选章发布
+          <InkIcon name="paper-plane-right" />选章发布
         </button>
         <button :disabled="!text" @click="copyText">
-          <Download />导出{{ isNote ? '速记' : '本章' }} TXT
+          <InkIcon name="download-simple" />导出{{ isNote ? '速记' : '本章' }} TXT
         </button>
-        <button v-if="!isNote" class="danger" @click="deleteChapter"><Trash2 />删除本章</button>
+        <button v-if="!isNote" class="danger" @click="deleteChapter"><InkIcon name="trash" />删除本章</button>
       </div>
       <p role="alert" v-if="problem">{{ problem }}</p>
       <template #footer>
@@ -759,7 +762,8 @@ async function deleteChapter() {
   overflow-wrap: anywhere;
   pointer-events: auto;
   font: 700 26px/36px var(--book-type);
-  text-wrap: pretty;
+  text-wrap: balance;
+  line-break: strict;
 }
 .opener button::before {
   content: '';
@@ -769,7 +773,11 @@ async function deleteChapter() {
 }
 .opener .ordinal {
   display: inline-block;
-  margin-right: .45em;
+  margin-right: .8em;
+  color: var(--text-secondary);
+  font: 550 15px/1.4 var(--font-interface);
+  vertical-align: .12em;
+  white-space: nowrap;
 }
 .opener.pictured:not(.lengthy) {
   padding-top: clamp(40px, 9svh, 84px);

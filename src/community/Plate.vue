@@ -1,6 +1,6 @@
 <script setup>
+import InkIcon from './InkIcon.vue'
 import { computed, reactive } from 'vue'
-import { BookOpen, MapPin, RotateCcw } from 'lucide-vue-next'
 import { isSampleArt } from '../../community/sampleArt.mjs'
 const props = defineProps({ items: Array, title: String, objects: Array, refresh: Function })
 const emit = defineEmits(['open', 'loaded', 'register', 'select'])
@@ -41,7 +41,7 @@ async function retry(pic) {
         @click="retry(picture)"
         :disabled="busy.has(picture.placement)"
       >
-        <RotateCcw />{{ busy.has(picture.placement) ? '重新加载中' : '图片加载失败，重试' }}
+        <InkIcon name="arrow-counter-clockwise" />{{ busy.has(picture.placement) ? '重新加载中' : '图片加载失败，重试' }}
       </button>
       <button
         v-else
@@ -62,9 +62,8 @@ async function retry(pic) {
     <figcaption v-if="picture.caption || picture.objects.length">
       <span v-if="picture.caption">{{ picture.caption }}</span>
       <div v-if="picture.objects.length">
-        <component
-          :is="picture.objects.every((o) => o.kind === 'place') ? MapPin : BookOpen"
-          aria-hidden="true"
+        <InkIcon
+          :name="picture.objects.every((o) => o.kind === 'place') ? 'map-pin' : 'book-open'"
         />
         <button v-for="o in picture.objects" :key="o.id" @click="$emit('select', o.id)">{{ o.name }}</button>
       </div>

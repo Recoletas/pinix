@@ -1,6 +1,6 @@
 <script setup>
+import InkIcon from '../InkIcon.vue'
 import { computed } from 'vue'
-import { ArrowUpRight } from 'lucide-vue-next'
 import { claimText } from '../../services/writing/worldEvidence'
 import { preview } from '../state'
 const props = defineProps({ trial: { type: Object, required: true } })
@@ -43,7 +43,7 @@ const materials = computed(() =>
         <p>{{ source.payload.text }}</p>
         <button class="source-line" type="button" :disabled="sending" @click="reveal(source)">
           <span>{{ source.passage.title }} · {{ source.passage.quote }}</span
-          ><ArrowUpRight />
+          ><InkIcon name="arrow-up-right" />
         </button>
       </div>
       <label

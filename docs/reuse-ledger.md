@@ -1,5 +1,13 @@
 # Pinax 复用台账
 
+## 漫画画页 · 2026-12-24
+
+| 复用来源 | 在手机上的用途 |
+| --- | --- |
+| [FuriosoAdagio 的 PR #1](https://github.com/Recoletas/pinix/pull/1) 原提交 `34cb29a` | 本地集成分支 `feat/pinix-ink-comics` 的 `9d1ae0d` 保留该父提交。`comicPageManagement.js`、`comicFrames.js`、`comicPositions.js` 提供分格、选镜和恢复位置，入口挂到已有的私人档案和章节配图。 |
+| `@pinax/core@0.52.2-pinix.5` 的 `comicPageStore`、`comicScriptService`、`comicImagePrompt` | 共用画页校验、分镜解析、单格提示词。数据交给现有的 `privateLibrary`、原件存储和版本化备份。 |
+| `useVisualJobs` 与 `ChapterPictures.vue` | 试画结果与目标格绑定。确认后可把某格原图加入本章配图，原有段后放图操作继续适用。 |
+
 ## 私稿助手与地图 · 2026-12-24
 
 | 已有实现 | 手机适配 |

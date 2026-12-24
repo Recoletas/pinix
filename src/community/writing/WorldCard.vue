@@ -1,6 +1,6 @@
 <script setup>
+import InkIcon from '../InkIcon.vue'
 import { computed, ref } from 'vue'
-import { ArrowUpRight, PenLine, Image as Picture, Plus } from 'lucide-vue-next'
 import { types, entryDetails } from '../../services/writing/manuscriptWorld'
 import { mapPoint } from '../../../shared/sceneAnchors'
 import { namesOf, sceneLinks } from '../../services/writing/worldPassages'
@@ -48,15 +48,15 @@ const parts = computed(() =>
       </p>
       <button class="source-line" @click="emit('jump', item.passage.anchor)">
         <span>{{ item.passage.quote }}</span
-        ><ArrowUpRight />
+        ><InkIcon name="arrow-up-right" />
       </button>
     </article>
   </template>
   <template v-else>
     <div class="world-meta">
       <small>{{ entryLabel }}</small>
-      <button v-if="types[entry.type]" @click="emit('edit')"><PenLine />编辑</button>
-      <button class="link" @click="emit('record')"><Plus />补一句</button>
+      <button v-if="types[entry.type]" @click="emit('edit')"><InkIcon name="pencil-line" />编辑</button>
+      <button class="link" @click="emit('record')"><InkIcon name="plus" />补一句</button>
     </div>
     <div v-if="!parts.length"><small>可先补一句私注，确定后再记为事实。</small></div>
     <section class="world-block" v-for="part in parts" :key="part.label">
@@ -68,7 +68,7 @@ const parts = computed(() =>
         </p>
         <div class="world-meta">
           <button class="link" v-if="line.anchor" @click="emit('jump', line.anchor)">
-            {{ line.passage?.title || '原句' }}<ArrowUpRight />
+            {{ line.passage?.title || '原句' }}<InkIcon name="arrow-up-right" />
           </button>
           <span class="spacer"></span>
           <button
@@ -81,12 +81,12 @@ const parts = computed(() =>
       </div>
     </section>
     <button v-if="entry.privateSource" class="link" @click="emit('jump', entry.privateSource)">
-      回到建卡原句<ArrowUpRight />
+      回到建卡原句<InkIcon name="arrow-up-right" />
     </button>
     <section v-if="['character', 'location'].includes(entry.type)" class="world-block">
       <p v-if="location?.name">{{ location.name }}</p>
       <button class="link" @click="emit('picture')">
-        <Picture />{{ entry.type === 'character' ? '造型参考' : '地点简图'
+        <InkIcon name="image" />{{ entry.type === 'character' ? '造型参考' : '地点简图'
         }}{{ images.length ? ' · 更换' : '' }}
       </button>
       <Pictures v-if="images.length" :photos="images" />
@@ -100,7 +100,7 @@ const parts = computed(() =>
         @click="emit('jump', scene)"
       >
         <span>{{ scene.title }} {{ scene.time }}</span
-        ><ArrowUpRight />
+        ><InkIcon name="arrow-up-right" />
       </button>
     </section>
   </template>

@@ -1,6 +1,6 @@
 <script setup>
+import InkIcon from '../InkIcon.vue'
 import { computed, ref, watch, nextTick } from 'vue'
-import { ChevronRight, History, RefreshCw, MessageSquareText } from 'lucide-vue-next'
 import { preview } from '../state'
 import { generatedFrame } from '../../services/writing/sceneSketch'
 import { useSceneSketch } from './useSceneSketch'
@@ -115,7 +115,7 @@ function useCard(c) {
     <template v-if="jobs.busy">
       <div class="row">
         <strong>{{ names[jobs.busy] }}中…</strong><span class="spacer" />
-        <button v-if="!jobs.requestId" class="link" @click="jobs.refresh"><RefreshCw />刷新</button>
+        <button v-if="!jobs.requestId" class="link" @click="jobs.refresh"><InkIcon name="arrows-clockwise" />刷新</button>
       </div>
       <p>可以先返回写作，稍后从{{ standalone ? '写作页的试画' : '配图' }}查看结果。</p>
       <button class="link" v-if="pending" @click="jobs.dismiss(pending)">取消任务</button>
@@ -158,7 +158,7 @@ function useCard(c) {
           </button>
         </div>
         <button v-if="picture" class="link" :disabled="saving || picking" @click="discuss">
-          <MessageSquareText />拿这张图问助手
+          <InkIcon name="chat-text" />拿这张图问助手
         </button>
         <button
           v-if="valid && job.kind === 'write'"
@@ -200,7 +200,7 @@ function useCard(c) {
           {{ name }}
         </button>
         <span class="spacer" />
-        <button v-if="history.length" @click="inspect(history[0])" aria-label="上次结果"><History /></button>
+        <button v-if="history.length" @click="inspect(history[0])" aria-label="上次结果"><InkIcon name="clock-counter-clockwise" /></button>
       </div>
       <p v-if="passage.text.length > 3000" class="muted">请在正文中选择 3,000 字以内的片段。</p>
       <template v-else>
@@ -232,7 +232,7 @@ function useCard(c) {
         </div>
         <template v-if="preview">
           <router-link to="/settings#connection" class="link"
-            >连接社区以使用图文模型<ChevronRight
+            >连接社区以使用图文模型<InkIcon name="caret-right"
           /></router-link>
         </template>
         <p v-else-if="!online" class="muted">联网后再试，已选图片留在本机。</p>
@@ -279,7 +279,7 @@ function useCard(c) {
           <details class="model-info">
             <summary>
               <span>{{ model.model }}</span
-              ><small>今日剩 {{ model.remaining }} 次</small><ChevronRight />
+              ><small>今日剩 {{ model.remaining }} 次</small><InkIcon name="caret-right" />
             </summary>
             <small>{{ model.provider }}</small>
             <small v-if="model.describe"
@@ -304,14 +304,14 @@ function useCard(c) {
       <div v-if="history.length" class="past">
         <div class="row">
           <small>最近结果 · 暂存 24 小时</small><span class="spacer" />
-          <button aria-label="刷新结果" class="quiet" @click="jobs.refresh"><RefreshCw /></button>
+          <button aria-label="刷新结果" class="quiet" @click="jobs.refresh"><InkIcon name="arrows-clockwise" /></button>
         </div>
         <button class="row entry" v-for="r in history" :key="r.id" @click="inspect(r)">
           {{ names[r.kind] }}<small>{{ r.state === 'failed' ? '未完成' : r.result.model }}</small>
           <span class="spacer" /><small>{{
             new Date(r.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
           }}</small
-          ><ChevronRight />
+          ><InkIcon name="caret-right" />
         </button>
       </div>
       <small v-else-if="model">结果仅自己可见，服务端暂存 24 小时。</small>

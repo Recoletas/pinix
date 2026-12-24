@@ -1,6 +1,6 @@
 <script setup>
+import InkIcon from './InkIcon.vue'
 import { ref, computed } from 'vue'
-import { Trash2, Plus, ChevronRight } from 'lucide-vue-next'
 import { roles } from '../../community/content.mjs'
 import { notice } from './state'
 const props = defineProps({ draft: Object, mapSrc: String })
@@ -213,21 +213,21 @@ const objectName = (id) => props.draft.objects.find((o) => o.id === id)?.name
     </template>
     <div class="row">
       <button type="button" @click="edit = null">取消</button>
-      <button type="button" aria-label="移除" v-if="index >= 0" @click="remove"><Trash2 /></button
+      <button type="button" aria-label="移除" v-if="index >= 0" @click="remove"><InkIcon name="trash" /></button
       ><button class="action">存入草稿</button>
     </div>
   </form>
   <section v-else class="stack">
     <button class="row" v-for="(o, i) in draft.objects" :key="o.id" @click="start(false, o, i)">
       <small>{{ roles[o.kind] }}</small
-      >{{ o.name }}<ChevronRight />
+      >{{ o.name }}<InkIcon name="caret-right" />
     </button>
-    <button class="subtle" @click="start(false)"><Plus />添加公开档案</button>
+    <button class="subtle" @click="start(false)"><InkIcon name="plus" />添加公开档案</button>
     <button class="row" v-for="(f, i) in draft.facts" :key="f.id" @click="start(true, f, i)">
       <small>{{ objectName(f.subject) }}</small
-      >{{ f.text }}<ChevronRight />
+      >{{ f.text }}<InkIcon name="caret-right" />
     </button>
-    <button class="subtle" v-if="draft.objects.length" @click="start(true)"><Plus />添加事实与关系</button>
+    <button class="subtle" v-if="draft.objects.length" @click="start(true)"><InkIcon name="plus" />添加事实与关系</button>
   </section>
 </template>
 <style scoped>

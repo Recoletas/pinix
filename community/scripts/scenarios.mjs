@@ -7,8 +7,9 @@ import { readWorkPackage } from '@pinax/core/contracts/communityPublication'
 import { exportCard, exportLorebook, importTavern } from '@pinax/core/contracts/communityTavern'
 import { readCommunityCard } from '../../shared/readCommunityCard.js'
 import { sampler } from '../sampler.mjs'
+import { sample as stories } from '../sample.mjs'
 import { readingMoments } from '../../src/community/readingMoments.js'
-import { readKey } from '../content.mjs'
+import { readKey, splitParagraphs } from '../content.mjs'
 
 const full = { fork: true, ai: true, export: true, tavern: true }
 const closed = { fork: false, ai: false, export: false, tavern: false }
@@ -661,6 +662,16 @@ async function readerDiscovery(api, reader, owner, writer) {
   assert.deepEqual(bridge.links.map((o) => o.name), ['北桥', '玻璃市场'])
   assert.equal(bridge.paragraph, 5)
   assert.equal(bridge.picture.placement, 'north-bridge')
+  assert.equal(sampler({}).worlds.winter.comic, undefined)
+  assert.equal(sampler({ 'winter:another-edition:bells': 1 }).worlds.winter.comic, undefined)
+  const plate=sampleView.worlds.winter.comic
+  assert.equal(plate.placement,bridge.picture.placement)
+  assert(plate.panels.every(panel=>panel.links.every(id=>sampleView.worlds.winter.objects.some(o=>o.id===id))))
+  assert.match(plate.panels[1].dialogue[0].text,/迟到了/u)
+  const book = stories.find(w => w.id === bridge.work.id)
+  const sourceLines = splitParagraphs(book.chapters.find(ch => ch.id === plate.chapter).body)
+  assert.match(sourceLines[plate.panels[0].paragraph], /拐过街角/u)
+  assert.match(sourceLines[plate.panels[1].paragraph], /隔着一层白汽/u)
   // A revised edition needs a confirmed new paragraph. Zero is the first paragraph.
   scene.work.version = 'revised'
   sampleView.progress[readKey(scene.work, 'text')] = 2

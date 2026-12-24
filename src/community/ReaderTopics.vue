@@ -1,7 +1,7 @@
 <script setup>
+import InkIcon from './InkIcon.vue'
 import { computed, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ChevronRight, ChevronLeft, Search, EyeOff } from 'lucide-vue-next'
 import { showConfirmDialog } from 'vant'
 import { data, follow, following, send, preview, readLink, fromProgress } from './state'
 import { isCentral, parts } from '../../community/discovery.mjs'
@@ -59,10 +59,10 @@ async function block() {
   <section class="section topics">
     <template v-if="chosen">
       <div class="row">
-        <button @click="locate()" class="quiet"><ChevronLeft />所有{{ kind }}</button>
+        <button @click="locate()" class="quiet"><InkIcon name="caret-left" />所有{{ kind }}</button>
         <span class="spacer" />
         <template v-if="!preview">
-          <button class="quiet" @click="block" :aria-label="'屏蔽' + chosen.name"><EyeOff /></button>
+          <button class="quiet" @click="block" :aria-label="'屏蔽' + chosen.name"><InkIcon name="eye-slash" /></button>
           <button
             class="subtle"
             @click="follow('entity', chosen.id)"
@@ -90,7 +90,7 @@ async function block() {
     </template>
     <template v-else>
       <label class="searchbox"
-        ><Search /><input type="search" :aria-label="'找' + kind" v-model="filter" :placeholder="'找' + kind"
+        ><InkIcon name="magnifying-glass" /><input type="search" :aria-label="'找' + kind" v-model="filter" :placeholder="'找' + kind"
       /></label>
       <label v-if="kind !== '主题'" class="include quiet"
         ><input type="checkbox" v-model="cameo" /> 包括短暂出场</label
@@ -99,7 +99,7 @@ async function block() {
         <span class="spacer"
           >{{ item.name }}<small v-if="item.circles.size">{{ [...item.circles].join(' × ') }}</small></span
         >
-        <small>{{ item.works.length }} 篇</small><ChevronRight />
+        <small>{{ item.works.length }} 篇</small><InkIcon name="caret-right" />
       </button>
       <p class="empty" v-if="!filtered.length">暂无匹配的{{ kind }}</p>
     </template>

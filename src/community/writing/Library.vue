@@ -2,15 +2,6 @@
 import { useAssistantBack } from '../usePageViewport'
 import { computed, defineAsyncComponent, onMounted, ref, shallowRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import {
-  Settings,
-  Download,
-  FileInput,
-  MonitorSmartphone,
-  ImagePlus,
-  Send,
-  Trash2,
-} from 'lucide-vue-next'
 import { showConfirmDialog } from 'vant'
 import { useChapterArt } from './useChapterArt'
 import LastLine from './LastLine.vue'
@@ -57,6 +48,7 @@ const books = computed(() => {
     .sort((a, b) => recent(b.last || b) - recent(a.last || a))
 })
 const book = computed(() => books.value.find((b) => b.id === route.query.book) || books.value[0])
+const contents = computed(() => book.value?.rows.map((item,i) => ({ item, ...chapterLabel(item.title, i+1) })))
 const latest = computed(() => book.value?.last)
 const latestRow = shallowRef()
 const stopped = computed(() => {
@@ -284,7 +276,7 @@ function importDraft(id) {
             <InkIcon name="file-arrow-up-duotone" />导入书稿<InkIcon name="caret-right" />
           </button>
           <button v-if="empty" @click="router.push('/writing/relay')">
-            <MonitorSmartphone />从电脑接稿<InkIcon name="caret-right" />
+            <InkIcon name="devices" />从电脑接稿<InkIcon name="caret-right" />
           </button>
         </div>
       </section>
@@ -298,15 +290,15 @@ function importDraft(id) {
         </div>
         <template v-if="tab === 'books' && book">
           <ol class="chapters">
-            <li v-for="(item, i) in book.rows" :key="item.key">
+            <li v-for="{item, ordinal, name} in contents" :key="item.key">
               <button
                 :aria-current="latest?.key === item.key ? 'location' : undefined"
                 :aria-label="item.title"
                 @click="router.push(locationFor(item))"
               >
-                <span v-if="chapterLabel(item.title, i + 1).number" class="ordinal">{{ String(i + 1).padStart(2, '0') }}</span>
+                <span v-if="ordinal" class="ordinal">{{ ordinal }}</span>
                 <span class="chapter-name">
-                  <strong>{{ chapterLabel(item.title, i + 1).name }}</strong>
+                  <strong>{{ name }}</strong>
                   <small v-if="item.opening && (item.key !== latest?.key || (stopped && !item.opening.includes(stopped) && !stopped.includes(item.opening)))">{{ item.opening }}</small>
                 </span>
                 <small v-if="latest?.key === item.key">{{ item.count.toLocaleString() }} 字</small>
@@ -347,17 +339,17 @@ function importDraft(id) {
       <div class="writing-actions" v-else-if="panel === 'more'">
         <button v-if="latest" @click="openTool('world')"><InkIcon name="book-open-text" />本书设定</button>
         <button v-if="book" @click="showOptions(book)"><InkIcon name="book-open" />管理这本书</button>
-        <button @click="openTool('draw')"><ImagePlus />试画</button>
-        <button @click="router.push('/writing/relay')"><MonitorSmartphone />电脑接力</button>
-        <button @click="openImport('file')"><FileInput />导入书稿或备份</button>
-        <button :disabled="!heads.length || busy" @click="exportData()"><Download />备份私稿和参考图</button>
+        <button @click="openTool('draw')"><InkIcon name="image-square" />试画</button>
+        <button @click="router.push('/writing/relay')"><InkIcon name="devices" />电脑接力</button>
+        <button @click="openImport('file')"><InkIcon name="file-arrow-up" />导入书稿或备份</button>
+        <button :disabled="!heads.length || busy" @click="exportData()"><InkIcon name="download-simple" />备份私稿和参考图</button>
         <button v-if="hasLegacy" @click="openImport('legacy')"><InkIcon name="note-pencil" />导入旧版本机作品</button>
         <button v-for="d in drafts" :key="d.id" @click="importDraft(d.id)">
           <InkIcon name="note-pencil" />复制待传草稿「{{ d.title || '未命名' }}」
         </button>
-        <button @click="router.push('/shelf?tab=草稿')"><Send />社区投稿与草稿</button>
+        <button @click="router.push('/shelf?tab=草稿')"><InkIcon name="paper-plane-right" />社区投稿与草稿</button>
         <button @click="router.push('/shelf?tab=创作')"><InkIcon name="book-open" />已发布作品</button>
-        <button @click="router.push('/settings')"><Settings />偏好与账号</button>
+        <button @click="router.push('/settings')"><InkIcon name="gear-six" />偏好与账号</button>
         <small>私稿默认只存本机。卸载或清除数据前，请先把备份保存到应用外。</small>
       </div>
       <div v-else-if="panel === 'choose'">
@@ -374,16 +366,16 @@ function importDraft(id) {
         <template v-if="selected.kind === 'book'">
           <button @click="editName(false)"><InkIcon name="pencil-line" />修改书名</button>
           <button @click="router.push({ path: '/writing/relay', query: { book: selected.id } })">
-            <MonitorSmartphone />电脑接力
+            <InkIcon name="devices" />电脑接力
           </button>
-          <button @click="exportData(selected.id)"><Download />导出全文 TXT</button>
+          <button @click="exportData(selected.id)"><InkIcon name="download-simple" />导出全文 TXT</button>
         </template>
         <template v-else>
           <button @click="panel = 'collect'"><InkIcon name="book-open-text" />收为设定</button>
           <button v-if="books.length" @click="panel = 'file'"><InkIcon name="book-open" />归入作品</button>
         </template>
         <button class="danger" @click="remove">
-          <Trash2 />删除{{ selected.kind === 'book' ? '作品' : '速记' }}
+          <InkIcon name="trash" />删除{{ selected.kind === 'book' ? '作品' : '速记' }}
         </button>
       </div>
       <div class="writing-actions" v-else-if="panel === 'file'">

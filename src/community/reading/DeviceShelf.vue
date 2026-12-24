@@ -1,7 +1,7 @@
 <script setup>
+import InkIcon from '../InkIcon.vue'
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
 import { useRouter } from 'vue-router'
-import { FileText, Trash2 } from 'lucide-vue-next'
 import { showConfirmDialog } from 'vant'
 import {
   deviceShelf,
@@ -171,7 +171,7 @@ onBeforeUnmount(close)
       <p role="alert" v-if="issue">{{ issue }}</p>
       <template v-if="mode === 'import'">
         <button class="row listing" @click="picker.click()">
-          <FileText /><span>从文件导入<small>TXT、Markdown · 按纯文本阅读</small></span>
+          <InkIcon name="file-text" /><span>从文件导入<small>TXT、Markdown · 按纯文本阅读</small></span>
         </button>
         <small>只保存在本机，切换账号仍可见。清除应用数据会一并清除，私稿备份不含书架。</small>
         <small>自己的稿件需要编辑时，去「写作」导入书稿。</small>
@@ -179,7 +179,7 @@ onBeforeUnmount(close)
       <form v-if="mode === 'manage'" class="stack" @submit.prevent="change(false)">
         <label>书名<input v-model="name" maxlength="180" aria-label="书名" /></label>
         <div class="row">
-          <button class="quiet" type="button" @click="change(true)"><Trash2 />移除</button>
+          <button class="quiet" type="button" @click="change(true)"><InkIcon name="trash" />移除</button>
           <span class="spacer" />
           <button class="action" :disabled="!name.trim()">保存</button>
         </div>

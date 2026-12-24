@@ -1,6 +1,6 @@
 <script setup>
+import InkIcon from '../InkIcon.vue'
 import { computed, ref } from 'vue'
-import { X } from 'lucide-vue-next'
 import ConnectionChoice from '../../components/community/ConnectionChoice.vue'
 import { roles } from '../../../community/content.mjs'
 const props = defineProps({ chapters: Array, urls: Object, choices: Array })
@@ -74,7 +74,7 @@ function add(id) {
         <img :src="urls[form[key]]" alt="" />
         <span>{{ key === 'cover' ? '公开封面' : '世界底图' }}</span>
         <button @click="remove(key)" aria-label="移除">
-          <X />
+          <InkIcon name="x" />
         </button>
       </div>
       <ConnectionChoice
@@ -88,7 +88,7 @@ function add(id) {
       <div class="row">
         <img :src="urls[pic.id]" alt="" />
         <strong>{{ pic.after == null ? '章首插图' : '段后插图' }}</strong>
-        <button @click="form.images.splice(i, 1)" :aria-label="'移除插图 ' + (i + 1)"><X /></button>
+        <button @click="form.images.splice(i, 1)" :aria-label="'移除插图 ' + (i + 1)"><InkIcon name="x" /></button>
       </div>
       <small v-if="pic.anchor">{{ pic.anchor.quote }}</small>
       <ConnectionChoice v-else v-model="pic.chapter" label="插图章节" :items="chapterLabels" />

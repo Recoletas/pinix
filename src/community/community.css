@@ -480,9 +480,6 @@ body #app {
   width: 17px;
   height: 17px;
 }
-.feature footer [aria-pressed='true'] svg {
-  fill: var(--accent-light);
-}
 .feature-main img,
 .cover img {
   border-radius: var(--radius-control, 8px);

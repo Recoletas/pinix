@@ -1,18 +1,9 @@
 <script setup>
+import InkIcon from './InkIcon.vue'
 import ReadingType from './ReadingType.vue'
 import { computed, ref, nextTick, onMounted, onBeforeUnmount, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Loading } from 'vant'
-import {
-  ChevronRight,
-  Heart,
-  Bookmark,
-  MessageSquare,
-  Copy,
-  SquarePen,
-  RotateCcw,
-  Image as PictureIcon,
-} from 'lucide-vue-next'
 import {
   card,
   data,
@@ -332,7 +323,7 @@ onBeforeUnmount(() => cancel.abort())
       class="section stack hidden-art"
     >
       <p v-for="pic in pictures.filter((p) => p.caption)" :key="pic.placement">{{ pic.caption }}</p>
-      <button class="subtle" @click="showPageImages"><PictureIcon />仅查看本页图片</button>
+      <button class="subtle" @click="showPageImages"><InkIcon name="image" />仅查看本页图片</button>
     </div>
     <div v-if="showImages && pictures.length" class="lead-art" :class="{ comic: row.kind === 'comic' }">
       <Plate
@@ -405,12 +396,12 @@ onBeforeUnmount(() => cancel.abort())
     </div>
     <ChapterBranches v-if="!next" ref="branches" :row="row" />
     <section class="section links">
-      <router-link v-if="row.plot&&row.parent" :to="parentLink(row.parent)" class="row next">回到{{ row.parent.placement?'插图':'原句' }} <ChevronRight/></router-link>
+      <router-link v-if="row.plot&&row.parent" :to="parentLink(row.parent)" class="row next">回到{{ row.parent.placement?'插图':'原句' }} <InkIcon name="caret-right"/></router-link>
       <router-link
         v-if="row.recommend && card(row.recommend)"
         class="listing row"
         :to="parentLink(row.parent)"
-        >{{ row.attribution?.at(-1)?.title || card(row.recommend).title }}<ChevronRight
+        >{{ row.attribution?.at(-1)?.title || card(row.recommend).title }}<InkIcon name="caret-right"
       /></router-link>
       <ReadingReferences ref="refsPanel" :row="row" @jump="revisit" />
       <div v-if="row.tags.length" class="references">
@@ -425,16 +416,16 @@ onBeforeUnmount(() => cancel.abort())
       </div>
       <div class="row participation">
         <button :aria-pressed="reacted('like', id)" @click="react('like', id)">
-          <Heart />{{ card(id)?.likes || '喜欢' }}
+          <InkIcon :name="reacted('like',id)?'heart-fill':'heart'" />{{ card(id)?.likes || '喜欢' }}
         </button>
         <button @click="open('comments')">
-          <MessageSquare />{{ row.comments.filter((c) => c.paragraph == null && !c.folded).length || '讨论' }}
+          <InkIcon name="chat" />{{ row.comments.filter((c) => c.paragraph == null && !c.folded).length || '讨论' }}
         </button>
         <button :aria-pressed="reacted('save', id)" @click="react('save', id)">
-          <Bookmark />{{ reacted('save', id) ? '已收藏' : '收藏' }}
+          <InkIcon :name="reacted('save',id)?'bookmark-fill':'bookmark'" />{{ reacted('save', id) ? '已收藏' : '收藏' }}
         </button>
         <button v-if="row.policy.fork" @click="open('choices')">
-          <SquarePen />{{ row.kind === 'prompt' ? '接写' : '二创' }}
+          <InkIcon name="note-pencil" />{{ row.kind === 'prompt' ? '接写' : '二创' }}
         </button>
       </div>
       <button v-if="next" class="row next" @click="navigate(next)">
@@ -442,7 +433,7 @@ onBeforeUnmount(() => cancel.abort())
           >下一章&emsp;{{
             historyCopy ? next.title : card(id)?.chapters[index + 1]?.title || next.title
           }}</span
-        ><ChevronRight />
+        ><InkIcon name="caret-right" />
       </button>
       <router-link
         v-if="
@@ -450,7 +441,7 @@ onBeforeUnmount(() => cancel.abort())
         "
         class="row next"
         :to="'/world/' + id + '?tab=档案'"
-        >走进《{{ row.title }}》<ChevronRight
+        >走进《{{ row.title }}》<InkIcon name="caret-right"
       /></router-link>
       <details v-if="!isWorld && (row.diff?.length || row.style || row.attribution?.length)" class="recipe">
         <summary>这篇作品的创作配方</summary>
@@ -468,14 +459,14 @@ onBeforeUnmount(() => cancel.abort())
           >{{ u.author }}《{{ u.title }}》</router-link
         >
         <button class="subtle" v-if="row.policy.fork" @click="fork(row.mode || 'free', true)">
-          <RotateCcw />沿用前提，换一个结局
+          <InkIcon name="arrow-counter-clockwise" />沿用前提，换一个结局
         </button>
       </details>
     </section>
     <ChapterBranches v-if="next" ref="branches" :row="row" />
     <FandomNext v-if="!next && row.fandoms?.length && !row.plot" :row="row" />
     <button v-if="selection && !panel && !ui.panel" class="selection-tools" @pointerdown.prevent
-      @click="open('tools', selection.index)"><MessageSquare />段落操作</button>
+      @click="open('tools', selection.index)"><InkIcon name="chat" />段落操作</button>
     <Sheet :title="anchorTitle" :show="Boolean(anchorTitle)" @close="panel = ''">
       <section v-if="panel === 'text'" class="stack" @change="saveOptions">
         <ReadingType v-model:face="options.face" v-model:font="options.font" v-model:leading="options.leading" />
@@ -488,9 +479,9 @@ onBeforeUnmount(() => cancel.abort())
         </select>
       </section>
       <div class="actions" v-else-if="panel === 'tools'">
-        <button @click="panel = 'comments'"><MessageSquare />写段评</button>
-        <button @click="copy"><Copy />摘录</button>
-        <button v-if="row.policy.fork" @click="panel = 'choices'"><SquarePen />从这里创作</button>
+        <button @click="panel = 'comments'"><InkIcon name="chat" />写段评</button>
+        <button @click="copy"><InkIcon name="copy" />摘录</button>
+        <button v-if="row.policy.fork" @click="panel = 'choices'"><InkIcon name="note-pencil" />从这里创作</button>
       </div>
       <div v-else-if="panel === 'choices'" class="actions">
         <button v-for="[key, label] in writingModes" :key="key" @click="fork(key)">{{ label }}</button>

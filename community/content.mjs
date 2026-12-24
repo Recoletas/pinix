@@ -8,6 +8,7 @@ export {
 import { archiveAt } from '@pinax/core/contracts/communityPublication'
 import { visiblePictures } from '@pinax/core/contracts/communityPictures'
 import { projectEntities } from './discovery.mjs'
+import { sampleArt, winterBells } from './sampleArt.mjs'
 
 // Intersect actual reading with every applicable cutoff before archiveAt applies
 // identity changes, map gates or picture anchors. Missing chapters stay missing.
@@ -47,7 +48,23 @@ export function readerArchive(work, seen, link = (id) => id) {
       if (picture) line.picture = { placement: picture.placement, thumbnail: picture.thumbnail }
     }
   }
-  return { ...archive, map: link(archive.map), pictures }
+  const comic = sampleComic(work, archive.objects, pictures, link)
+  return { ...archive, map: link(archive.map), pictures, ...(comic && { comic }) }
+}
+
+// A public plate is eligible only after the chapter and all of its cast
+// survive the same edition/reading-window projection as the source artwork.
+function sampleComic(work,objects,pictures,link) {
+  if(!work.sample || work.id!=='winter'||work.version!=='winter-1') return
+  const source=pictures.find(p=>p.placement==='north-bridge'&&p.chapter==='bells')
+  const cast=['ring','li','market','bridge','chestnut']
+  if(!source || !cast.every(id=>objects.some(o=>o.id===id))) return
+  const art=link(sampleArt.bells)
+  return {title:'停钟报时',author:work.author,chapter:source.chapter,placement:source.placement,
+    panels:[
+      {id:'corner',url:art,crop:'50% 0%',visual:'拐过街角，李维德低头看着怀里的钟',paragraph:6,links:['li','ring','bridge','market'],caption:winterBells.corner+'\n'+winterBells.again},
+      {id:'tower',url:art,crop:'50% 100%',visual:'卖栗子的老人隔着白汽望向塔楼',paragraph:8,links:['chestnut','ring','market'],dialogue:[{text:winterBells.vendor}]},
+    ]}
 }
 
 // An original draft may use only entries revealed before this chapter.

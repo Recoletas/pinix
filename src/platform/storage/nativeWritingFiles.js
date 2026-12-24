@@ -4,13 +4,13 @@ import { sha256HexOfBytes, utf8Bytes, fileFingerprint } from '../../services/sto
 import { bytesToBase64 } from '../files/mobileDocumentFiles'
 
 const folder = 'writing'
-const data = { directory: Directory.Data }
 const nameFor = (key) => sha256HexOfBytes(utf8Bytes(key))
 const snapshot = (name, seq) => folder + '/' + name + '-' + seq + '.json'
 const photoPath = (hash) => folder + '/image-' + hash
 
 // Immutable filenames let cold start compare revision numbers without decoding every chapter.
 export function nativeWritingFiles(fs = Filesystem) {
+  const data = { directory: Directory.Data }
   const versions = new Map()
   const photos = new Set()
   const unlink = (path) => fs.deleteFile({ ...data, path })

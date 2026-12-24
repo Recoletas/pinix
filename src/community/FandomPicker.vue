@@ -1,6 +1,6 @@
 <script setup>
+import InkIcon from './InkIcon.vue'
 import { computed, ref } from 'vue'
-import { Plus, X, Search } from 'lucide-vue-next'
 import { fandomKey, matchesFandom } from '../../community/fandoms.mjs'
 import { directory, blockedCircle, circleTerms } from './fandomDirectory'
 const names = defineModel({ type: Array, default: () => [] })
@@ -25,7 +25,7 @@ function add(values) {
   <div class="circle-picker">
     <button class="row" type="button" @click="choosing = !choosing" :aria-expanded="choosing">
       <span>所属同人圈</span><small>{{ names.length ? '添加联动 IP' : '可选，支持多部作品' }}</small
-      ><Plus />
+      ><InkIcon name="plus" />
     </button>
     <div class="selection" v-if="names.length">
       <button
@@ -35,12 +35,12 @@ function add(values) {
         type="button"
         @click="names = names.filter((n) => n !== name)"
       >
-        {{ name }}<X v-if="!inherited.includes(name) && (!required || names.length > 1)" />
+        {{ name }}<InkIcon name="x" v-if="!inherited.includes(name) && (!required || names.length > 1)" />
       </button>
     </div>
     <template v-if="choosing">
       <label class="searchbox"
-        ><Search /><input
+        ><InkIcon name="magnifying-glass" /><input
           type="search"
           v-model.trim="term"
           aria-label="搜索或填写 IP"
@@ -62,7 +62,7 @@ function add(values) {
           type="button"
           @click="add(candidate)"
         >
-          <Plus />{{ candidate.join(' × ') }}
+          <InkIcon name="plus" />{{ candidate.join(' × ') }}
         </button>
       </div>
     </template>

@@ -1,6 +1,6 @@
 <script setup>
+import InkIcon from '../InkIcon.vue'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
-import { Search, X, BookmarkMinus } from 'lucide-vue-next'
 import { chapterAt, percent } from '../../services/reading/deviceBooks'
 const props = defineProps({
   mode: String,
@@ -87,8 +87,8 @@ onBeforeUnmount(() => task?.abort())
         v-model="term"
         @input="mode === 'find' && reset()"
       />
-      <button v-if="mode === 'find'" class="link" aria-label="搜索本书"><Search /></button>
-      <button v-else type="button" aria-label="清空筛选" @click="term = ''"><X /></button>
+      <button v-if="mode === 'find'" class="link" aria-label="搜索本书"><InkIcon name="magnifying-glass" /></button>
+      <button v-else type="button" aria-label="清空筛选" @click="term = ''"><InkIcon name="x" /></button>
     </form>
     <p class="quiet" v-if="!entries.length">
       {{
@@ -117,7 +117,7 @@ onBeforeUnmount(() => task?.abort())
         <span>{{ row.title || row.snippet || row.before || '书签' }}</span>
       </button>
       <button v-if="mode === 'marks'" class="quiet" aria-label="移除书签" @click="emit('mark', row)">
-        <BookmarkMinus />
+        <InkIcon name="bookmark" />
       </button>
     </div>
     <button v-if="more" class="link" :disabled="scanning" @click="search(true)">继续查找</button>

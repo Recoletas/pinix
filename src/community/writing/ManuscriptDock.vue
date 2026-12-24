@@ -1,6 +1,7 @@
 <script setup>
 import { computed, defineAsyncComponent, nextTick, reactive, ref, watch, watchEffect } from 'vue'
 import { diffChars } from 'diff'
+import ProposedText from './ProposedText.vue'
 import { useManuscriptTrial } from './useManuscriptTrial'
 import { useDiscussion } from './useDiscussion'
 import { modelLabel } from '../useWritingModels'
@@ -311,7 +312,8 @@ watchEffect(
   },
   { flush: 'post' },
 )
-defineExpose({ fold, goBack, hasWork, busy, panel, applying: trial.applying })
+const revision = computed(() => showResult.value && canApply.value && changes.value)
+defineExpose({ fold, goBack, hasWork, busy, panel, applying: trial.applying, revision })
 </script>
 <template>
   <section v-show="open" aria-label="随文助手" class="manuscript-dock" @keydown.esc.prevent.stop="goBack">
@@ -321,13 +323,7 @@ defineExpose({ fold, goBack, hasWork, busy, panel, applying: trial.applying })
     </div>
     <p v-if="problem" class="dock-warning" role="alert">{{ problem }}</p>
     <p v-if="showResult" ref="output" class="dock-reply" :class="{ condensed: short }" aria-live="polite">
-      <template v-if="changes">
-        <template v-for="(part, i) in changes" :key="i"
-          ><del v-if="part.removed">{{ part.value }}</del
-          ><ins v-else-if="part.added">{{ part.value }}</ins
-          ><template v-else>{{ part.value }}</template></template
-        >
-      </template>
+      <ProposedText v-if="changes" :parts="changes" />
       <template v-else>{{ reply }}</template>
     </p>
     <div v-if="busy" class="inline-actions">
@@ -335,6 +331,11 @@ defineExpose({ fold, goBack, hasWork, busy, panel, applying: trial.applying })
       <span class="spacer" role="status">{{
         session.applying ? '正在保存…' : session.status || '正在回复…'
       }}</span>
+      <button
+        v-if="session.sending && ask && session.lookup && !chat.frame"
+        class="link"
+        @click="session.lookup = false"
+      >关闭查书</button>
       <button v-if="session.sending" aria-label="停止回复" @click="session.stop">
         <InkIcon name="square" />
       </button>
@@ -715,16 +716,6 @@ defineExpose({ fold, goBack, hasWork, busy, panel, applying: trial.applying })
 }
 .question span {
   flex: 1;
-}
-.dock-reply del {
-  color: var(--text-secondary);
-  text-decoration: line-through;
-}
-.dock-reply ins {
-  text-decoration: underline;
-  text-underline-offset: 3px;
-  background: var(--accent-light);
-  font-weight: 540;
 }
 @media (max-width: 354px) {
   .intents .grow {

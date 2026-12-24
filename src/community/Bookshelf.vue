@@ -4,26 +4,6 @@ import { useRouter } from 'vue-router'
 import InkIcon from './InkIcon.vue'
 import { PullRefresh } from 'vant'
 import {
-  ArrowDownAZ,
-  Bell,
-  BookOpen,
-  Bookmark,
-  Check,
-  ChevronDown,
-  CircleUserRound,
-  Clock3,
-  Ellipsis,
-  Folder,
-  FileInput,
-  HardDrive,
-  LayoutGrid,
-  List,
-  ListChecks,
-  Search,
-  Settings,
-  X,
-} from 'lucide-vue-next'
-import {
   data,
   fromProgress,
   latestPosition,
@@ -165,7 +145,7 @@ watch([local, query, () => props.tab, () => options.shelfByTitle], () => {
     <header class="bar">
       <h1 v-if="!searching">{{ title }}</h1>
       <label v-else class="searchbox">
-        <Search /><input
+        <InkIcon name="magnifying-glass" /><input
           type="search"
           placeholder="书名、作者"
           aria-label="查找架上图书"
@@ -179,7 +159,6 @@ watch([local, query, () => props.tab, () => options.shelfByTitle], () => {
         <button :aria-label="searching ? '结束搜索' : '搜索书架'" @click="find">
           <InkIcon :name="searching ? 'x' : 'magnifying-glass'" />
         </button>
-
       </template>
       <DeviceShelf ref="localShelf" @items="localBooks" />
       <button
@@ -192,34 +171,34 @@ watch([local, query, () => props.tab, () => options.shelfByTitle], () => {
       </button>
       <InkMenu v-if="!searching && !managing" label="书架选项">
         <router-link :to="saved ? '/shelf' : '/shelf?tab=收藏'">
-          <BookOpen v-if="saved" /><Bookmark v-else />{{ saved ? '回到书架' : '收藏' }}
+          <InkIcon name="book-open" v-if="saved" /><InkIcon name="bookmark" v-else />{{ saved ? '回到书架' : '收藏' }}
         </router-link>
-        <router-link to="/shelf?tab=合集"><Folder />合集</router-link>
+        <router-link to="/shelf?tab=合集"><InkIcon name="folder" />合集</router-link>
         <button v-if="!saved && onDevice.length" @click="local = !local">
-          <HardDrive />仅本机<Check class="checked" v-if="local" />
+          <InkIcon name="hard-drive" />仅本机<InkIcon name="check" class="checked" v-if="local" />
         </button>
         <hr />
         <button @click="toggle('shelfByTitle')">
-          <Clock3 v-if="options.shelfByTitle" /><ArrowDownAZ v-else />
+          <InkIcon name="clock" v-if="options.shelfByTitle" /><InkIcon name="sort-ascending" v-else />
           {{ options.shelfByTitle ? '按最近阅读排序' : '按书名排序' }}
         </button>
         <button @click="toggle('shelfList')">
-          <LayoutGrid v-if="list" /><List v-else />{{ list ? '切换为网格' : '切换为列表' }}
+          <InkIcon name="squares-four" v-if="list" /><InkIcon name="list" v-else />{{ list ? '切换为网格' : '切换为列表' }}
         </button>
-        <button v-if="books.length" @click="managing = true"><ListChecks />管理书籍</button>
+        <button v-if="books.length" @click="managing = true"><InkIcon name="list-checks" />管理书籍</button>
         <hr />
         <button v-if="!preview" @click="me ? router.push('/profile/' + me.id) : signedIn()">
-          <CircleUserRound />{{ me?.name || '登录' }}
+          <InkIcon name="user-circle" />{{ me?.name || '登录' }}
         </button>
         <button v-if="!preview" @click="signedIn() && router.push('/messages')">
-          <Bell />消息<span v-if="unread">({{ unread }})</span>
+          <InkIcon name="bell" />消息<span v-if="unread">({{ unread }})</span>
         </button>
-        <router-link to="/settings"><Settings />偏好与账号</router-link>
+        <router-link to="/settings"><InkIcon name="gear-six" />偏好与账号</router-link>
       </InkMenu>
     </header>
     <nav v-if="local || saved || temporary || ui.problem" class="active">
-      <router-link v-if="saved" to="/shelf"><X />收藏</router-link>
-      <button v-if="local" @click="local = false">仅本机<X /></button>
+      <router-link v-if="saved" to="/shelf"><InkIcon name="x" />收藏</router-link>
+      <button v-if="local" @click="local = false">仅本机<InkIcon name="x" /></button>
       <router-link v-if="temporary" to="/settings">临时阅读 · 返回日常书架</router-link>
       <button v-if="ui.problem && !local" @click="reload">社区未连接 · 重试</button>
     </nav>
@@ -254,7 +233,7 @@ watch([local, query, () => props.tab, () => options.shelfByTitle], () => {
             </span>
           </component>
           <button v-if="list && !managing" :aria-label="'管理《' + row.title + '》'" @click="manage(row)">
-            <Ellipsis />
+            <InkIcon name="dots-three" />
           </button>
         </div>
       </section>
@@ -262,13 +241,13 @@ watch([local, query, () => props.tab, () => options.shelfByTitle], () => {
         <div v-if="query" class="empty">没有找到这本书</div>
         <div v-else-if="saved" class="empty">
           还没有收藏的作品
-          <router-link class="find" to="/"><BookOpen />去找书</router-link>
+          <router-link class="find" to="/"><InkIcon name="book-open" />去找书</router-link>
         </div>
         <section v-else class="start">
-          <button class="action" @click="localShelf.open()"><FileInput />导入本机书籍</button>
+          <button class="action" @click="localShelf.open()"><InkIcon name="file-arrow-up" />导入本机书籍</button>
           <div class="row">
             <h2 v-if="samples.length">试读</h2>
-            <router-link class="find" to="/"><BookOpen />去找书</router-link>
+            <router-link class="find" to="/"><InkIcon name="book-open" />去找书</router-link>
           </div>
           <div class="books" v-if="samples.length">
             <router-link v-for="w in samples" :key="w.id" :to="startReading(w).link">
@@ -281,7 +260,7 @@ watch([local, query, () => props.tab, () => options.shelfByTitle], () => {
         </section>
       </template>
       <button v-if="limit < results.length" class="listing quiet" @click="limit += 24">
-        更多书籍<ChevronDown />
+        更多书籍<InkIcon name="caret-down" />
       </button>
     </PullRefresh>
   </main>
@@ -334,6 +313,7 @@ watch([local, query, () => props.tab, () => options.shelfByTitle], () => {
   margin-top: 9px;
 }
 .caption strong {
+  overflow-wrap: anywhere;
   display: -webkit-box;
   text-wrap: balance;
   -webkit-box-orient: vertical;

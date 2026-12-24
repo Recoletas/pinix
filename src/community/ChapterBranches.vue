@@ -1,6 +1,6 @@
 <script setup>
+import InkIcon from './InkIcon.vue'
 import { computed, ref } from 'vue'
-import { ArrowRight } from 'lucide-vue-next'
 import { data, readLink } from './state'
 import { authorship, kinds } from '../../community/content.mjs'
 import { plots } from '../../community/discovery.mjs'
@@ -48,7 +48,7 @@ function destination(item) {
           }}<template v-if="item.ai !== 'human'"> · {{ authorship[item.ai] }}</template></small
         >
       </div>
-      <h2>{{ item.title }} <ArrowRight :size="18" /></h2>
+      <h2>{{ item.title }} <InkIcon name="arrow-right" :size="18" /></h2>
       <p>{{ item.excerpt }}</p>
     </router-link>
     <button class="link" v-if="siblings.length > 3" @click="expanded = !expanded">

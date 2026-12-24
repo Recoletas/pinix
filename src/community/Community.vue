@@ -3,14 +3,6 @@ import { computed, ref, watch, onMounted, onBeforeUnmount } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Popup, Loading } from 'vant'
 import {
-  Search,
-  Bell,
-  Settings,
-  ChevronLeft,
-  X,
-  CircleUserRound,
-} from 'lucide-vue-next'
-import {
   ui,
   data,
   me,
@@ -153,20 +145,20 @@ function messages() {
           ><img src="/pinax-icon-192.png" width="25" height="25" alt="" />Pinix</router-link
         >
         <div class="spacer"></div>
-        <button aria-label="搜索" @click="router.push('/search')"><Search /></button>
+        <button aria-label="搜索" @click="router.push('/search')"><InkIcon name="magnifying-glass" /></button>
         <button v-if="!preview" aria-label="消息" class="bell" @click="messages">
-          <Bell /><i v-if="unread" />
+          <InkIcon name="bell" /><i v-if="unread" />
         </button>
         <button aria-label="偏好与账号" @click="router.push('/settings')">
-          <CircleUserRound />
+          <InkIcon name="user-circle" />
         </button>
       </template>
       <template v-else>
-        <button aria-label="返回" @click="back()"><ChevronLeft /></button>
+        <button aria-label="返回" @click="back()"><InkIcon name="caret-left" /></button>
         <strong>{{ route.name === 'fandom' ? '同人圈' : titles[route.path] || '个人主页' }}</strong>
         <div class="spacer"></div>
         <button v-if="me && route.path.startsWith('/profile/')" @click="router.push('/settings')">
-          <Settings />
+          <InkIcon name="gear-six" />
         </button>
       </template>
     </header>
@@ -211,7 +203,7 @@ function messages() {
       <form v-if="shownPanel === 'account'" class="sheet stack" @submit.prevent="authenticate">
         <header>
           <h2>{{ ui.authMode === 'join' ? '创建账号' : '登录 Pinix' }}</h2>
-          <button type="button" aria-label="关闭" @click="ui.panel = ''"><X /></button>
+          <button type="button" aria-label="关闭" @click="ui.panel = ''"><InkIcon name="x" /></button>
         </header>
         <input
           v-if="ui.authMode === 'join'"

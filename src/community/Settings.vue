@@ -1,7 +1,7 @@
 <script setup>
+import InkIcon from './InkIcon.vue'
 import { computed, defineAsyncComponent, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { ChevronRight, ChevronLeft, MessageSquareText, BookOpen, PenLine, Orbit, X, ShieldCheck } from 'lucide-vue-next'
 import { showConfirmDialog } from 'vant'
 import {
   me,
@@ -130,7 +130,7 @@ function labelOf({ type, id }) {
       <button v-else-if="!preview" class="action" @click="ui.panel = 'account'">登录</button>
     </section>
     <section class="section stack" @change="saveOptions">
-      <h3><BookOpen /> 阅读</h3>
+      <h3><InkIcon name="book-open" /> 阅读</h3>
       <label class="row"
         >外观<select v-model="options.theme" class="simple">
           <option value="auto">跟随系统</option>
@@ -161,18 +161,18 @@ function labelOf({ type, id }) {
     </section>
     <section class="section">
       <button class="open-models" @click="modelSheet = true">
-        <MessageSquareText />助手模型<ChevronRight />
+        <InkIcon name="chat-text" />助手模型<InkIcon name="caret-right" />
       </button>
       <Sheet :show="modelSheet" :title="modelMenu?.title || '助手模型'" :go-back="modelMenu?.back" @close="modelSheet = false">
         <template v-if="modelMenu?.back" #leading>
-          <button aria-label="上一级" @click="modelMenu.back"><ChevronLeft /></button>
+          <button aria-label="上一级" @click="modelMenu.back"><InkIcon name="caret-left" /></button>
         </template>
         <AssistantModels v-if="modelSheet" ref="modelMenu" @close="modelSheet = false" />
       </Sheet>
     </section>
     <template v-if="me">
       <details class="section">
-        <summary><PenLine /> 创作偏好</summary>
+        <summary><InkIcon name="pencil-line" /> 创作偏好</summary>
         <form class="stack" @submit.prevent="update({ creating: { style, pov } })">
           <label>常用视角<input v-model.trim="pov" maxlength="50" placeholder="例如第三人称限知" /></label>
           <label
@@ -192,7 +192,7 @@ function labelOf({ type, id }) {
         </form>
       </details>
       <details v-if="worlds.length" class="section">
-        <summary><Orbit /> 世界偏好</summary>
+        <summary><InkIcon name="planet" /> 世界偏好</summary>
         <form
           class="stack"
           @submit.prevent="update({ worlds: { ...prefs.worlds, [world]: tagList(worldTags) } })"
@@ -205,7 +205,7 @@ function labelOf({ type, id }) {
         </form>
       </details>
       <section class="section stack">
-        <h3><ShieldCheck /> 推荐与隐私</h3>
+        <h3><InkIcon name="shield-check" /> 推荐与隐私</h3>
         <label class="row"
           >暂停偏好学习<input type="checkbox" :checked="prefs.paused" @change="handle($event, 'paused')"
         /></label>
@@ -232,7 +232,7 @@ function labelOf({ type, id }) {
         <details v-if="Object.keys(prefs.learned || {}).length">
           <summary>从喜欢和收藏中学到的标签</summary>
           <div v-for="(_, t) in prefs.learned" :key="t" class="row">
-            {{ t }}<button :aria-label="'忘记' + t" @click="update({ forget: t })"><X /></button>
+            {{ t }}<button :aria-label="'忘记' + t" @click="update({ forget: t })"><InkIcon name="x" /></button>
           </div>
         </details>
         <details v-if="data.blocks.length">
@@ -259,7 +259,7 @@ function labelOf({ type, id }) {
           ><button class="quiet" @click="erase">清空阅读进度</button>
         </div>
         <router-link class="row" to="/messages?tab=管理" v-if="me.moderator"
-          >社区审核<ChevronRight
+          >社区审核<InkIcon name="caret-right"
         /></router-link>
       </section>
     </template>

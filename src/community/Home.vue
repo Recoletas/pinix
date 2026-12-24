@@ -1,16 +1,7 @@
 <script setup>
+import InkIcon from './InkIcon.vue'
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import {
-  ChevronLeft,
-  ChevronRight,
-  Search,
-  X,
-  SlidersHorizontal,
-  Plus,
-  RefreshCw,
-  Trash2,
-} from 'lucide-vue-next'
 import { PullRefresh, showConfirmDialog } from 'vant'
 import { data, me, refresh, ui, write, following, follow, send } from './state'
 import { localDraftSummaries, removeLocalDraft } from './useDraft'
@@ -219,14 +210,14 @@ function addFilter() {
         class="shelf-back"
         :to="tab === '合集' || selectedList ? '/shelf' : '/writing'"
         aria-label="返回"
-        ><ChevronLeft
+        ><InkIcon name="caret-left"
       /></router-link>
       <strong>{{ selectedList ? '合集' : tab === '创作' ? '已发布' : tab }}</strong>
     </header>
     <section v-if="search" class="section stack">
       <div class="row">
         <label class="searchbox"
-          ><Search /><input
+          ><InkIcon name="magnifying-glass" /><input
             v-model.trim="ui.search"
             autofocus
             type="search"
@@ -235,10 +226,10 @@ function addFilter() {
             @click="ui.search = ''"
             aria-label="清空"
           >
-            <X /></button
+            <InkIcon name="x" /></button
         ></label>
         <button aria-label="筛选" @click="expanded = !expanded" :aria-expanded="expanded">
-          <SlidersHorizontal />
+          <InkIcon name="sliders-horizontal" />
         </button>
       </div>
       <nav v-if="!ui.search && !expanded" class="browse" aria-label="浏览作品">
@@ -282,7 +273,7 @@ function addFilter() {
       <small>{{ results.length }} 项结果</small>
     </section>
     <header v-else-if="selectedList" class="section row">
-      <button @click="router.back()">{{ selectedList.title }} <X /></button>
+      <button @click="router.back()">{{ selectedList.title }} <InkIcon name="x" /></button>
       <button class="subtle" v-if="selectedList.owner !== me?.id" @click="follow('list', selectedList.id)">
         {{ following('list', selectedList.id) ? '已关注' : '关注合集' }}
       </button>
@@ -305,12 +296,12 @@ function addFilter() {
           <strong>{{ draft.title || '未命名' }}</strong
           ><small>{{ draft.dirty ? '本地待同步 ›' : '继续写 ›' }}</small>
         </button>
-        <button class="quiet" @click="removeDraft(draft)" aria-label="删除草稿"><Trash2 /></button>
+        <button class="quiet" @click="removeDraft(draft)" aria-label="删除草稿"><InkIcon name="trash" /></button>
       </div>
       <p v-if="!allDrafts.length" class="quiet">
         {{ me ? '未发布的草稿会保存在这里。' : '登录后可以跨设备继续写。' }}
       </p>
-      <button class="action" @click="write()"><Plus />新建草稿</button>
+      <button class="action" @click="write()"><InkIcon name="plus" />新建草稿</button>
     </section>
     <PullRefresh
       v-else
@@ -336,11 +327,11 @@ function addFilter() {
         <span v-if="search">没有匹配的作品</span>
         <span v-else>这里还没有内容</span>
         <button class="quiet" v-if="!search" @click="router.push('/worlds?tab=世界')">
-          逛逛世界 <ChevronRight />
+          逛逛世界 <InkIcon name="caret-right" />
         </button>
       </div>
       <button class="listing quiet" v-if="limit < results.length" @click="limit += 12">继续浏览</button>
-      <button v-else-if="results.length" class="listing quiet" @click="reload"><RefreshCw />刷新</button>
+      <button v-else-if="results.length" class="listing quiet" @click="reload"><InkIcon name="arrows-clockwise" />刷新</button>
     </PullRefresh>
   </main>
 </template>

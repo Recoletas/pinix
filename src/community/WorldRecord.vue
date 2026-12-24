@@ -1,9 +1,9 @@
 <script setup>
 import { computed, ref } from 'vue'
-import { ArrowRight, ChevronRight, Image as ImageIcon, MapPin } from 'lucide-vue-next'
 import { roles } from '../../community/content.mjs'
 import { options } from './state'
 import Cover from './Cover.vue'
+import InkIcon from './InkIcon.vue'
 import { connections, passageLink } from './worldScene'
 
 const props = defineProps({
@@ -13,7 +13,7 @@ const props = defineProps({
   sourceParagraph: Number,
   insideMap: Boolean,
 })
-defineEmits(['pick', 'map', 'gallery', 'origin'])
+defineEmits(['pick', 'map', 'gallery', 'origin', 'comic'])
 const info = computed(() => connections(props.archive, props.entry))
 const events = computed(() => info.value.links.filter((o) => o.kind === 'event'))
 const people = (ids) => props.archive.objects.filter((o) => o.kind === 'person' && ids.includes(o.id))
@@ -62,10 +62,10 @@ const passages = computed(() =>
     </div>
     <p class="description">{{ entry.text }}</p>
     <button v-if="entry.at && !passages.length" class="source" @click="$emit('origin', entry.at)">
-      出自〈{{ chapter(entry.at) || '原作' }}〉<ArrowRight />
+      出自〈{{ chapter(entry.at) || '原作' }}〉<InkIcon name="arrow-right" />
     </button>
     <section v-for="event in events" :key="event.id" class="event">
-      <button class="heading" @click="$emit('pick', event.id)">{{ event.name }}<ChevronRight /></button>
+      <button class="heading" @click="$emit('pick', event.id)">{{ event.name }}<InkIcon name="caret-right" /></button>
       <p>{{ event.text }}</p>
       <div class="links">
         <button
@@ -73,7 +73,7 @@ const passages = computed(() =>
           :key="actor.id"
           @click="$emit('pick', actor.id)"
         >
-          {{ actor.name }}<ChevronRight />
+          {{ actor.name }}<InkIcon name="caret-right" />
         </button>
         <button v-if="event.at" class="source" @click="$emit('origin', event.at)">
           出自〈{{ chapter(event.at) || '原作' }}〉
@@ -82,9 +82,10 @@ const passages = computed(() =>
     </section>
     <div v-if="!options.pure" class="links">
       <button v-if="!insideMap && archive.map && Number.isFinite(entry.x)" @click="$emit('map', entry.id)">
-        <MapPin />在地图看
+        <InkIcon name="map-pin" />在地图看
       </button>
-      <button v-if="info.pictures.length" @click="$emit('gallery', entry.id)"><ImageIcon />相关插图</button>
+      <button v-if="info.pictures.length" @click="$emit('gallery', entry.id)"><InkIcon name="image" />相关插图</button>
+      <button v-if="archive.comic?.panels.some(p=>p.links.includes(entry.id))" @click="$emit('comic',entry.id)"><InkIcon name="rows"/>漫画</button>
     </div>
     <div v-if="info.facts.length" class="ruled">
       <header class="row">
@@ -97,13 +98,13 @@ const passages = computed(() =>
         <p>{{ archive.objects.find((o) => o.id === fact.subject)?.name }} · {{ fact.text }}</p>
         <small v-if="knows(fact)">知情人 {{ knows(fact) }}</small>
         <button v-if="fact.at" class="source" @click="$emit('origin', fact.at)">
-          出自〈{{ chapter(fact.at) || '原作' }}〉<ArrowRight />
+          出自〈{{ chapter(fact.at) || '原作' }}〉<InkIcon name="arrow-right" />
         </button>
       </div>
     </div>
     <div v-for="place of locations" :key="place.id" class="location row ruled">
       <button @click="$emit(place.pin ? 'map' : 'pick', place.id)">
-        <MapPin v-if="place.pin" />{{ place.name }}<ChevronRight />
+        <InkIcon name="map-pin" v-if="place.pin" />{{ place.name }}<InkIcon name="caret-right" />
       </button>
       <button v-if="place.image" class="see-art" @click="$emit('gallery', place.id)">
         <Cover :source="place.image.thumbnail" />地点插图
@@ -111,7 +112,7 @@ const passages = computed(() =>
     </div>
     <div v-if="neighbors.length" class="links ruled">
       <button v-for="other in neighbors" :key="other.id" @click="$emit('pick', other.id)">
-        {{ other.name }}<ChevronRight />
+        {{ other.name }}<InkIcon name="caret-right" />
       </button>
     </div>
     <section v-if="passages.length" class="ruled">
@@ -124,7 +125,7 @@ const passages = computed(() =>
         @click.prevent="$emit('origin', p.chapter, p.paragraph)"
       >
         {{ p.quote }}
-        <small>{{ chapter(p.chapter) }} · 第 {{ p.paragraph + 1 }} 段 <ArrowRight /></small>
+        <small>{{ chapter(p.chapter) }} · 第 {{ p.paragraph + 1 }} 段 <InkIcon name="arrow-right" /></small>
       </a>
     </section>
     <p v-if="entry.visual" class="muted">{{ entry.visual }}</p>

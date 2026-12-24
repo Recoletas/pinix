@@ -8,6 +8,16 @@
 
 两条路径共用 `community/authoringTurn.mjs`、`manuscriptPrompts.mjs` 与 `modelProtocol.mjs`。工具声明在 `community/bookTools.mjs`。经「查本书」授权，`bookLookup.js` 通过 Core 的工具循环在设备执行检索。上文只读到当前章，引文带原稿版本和位置。授权、密钥、检索索引与查书详情不写入私稿备份。
 
+## 私人画页与公开插页
+
+| 数据 | 所有者与读写路径 |
+| --- | --- |
+| 两格私稿 | `writing/ComicDesk.vue` 共用 `useComicPage.js`。`comicDrafts.js` 通过 Core 的 `createComicPageRepository` 校验页和格，`privateLibrary.editComic` 在本书私稿事务内检查版本并提交。切格改变 `cursor.panelId`，换序保留格的 ID。书可以没有章节。 |
+| 出处与原图 | 每格的 `links` 保留条目、原段和图片引用。选中的图、裁切与对白属于格。图片按指纹复用，归已有的图片存储。`privateArchive.js` 在包含画页时写出第 4 版，本机读取仍支持第 1 至 3 版。 |
+| 分镜和单格试画 | `ShotPicker.vue` 经过当前文本模型和 Core 的分镜解析，只在确认两个镜头时建页。`PanelSketch.vue` 沿用 `useVisualJobs`，按账号、书、页和格定位结果，作者选择候选后才改变当前画面。 |
+| 单格对照 | 编辑与整页使用相同的 2∶1 横幅。`sceneSketch.js` 按作者选定的上、中、下取景缩图。任务按图片指纹和取景区分参考，原件不裁。当前画面的回执只在组件里关联截图，重开不把新取景与旧回答拼在一起。 |
+| 试读画页 | `community/sampleArt.mjs` 提供画面与文字，`community/content.mjs` 记录两格的段号。`community/content.mjs` 在对应发布版的原插画和人物可见时返回 `sampleComic`。人物、地图、图册和事件引用同页，`ComicStrips.vue` 按格显示，打开原句沿用书内段号。 |
+
 ## 世界入口与回访
 
 `src/community/main.js` 将 `/worlds`、`/world/:id/:object?` 与 `/fandom/:name` 交给 `ReadingMoments.vue`。公开作品、私人档案、圈子共用 `WorldHeader.vue` 与 `WorldPicker.vue`。查书、人物、关系、主题和同人圈的旧目录链接由 `/search` 接收。

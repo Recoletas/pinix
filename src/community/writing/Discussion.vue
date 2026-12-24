@@ -1,23 +1,6 @@
 <script setup>
+import InkIcon from '../InkIcon.vue'
 import { computed, defineAsyncComponent, inject, nextTick, ref, watch } from 'vue'
-import {
-  ArrowUp,
-  BookMarked,
-  ChevronDown,
-  Plus,
-  Ellipsis,
-  BookOpen,
-  ChevronRight,
-  Copy,
-  ImagePlus,
-  Palette,
-  NotebookPen,
-  PenLine,
-  Search,
-  Square,
-  Trash2,
-  X,
-} from 'lucide-vue-next'
 import { ImagePreview } from 'vant'
 import { notice, preview, me } from '../state'
 import { previewFrame } from '../../services/writing/sceneSketch'
@@ -228,15 +211,15 @@ watch([messages, pending, section], async ([turns, running], [previous, wasSendi
       @close="section = ''"
     />
     <div v-else-if="section === 'add'" class="chat-context attachment-menu">
-      <button v-if="chapter" @click="sketch('draw')"><Palette />{{ include ? '画这一场' : '试画' }}</button>
-      <button v-if="chapter" @click="sketch('write')"><PenLine />看图试写</button>
+      <button v-if="chapter" @click="sketch('draw')"><InkIcon name="palette" />{{ include ? '画这一场' : '试画' }}</button>
+      <button v-if="chapter" @click="sketch('write')"><InkIcon name="pencil-line" />看图试写</button>
       <button v-if="session.models.catalog?.methods?.length" @click="openMethods">
-        <BookMarked />写作方法<ChevronRight />
+        <InkIcon name="book-bookmark" />写作方法<InkIcon name="caret-right" />
       </button>
       <div v-if="messages.length && $slots.shortcuts" class="writing-shortcuts" @click="section = ''">
         <slot name="shortcuts" />
       </div>
-      <button v-if="messages.length" @click="clear"><Trash2 />清空对话</button>
+      <button v-if="messages.length" @click="clear"><InkIcon name="trash" />清空对话</button>
     </div>
     <div v-else-if="section === 'methods'" class="chat-context method-list">
       <button v-for="item in session.models.catalog.methods" :key="item.label" @click="method(item.label)">
@@ -275,15 +258,15 @@ watch([messages, pending, section], async ([turns, running], [previous, wasSendi
       <div class="row material-actions">
         <strong v-if="!referencesOnly">本次引用</strong>
         <button v-if="original" class="link" @click="section = 'find'">
-          <Search />{{ quote ? '更换引文' : '查前文' }}
+          <InkIcon name="magnifying-glass" />{{ quote ? '更换引文' : '查前文' }}
         </button>
-        <button v-if="chapter?.photos.length" @click="section = 'pictures'"><ImagePlus />图片</button>
+        <button v-if="chapter?.photos.length" @click="section = 'pictures'"><InkIcon name="image-square" />图片</button>
         <FramePicker v-else :disabled="processing" @frame="attach" @working="processing = $event" />
         <span class="spacer" />
         <button class="link" @click="section = ''">完成</button>
       </div>
       <label v-if="session.scope && !frame">
-        <input type="checkbox" aria-label="查本书" v-model="lookup" :disabled="sending" />
+        <input type="checkbox" aria-label="查本书" v-model="lookup" :disabled="sending && !lookup" />
         <span
           >查本书<small
             >允许
@@ -318,7 +301,7 @@ watch([messages, pending, section], async ([turns, running], [previous, wasSendi
         >
       </label>
       <button v-if="frame" class="frame-reference" @click="frame = ''" aria-label="移除附图">
-        <img :src="frame" alt="本次附图" width="48" /> 移除附图 <X />
+        <img :src="frame" alt="本次附图" width="48" /> 移除附图 <InkIcon name="x" />
       </button>
       <label v-for="(source, i) in session.evidence?.sources" :key="i">
         <input
@@ -344,7 +327,7 @@ watch([messages, pending, section], async ([turns, running], [previous, wasSendi
     <template v-else>
       <div v-if="messages.length || pending" class="thread" ref="feed" role="log" aria-label="当前对话">
         <article class="reply" v-for="turn in messages" :key="turn.id">
-          <p class="question"><ImagePlus v-if="turn.image" />{{ turn.question }}</p>
+          <p class="question"><InkIcon name="image-square" v-if="turn.image" />{{ turn.question }}</p>
           <p class="answer">{{ turn.answer }}</p>
           <TurnDetails
             v-if="lookups?.get(turn.id)"
@@ -356,19 +339,19 @@ watch([messages, pending, section], async ([turns, running], [previous, wasSendi
             <details class="turn-meta">
               <summary>
                 <span>{{ answerModel(turn) }}</span
-                ><ChevronDown />
+                ><InkIcon name="caret-down" />
               </summary>
               <small>{{ turn.model }}</small>
               <TurnDetails :turn="turn" />
               <small v-if="turn.inputChars">输入 {{ turn.inputChars.toLocaleString() }} 字符</small>
               <small v-if="turn.elapsedMs">{{ (turn.elapsedMs / 1000).toFixed(1) }} 秒</small>
             </details>
-            <button @click="copy(turn.answer)" aria-label="复制回复"><Copy /></button>
+            <button @click="copy(turn.answer)" aria-label="复制回复"><InkIcon name="copy" /></button>
             <button v-if="chapter" :disabled="sending" @click="sketch('draw', turn.answer)">
-              <ImagePlus />试画
+              <InkIcon name="image-square" />试画
             </button>
             <button v-if="!conversation" :disabled="sending" @click="edit(turn.answer)">
-              <NotebookPen />{{ standalone ? '存为速记' : '插入' }}
+              <InkIcon name="note-pencil" />{{ standalone ? '存为速记' : '插入' }}
             </button>
           </div>
         </article>
@@ -388,10 +371,10 @@ watch([messages, pending, section], async ([turns, running], [previous, wasSendi
         <h3>{{ frame ? '想了解画面里的什么？' : '接下来，想写什么？' }}</h3>
         <div v-if="!frame && standalone">
           <button v-if="session.models.catalog?.methods?.length" @click="openMethods">
-            <BookMarked />写作方法
+            <InkIcon name="book-bookmark" />写作方法
           </button>
-          <button @click="sketch('write')"><PenLine />看图试写</button>
-          <button @click="sketch('draw')"><Palette />试画</button>
+          <button @click="sketch('write')"><InkIcon name="pencil-line" />看图试写</button>
+          <button @click="sketch('draw')"><InkIcon name="palette" />试画</button>
         </div>
       </div>
       <div class="chat-footer">
@@ -407,17 +390,17 @@ watch([messages, pending, section], async ([turns, running], [previous, wasSendi
           class="chat-refs"
         >
           <button v-if="picked.length" @click="picked = []" :disabled="sending">
-            设定 {{ picked.length }} <X />
+            设定 {{ picked.length }} <InkIcon name="x" />
           </button>
           <button v-if="carry && history.length" @click="carry = false" :disabled="sending">
-            {{ history.length }} 轮问答 <X />
+            {{ history.length }} 轮问答 <InkIcon name="x" />
           </button>
           <template v-if="frame">
             <button @click="previewOpen = true" aria-label="查看本次图片" :disabled="sending">
               <img :src="frame" alt="" />
             </button>
             <button class="detach" @click="frame = ''" aria-label="移除本次图片" :disabled="sending">
-              <X />
+              <InkIcon name="x" />
             </button>
             <ImagePreview
               v-if="previewOpen"
@@ -430,14 +413,14 @@ watch([messages, pending, section], async ([turns, running], [previous, wasSendi
             />
           </template>
           <button v-if="include && messages.length" :disabled="sending" @click="include = false">
-            <BookOpen />{{ session.hasSelection ? '选段' : '当前段' }}<X />
+            <InkIcon name="book-open" />{{ session.hasSelection ? '选段' : '当前段' }}<InkIcon name="x" />
           </button>
           <button v-if="attached.length" :disabled="sending" @click="attached = []">
-            {{ attached.length === 2 ? '上下文' : attached[0] === 'before' ? '上文' : '下文' }}<X />
+            {{ attached.length === 2 ? '上下文' : attached[0] === 'before' ? '上文' : '下文' }}<InkIcon name="x" />
           </button>
           <button v-if="quote" :disabled="sending" @click="quote = null">
             <span>{{ quote.title }}</span
-            ><X />
+            ><InkIcon name="x" />
           </button>
         </div>
         <div v-if="$slots.shortcuts && !pending && !messages.length" class="writing-shortcuts">
@@ -481,7 +464,7 @@ watch([messages, pending, section], async ([turns, running], [previous, wasSendi
               :disabled="sending"
               @click="section = 'materials'"
             >
-              <Plus />
+              <InkIcon name="plus" />
             </button>
             <button
               v-if="chapter || messages.length || session.models.catalog?.methods?.length"
@@ -490,7 +473,7 @@ watch([messages, pending, section], async ([turns, running], [previous, wasSendi
               :disabled="sending"
               @click="section = 'add'"
             >
-              <Ellipsis />
+              <InkIcon name="dots-three" />
             </button>
             <button
               type="button"
@@ -500,7 +483,7 @@ watch([messages, pending, section], async ([turns, running], [previous, wasSendi
               @click="section = 'models'"
             >
               <span>{{ modelLabel(model) || (session.preparing ? '正在连接' : '选择模型') }}</span
-              ><ChevronDown />
+              ><InkIcon name="caret-down" />
             </button>
             <button
               v-if="session.sending"
@@ -509,7 +492,7 @@ watch([messages, pending, section], async ([turns, running], [previous, wasSendi
               aria-label="停止回复"
               @click="session.stop"
             >
-              <Square />
+              <InkIcon name="square" />
             </button>
             <router-link
               v-else-if="preview && !session.quota?.personal"
@@ -527,7 +510,7 @@ watch([messages, pending, section], async ([turns, running], [previous, wasSendi
               {{ me ? '重试' : '登录' }}
             </button>
             <button v-else type="submit" class="dispatch" :disabled="!allowed" aria-label="发送提问">
-              <ArrowUp />
+              <InkIcon name="arrow-up" />
             </button>
           </div>
         </form>

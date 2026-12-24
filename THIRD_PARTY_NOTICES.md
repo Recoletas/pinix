@@ -129,6 +129,7 @@ Capacitor CLI 8.5.2 是开发依赖，不进入 Web 运行时。移动依赖版�
 | 资产 | 位置 | 分类 | 状态 |
 |---|---|---|---|
 | pinax-cover-fold.png | `public/` | 默认封面美术 | 2026-09-16 使用内置 imagegen 生成；非商业参考截图提取，提示词与用途见 `docs/engineering/home-workspace-design.md` |
+| winter-bells.webp | `public/` | 《一封退信》两格漫画 | 2026-12-24 使用内置图像生成工具，仅取公开试读情节。[制作说明与提示词](docs/community-development.md#winter-bells) |
 | [Noto Sans CJK SC Regular 2.004](https://github.com/notofonts/noto-cjk/tree/main/Sans) 标点子集 | `src/assets/fonts/PinixPunctuation.woff2` | 字体 | © 2014–2021 Adobe，SIL OFL 1.1。使用 [chws-tool](https://github.com/googlefonts/chws_tool) 增加相邻标点间距规则。完整许可随包放在 `public/third-party/NotoSansCJKsc-OFL.txt`。 |
 | [LXGW WenKai（霞鹜文楷）v1.522](https://github.com/lxgw/LxgwWenKai/releases/tag/v1.522) 子集 | `src/assets/fonts/LXGWWenKai-Regular.woff2`、`prototype/reading/LXGWWenKai-Titles.ttf` | 字体 | 已登记：SIL OFL 1.1，`src/assets/fonts/OFL.txt` 为完整许可文本 |
 | authoring-image-style-presets.webp | `src/assets/media/` | 美术（随应用分发） | **unknown**：AI 生成图，生成工具与可授权性未登记 |

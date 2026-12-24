@@ -1,8 +1,8 @@
 <script setup>
+import InkIcon from './InkIcon.vue'
 import { ref, onMounted } from 'vue'
 import PictureAnchor from './PictureAnchor.vue'
 import { placePicture } from '@pinax/core/contracts/communityPictures'
-import { Plus, X } from 'lucide-vue-next'
 const draft = defineModel('draft', { type: Object, required: true })
 const props = defineProps({
   spotlight: String,
@@ -63,7 +63,7 @@ function move(i, direction) {
             @change="$emit('upload', $event, key)"
         /></label>
         <button v-if="draft[key]" :aria-label="key === 'map' ? '移除地图' : '移除题图'" @click="clear(key)">
-          <X />
+          <InkIcon name="x" />
         </button>
       </div>
       <label v-if="draft.map"
@@ -109,7 +109,7 @@ function move(i, direction) {
             }
           "
         >
-          <X />
+          <InkIcon name="x" />
         </button>
       </div>
       <label
@@ -165,7 +165,7 @@ function move(i, direction) {
       >下一张插在「{{ picturePositions.get(chapter.id)?.[insertion]?.slice(0, 54) }}」之后</small
     >
     <label class="subtle"
-      ><Plus />{{ uploading ? '上传中…' : '添加配图'
+      ><InkIcon name="plus" />{{ uploading ? '上传中…' : '添加配图'
       }}<input
         type="file"
         multiple

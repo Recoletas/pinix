@@ -17,7 +17,7 @@ const props = defineProps({ models: Object, provider: Object })
 const emit = defineEmits(['saved', 'removed'])
 const owner = sessionScope()
 const existing = props.provider?.id ? props.provider : null
-const blank = (model = '', name = '') => ({ id: crypto.randomUUID(), model, name, favorite: true })
+const blank = (model = '') => ({ id: crypto.randomUUID(), model, name: '', favorite: true })
 const form = reactive(
   existing
     ? { ...existing, models: existing.models.map((m) => ({ ...m })) }
@@ -58,16 +58,17 @@ const originalUrl = existing && providerUrls(existing.baseUrl, existing.api).tex
 let controller
 function preset(minimax) {
   form.api = minimax ? messagesApi : chatApi
-  form.name = minimax ? 'MiniMax' : 'DeepSeek'
   form.baseUrl = minimax ? 'https://api.minimaxi.com/anthropic' : 'https://api.deepseek.com'
+  form.name = minimax ? 'MiniMax' : 'DeepSeek'
   selected.value = 0
   form.models = minimax
-    ? [blank('MiniMax-M3.1-Flash', 'M3.1 Flash'), blank('DeepSeek-Flash')]
-    : [blank('deepseek-flash', 'DeepSeek Flash')]
+    ? [blank('MiniMax-M3.1-Flash'), blank('DeepSeek-Flash')]
+    : [blank('deepseek-flash')]
 }
 watch(
   [() => form.api, () => form.baseUrl],
   () => {
+    if (['MiniMax', 'DeepSeek'].includes(form.name)) form.name = ''
     key.value = ''
     search.value = ''
     catalog.value = []
@@ -80,6 +81,17 @@ watch([form, selected, key], () => {
   controller?.abort()
 })
 watch(sessionScope, () => emit('removed'))
+const fields = ref()
+// The keyboard resizes the sheet after the initial focus scroll.
+watch(fields, (area, _, cleanup) => {
+  if (!area) return
+  const view = new ResizeObserver(() => {
+    const input = document.activeElement
+    if (area.contains(input)) input.scrollIntoView({ block: 'nearest', behavior: 'instant' })
+  })
+  view.observe(area)
+  cleanup(() => view.disconnect())
+})
 onMounted(async () => {
   if (!existing) return
   try {
@@ -146,128 +158,130 @@ async function run(action) {
 </script>
 <template>
   <form class="provider-form" autocomplete="off" @submit.prevent="run('save')">
-    <fieldset :disabled="!!busy">
-      <div class="protocol">
-        <button
-          type="button"
-          v-for="[api, label] in [
-            [chatApi, 'OpenAI 兼容'],
-            [messagesApi, 'Anthropic 兼容'],
-          ]"
-          :key="api"
-          :aria-pressed="form.api === api"
-          @click="form.api = api"
-        >
-          {{ label }}
-        </button>
-      </div>
-      <div v-if="!existing" class="presets">
-        <small>快速填写</small>
-        <button type="button" @click="preset(true)">MiniMax</button>
-        <button type="button" @click="preset(false)">DeepSeek</button>
-      </div>
-      <label
-        >API 地址
-        <input
-          aria-label="API 地址"
-          v-model.trim="form.baseUrl"
-          maxlength="2048"
-          inputmode="url"
-          autocapitalize="off"
-          spellcheck="false"
-          placeholder="https://…/v1"
-        />
-      </label>
-      <small class="endpoint" v-if="url">{{ url }}</small>
-      <label
-        >API Key
-        <input
-          aria-label="API Key"
-          v-model="key"
-          type="password"
-          maxlength="8192"
-          autocomplete="new-password"
-          spellcheck="false"
-          :placeholder="retained ? '已保存，填入新密钥可更换' : '粘贴你的密钥'"
-        />
-      </label>
-      <small class="key-note">{{
-        memoryOnly ? '仅本页可用，刷新后需重新输入。' : '密钥仅保存在本机安全存储。'
-      }}</small>
-      <div class="model-label">
-        模型 ID
-        <button type="button" @click="run('catalog')">
-          {{ busy === 'catalog' ? '正在获取…' : '获取模型' }}
-        </button>
-      </div>
-      <div v-if="catalog.length" class="catalog">
-        <input
-          v-if="catalog.length > 5"
-          type="search"
-          v-model="search"
-          aria-label="筛选模型"
-          placeholder="筛选模型"
-        />
-        <button v-for="model in matches" type="button" :key="model" @click="add(model)">{{ model }}</button>
-        <button type="button" @click="catalog = []">手动填写</button>
-      </div>
-      <div class="models">
-        <div v-for="(item, i) in form.models" :key="item.id" class="model">
+    <div class="provider-fields" ref="fields">
+      <fieldset :disabled="!!busy">
+        <div class="protocol">
           <button
-            v-if="form.models.length > 1"
             type="button"
-            :aria-label="'使用模型 ' + (i + 1)"
-            :aria-pressed="selected === i"
-            @click="selected = i"
+            v-for="[api, label] in [
+              [chatApi, 'OpenAI 兼容'],
+              [messagesApi, 'Anthropic 兼容'],
+            ]"
+            :key="api"
+            :aria-pressed="form.api === api"
+            @click="form.api = api"
           >
-            <InkIcon v-if="selected === i" name="check" />
-            <span v-else>{{ i + 1 }}</span>
+            {{ label }}
           </button>
+        </div>
+        <div v-if="!existing" class="presets">
+          <small>快速填写</small>
+          <button type="button" @click="preset(true)">MiniMax</button>
+          <button type="button" @click="preset(false)">DeepSeek</button>
+        </div>
+        <label
+          >API 地址
           <input
-            :aria-label="i ? '模型 ID ' + (i + 1) : '模型 ID'"
-            v-model.trim="item.model"
-            maxlength="240"
+            aria-label="API 地址"
+            v-model.trim="form.baseUrl"
+            maxlength="2048"
+            inputmode="url"
             autocapitalize="off"
             spellcheck="false"
-            placeholder="供应商提供的模型 ID"
-            @focus="selected = i"
+            placeholder="https://…/v1"
           />
-          <button
-            v-if="form.models.length > 1"
-            type="button"
-            :aria-label="'移除模型 ' + (i + 1)"
-            @click="remove(i)"
-          >
-            <InkIcon name="x" />
+        </label>
+        <small class="endpoint" v-if="url">{{ url }}</small>
+        <label
+          >API Key
+          <input
+            aria-label="API Key"
+            v-model="key"
+            type="password"
+            maxlength="8192"
+            autocomplete="new-password"
+            spellcheck="false"
+            :placeholder="retained ? '已保存，填入新密钥可更换' : '粘贴你的密钥'"
+          />
+        </label>
+        <small class="key-note">{{
+          memoryOnly ? '仅本页可用，刷新后需重新输入。' : '密钥仅保存在本机安全存储。'
+        }}</small>
+        <div class="model-label">
+          模型 ID
+          <button type="button" @click="run('catalog')">
+            {{ busy === 'catalog' ? '正在获取…' : '获取模型' }}
           </button>
         </div>
-      </div>
-      <div class="model-label">
-        <button type="button" @click="add()"><InkIcon name="plus" />添加模型</button>
-        <label class="check"><input type="checkbox" v-model="active.favorite" />常用</label>
-      </div>
-      <details>
-        <summary>名称与能力<InkIcon name="caret-down" /></summary>
-        <label>供应商名称<input v-model="form.name" maxlength="60" placeholder="默认显示接口域名" /></label>
-        <label
-          >当前模型别名<input v-model="active.name" maxlength="48" placeholder="在底栏显示的短名"
-        /></label>
-        <label class="check"><input v-model="active.vision" type="checkbox" />此模型支持看图</label>
-        <div class="capacity">
-          <label
-            >上下文窗口<input inputmode="numeric" v-model.trim="active.contextWindow" placeholder="可选"
-          /></label>
-          <label
-            >最大输出<input inputmode="numeric" v-model.trim="active.maxOutputTokens" placeholder="可选"
-          /></label>
+        <div v-if="catalog.length" class="catalog">
+          <input
+            v-if="catalog.length > 5"
+            type="search"
+            v-model="search"
+            aria-label="筛选模型"
+            placeholder="筛选模型"
+          />
+          <button v-for="model in matches" type="button" :key="model" @click="add(model)">{{ model }}</button>
+          <button type="button" @click="catalog = []">手动填写</button>
         </div>
-        <button type="button" class="test-tools" @click="run('tool')">测试工具调用</button>
-      </details>
-      <div v-if="existing" class="manage">
-        <button v-if="retained" type="button" @click="confirm = 'forget'">忘记密钥</button>
-        <button type="button" @click="confirm = 'delete'">删除供应商</button>
-      </div>
-    </fieldset>
+        <div class="models">
+          <div v-for="(item, i) in form.models" :key="item.id" class="model">
+            <button
+              v-if="form.models.length > 1"
+              type="button"
+              :aria-label="'使用模型 ' + (i + 1)"
+              :aria-pressed="selected === i"
+              @click="selected = i"
+            >
+              <InkIcon v-if="selected === i" name="check" />
+              <span v-else>{{ i + 1 }}</span>
+            </button>
+            <input
+              :aria-label="i ? '模型 ID ' + (i + 1) : '模型 ID'"
+              v-model.trim="item.model"
+              maxlength="240"
+              autocapitalize="off"
+              spellcheck="false"
+              placeholder="供应商提供的模型 ID"
+              @focus="selected = i"
+            />
+            <button
+              v-if="form.models.length > 1"
+              type="button"
+              :aria-label="'移除模型 ' + (i + 1)"
+              @click="remove(i)"
+            >
+              <InkIcon name="x" />
+            </button>
+          </div>
+        </div>
+        <div class="model-label">
+          <button type="button" @click="add()"><InkIcon name="plus" />添加模型</button>
+          <label class="check"><input type="checkbox" v-model="active.favorite" />常用</label>
+        </div>
+        <details>
+          <summary>名称与能力<InkIcon name="caret-down" /></summary>
+          <label>供应商名称<input v-model="form.name" maxlength="60" placeholder="默认显示接口域名" /></label>
+          <label
+            >当前模型别名<input v-model="active.name" maxlength="48" placeholder="在底栏显示的短名"
+          /></label>
+          <label class="check"><input v-model="active.vision" type="checkbox" />此模型支持看图</label>
+          <div class="capacity">
+            <label
+              >上下文窗口<input inputmode="numeric" v-model.trim="active.contextWindow" placeholder="可选"
+            /></label>
+            <label
+              >最大输出<input inputmode="numeric" v-model.trim="active.maxOutputTokens" placeholder="可选"
+            /></label>
+          </div>
+          <button type="button" class="test-tools" @click="run('tool')">测试工具调用</button>
+        </details>
+        <div v-if="existing" class="manage">
+          <button v-if="retained" type="button" @click="confirm = 'forget'">忘记密钥</button>
+          <button type="button" @click="confirm = 'delete'">删除供应商</button>
+        </div>
+      </fieldset>
+    </div>
     <div class="footer">
       <p v-if="issue" role="alert">{{ issue }}</p>
       <small v-else-if="result" role="status">{{ result }}</small>
@@ -304,6 +318,8 @@ fieldset {
   border: 0;
   margin: 0;
   min-inline-size: 0;
+}
+.provider-fields {
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -458,9 +474,7 @@ details[open] svg {
   transform: rotate(180deg);
 }
 .footer {
-  position: sticky;
   flex: none;
-  bottom: 0;
   background: var(--surface-workbench);
   padding: 6px 0 0;
   border-top: 1px solid var(--hairline-soft);

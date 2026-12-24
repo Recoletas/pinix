@@ -77,6 +77,8 @@ export default defineConfig(({ mode, command }) => ({
   ],
   define: {
     __BUILD_INFO__: JSON.stringify(buildInfo),
+    // The community entry and its Vant controls only use the Composition API.
+    ...(mode !== 'authoring-smoke' && mode !== 'ime-probe' && { __VUE_OPTIONS_API__: false }),
   },
   resolve: {
     dedupe: ['@pinax/core'],
@@ -120,8 +122,7 @@ export default defineConfig(({ mode, command }) => ({
         manualChunks: {
           // Vue 核心
           'vue-vendor': ['vue', 'vue-router'],
-          icons: ['lucide-vue-next'],
-          ...(mode === 'authoring-smoke' ? { markdown: ['marked', 'dompurify'] } : {}),
+          ...(mode === 'authoring-smoke' ? { icons: ['lucide-vue-next'], markdown: ['marked', 'dompurify'] } : {}),
         },
       },
     },

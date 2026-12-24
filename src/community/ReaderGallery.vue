@@ -1,7 +1,7 @@
 <script setup>
+import InkIcon from './InkIcon.vue'
 import { computed, ref, inject, watch, nextTick, onMounted, onBeforeUnmount } from 'vue'
 import { ImagePreview } from 'vant'
-import { Image as PictureIcon, SquarePen, X } from 'lucide-vue-next'
 const { pictures } = defineProps({ row: Object, pictures: Array, archive: Boolean })
 const emit = defineEmits(['return', 'create', 'map'])
 const preview = ref(false),
@@ -65,7 +65,7 @@ onBeforeUnmount(() => {
     @change="imageIndex = $event"
   >
     <template #cover>
-      <button class="close-photo" aria-label="关闭大图" @click="preview = false"><X /></button>
+      <button class="close-photo" aria-label="关闭大图" @click="preview = false"><InkIcon name="x" /></button>
       <section v-if="legend && currentImage" class="photo-details">
         <p v-if="currentImage.caption">{{ currentImage.caption }}</p>
         <div class="row">
@@ -74,8 +74,8 @@ onBeforeUnmount(() => {
           <button v-if="archive && currentImage.place" @click="choose('map')">在地图看</button>
         </div>
         <div v-if="!archive" class="row">
-          <button v-if="row.policy.fork" @click="choose('draw')"><PictureIcon />为这里画一幅画</button>
-          <button v-if="row.policy.fork" @click="choose('write')"><SquarePen />从这里写故事</button>
+          <button v-if="row.policy.fork" @click="choose('draw')"><InkIcon name="image" />为这里画一幅画</button>
+          <button v-if="row.policy.fork" @click="choose('write')"><InkIcon name="note-pencil" />从这里写故事</button>
         </div>
       </section>
     </template>

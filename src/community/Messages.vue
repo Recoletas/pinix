@@ -1,7 +1,7 @@
 <script setup>
+import InkIcon from './InkIcon.vue'
 import { ref, computed, watch, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ChevronRight, CheckCheck, RefreshCw } from 'lucide-vue-next'
 import { me, data, refresh, notice, api, send, signedIn, readLink } from './state'
 const labels = {
   adopt: '把你的二创设定收入了原作',
@@ -79,12 +79,12 @@ async function decide(id, decision) {
         {{ label }}
       </button>
       <span class="spacer"></span>
-      <button aria-label="刷新" @click="reload" :disabled="busy"><RefreshCw /></button>
+      <button aria-label="刷新" @click="reload" :disabled="busy"><InkIcon name="arrows-clockwise" /></button>
     </nav>
     <template v-if="tab === '动态'">
       <div v-if="!data.messages.length" class="empty">这里会收到回复、提及和关注的更新</div>
       <div v-else class="section row">
-        <small>最近动态</small><button class="quiet" @click="send('/messages', {})"><CheckCheck />全部已读</button>
+        <small>最近动态</small><button class="quiet" @click="send('/messages', {})"><InkIcon name="checks" />全部已读</button>
       </div>
       <button v-for="m in data.messages" :key="m.id" class="listing row" @click="open(m)">
         <div class="spacer">
@@ -96,7 +96,7 @@ async function decide(id, decision) {
           <small v-if="m.snippet" class="snippet">“{{ m.snippet }}”</small>
           <small>{{ date(m.date) }}</small>
         </div>
-        <ChevronRight />
+        <InkIcon name="caret-right" />
       </button>
     </template>
     <template v-else-if="tab === '申诉'">

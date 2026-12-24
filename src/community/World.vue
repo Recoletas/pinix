@@ -1,7 +1,6 @@
 <script setup>
 import { computed, ref, onMounted, nextTick, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { SquarePen } from 'lucide-vue-next'
 import {
   back,
   follow,
@@ -231,7 +230,7 @@ async function download(format, entry) {
     </div>
     <WorldWorks ref="works" :archive="archive" :stories="stories" :branch="branch" @clear="branch = null" />
     <button v-if="book.policy.fork && !preview" class="section contribute" @click="createFromWorld()">
-      <SquarePen />参与创作
+      <InkIcon name="note-pencil" />参与创作
     </button>
   </template>
   <section v-else-if="tab === '档案'" class="section archive">
@@ -252,7 +251,7 @@ async function download(format, entry) {
           </button>
           <template v-if="book.policy.fork && ['person', 'place'].includes(entry.kind)">
             <button @click="createFromWorld('write', entry)">
-              <SquarePen />{{ entry.kind === 'person' ? '以 TA 的视角创作' : '在此地写故事' }}
+              <InkIcon name="note-pencil" />{{ entry.kind === 'person' ? '以 TA 的视角创作' : '在此地写故事' }}
             </button>
             <button @click="createFromWorld('draw', entry)">
               {{ entry.kind === 'person' ? '画人物' : '为这里画一幅画' }}
@@ -277,7 +276,7 @@ async function download(format, entry) {
   </section>
   <WorldThreads v-else ref="threads" class="section" :book="book" :items="topics">
     <template v-if="!preview">
-      <button @click="write({ world: id, kind: 'discussion', at: through?.id })"><SquarePen />写讨论</button>
+      <button @click="write({ world: id, kind: 'discussion', at: through?.id })"><InkIcon name="note-pencil" />写讨论</button>
       <button v-if="book.policy.fork" @click="write({ world: id, kind: 'prompt', at: through?.id })">
         出个命题
       </button>

@@ -1,4 +1,4 @@
-import { zipSync, strToU8 } from 'fflate'
+import { Zip, ZipPassThrough, strToU8 } from 'fflate'
 import { unzipRaw } from 'unzipit'
 import { buf as crc32 } from 'crc-32'
 import { readPlacement } from './chapterPictures'
@@ -56,7 +56,16 @@ export async function exportLibrary() {
     )
   })
   if (!entries.length) throw Error('还没有可备份的作品或速记。')
-  const files = Object.create(null)
+  const parts = []
+  const zip = new Zip((error, chunk) => {
+    if (error) throw error
+    parts.push(new Blob([chunk]))
+  })
+  function add(name, bytes) {
+    const file = new ZipPassThrough(name)
+    zip.add(file)
+    file.push(bytes, true)
+  }
   const assets = new Map()
   const items = entries.map(({ kind, bookId, value, cursor, opened, photos, ledger }) => {
     for (const photo of photos) assets.set(photo.hash, photo)
@@ -78,18 +87,20 @@ export async function exportLibrary() {
   })
   for (const [hash, photo] of assets) {
     const blob = await checkedPhoto(await library.readPhoto(photo), photo)
-    files['images/' + hash] = new Uint8Array(await blob.arrayBuffer())
+    add('images/' + hash, new Uint8Array(await blob.arrayBuffer()))
   }
-  const version = items.some((i) => i.photos.some((p) => p.placements))
+  const version = items.some((i) => i.kind === 'comic')
+    ? 4
+    : items.some((i) => i.photos.some((p) => p.placements))
     ? 3
     : items.some((i) => i.ledger)
       ? 2
       : 1
-  files[manifest] = strToU8(JSON.stringify({ format: 'pinix-writing', version, items }))
-  const bytes = zipSync(files, { level: 0 })
+  add(manifest, strToU8(JSON.stringify({ format: 'pinix-writing', version, items })))
+  zip.end()
   return exported(
     await downloadBinaryFile(
-      bytes,
+      new Blob(parts, { type: 'application/zip' }),
       'Pinix-私稿-' + new Date().toISOString().slice(0, 10) + '.zip',
       'application/zip',
     ),
@@ -236,15 +247,17 @@ async function openArchive(file) {
   const payload = await zip.get(manifest).json()
   if (
     payload.format !== 'pinix-writing' ||
-    ![1, 2, 3].includes(payload.version) ||
+    ![1, 2, 3, 4].includes(payload.version) ||
     !Array.isArray(payload.items)
   )
     invalid()
+  const comics = payload.version === 4 && await import('./comicDrafts')
   const rows = payload.items.map(({ kind, bookId, value, cursor, opened, photos, ledger }) => {
     let row
     if (!value || !Number.isSafeInteger(value.revision) || value.revision < 0 || !Array.isArray(photos))
       invalid()
     if (kind === 'chapter') row = chapter(value, bookId)
+    else if (kind === 'comic' && comics) row = comics.restorePage(bookId, value, photos, cursor)
     else if (kind === 'worldbook' && payload.version >= 2 && ledger) row = worldRow(value, bookId, ledger)
     else if (
       kind === 'book' &&
@@ -264,7 +277,7 @@ async function openArchive(file) {
     const references = photos.map((photo) => {
       const ref = rawPhoto(photo)
       if (!photo.placements) return ref
-      if (kind !== 'chapter' || payload.version !== 3 || !Array.isArray(photo.placements)) invalid()
+      if (kind !== 'chapter' || payload.version < 3 || !Array.isArray(photo.placements)) invalid()
       ref.placements = photo.placements.map((item) => {
         const image = readPlacement(item, value.id)
         if (ids.has(image.placement)) invalid('同一章的插图位置重复。')
@@ -331,9 +344,10 @@ export function importGroups({ rows }, existing) {
         present?.key === row.key &&
         present.worldbookId === world.id &&
         !existing.some((head) => head.key === world.key)
-      return { row, chapters, world, supplement, present: supplement ? null : present }
+      const comics = row.kind === 'book' ? rows.filter(r=>r.kind === 'comic' && r.bookId === row.id) : []
+      return { row, chapters, comics, world, supplement, present: supplement ? null : present }
     })
-  if (groups.reduce((total, g) => total + g.chapters.length + 1 + Number(!!g.world), 0) !== rows.length)
+  if (groups.reduce((total, g) => total + g.chapters.length + g.comics.length + 1 + Number(!!g.world), 0) !== rows.length)
     invalid()
   if (!groups.length) invalid('没有找到作品或速记。')
   return groups
@@ -341,7 +355,7 @@ export function importGroups({ rows }, existing) {
 
 export async function acceptImport(groups, zip) {
   const selected = groups.flatMap((g) =>
-    g.supplement ? [g.world] : [g.row, ...g.chapters, ...(g.world ? [g.world] : [])],
+    g.supplement ? [g.world] : [g.row, ...g.chapters, ...(g.world ? [g.world] : []), ...g.comics],
   )
   const originals = new Map()
   for (const row of selected) {

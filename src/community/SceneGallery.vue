@@ -1,15 +1,17 @@
 <script setup>
 import { computed, ref } from 'vue'
-import { X, ArrowRight, MapPin, RotateCw } from 'lucide-vue-next'
 import { imageUrl } from './state'
 import { galleryRows } from './worldScene'
 import ReaderGallery from './ReaderGallery.vue'
+import InkIcon from './InkIcon.vue'
 
 const props = defineProps({ book: Object, archive: Object, filter: String })
-const emit = defineEmits(['origin', 'map', 'clear', 'pick'])
+const emit = defineEmits(['origin', 'map', 'clear', 'pick','comic'])
 const preview = ref()
 const failed = ref(new Set())
 const entry = computed(() => props.archive.objects.find((o) => o.id === props.filter))
+const page=computed(()=>props.archive.comic)
+const panel=computed(()=>page.value?.panels.find(p=>!entry.value||p.links.includes(entry.value.id)))
 const images = computed(() =>
   props.archive.pictures
     .filter((p) => !entry.value || p.links.includes(entry.value.id))
@@ -44,7 +46,7 @@ defineExpose({
 </script>
 <template>
   <section class="album" aria-label="相关插图">
-    <button v-if="entry" class="filter" @click="$emit('clear')">{{ entry.name }}<X /></button>
+    <button v-if="entry" class="filter" @click="$emit('clear')">{{ entry.name }}<InkIcon name="x" /></button>
     <section v-for="row in rows" :key="row.items[0].placement">
       <div v-if="row.starts && rows.length > 1" class="row group">
         <h3>{{ title(row.chapter) }}</h3>
@@ -56,7 +58,7 @@ defineExpose({
             :aria-label="(failed.has(pic.placement) ? '重新加载' : '放大') + (pic.caption || '插图')"
             @click="inspect(pic)"
           >
-            <span v-if="failed.has(pic.placement)"><RotateCw /> 重新加载</span>
+            <span v-if="failed.has(pic.placement)"><InkIcon name="arrow-clockwise" /> 重新加载</span>
             <img
               v-else
               :src="row.items.length === 1 ? pic.src : imageUrl(pic.thumbnail)"
@@ -77,7 +79,7 @@ defineExpose({
                 >{{ title(pic.chapter) || '原作'
                 }}{{ pic.after == null ? '' : ' · 第 ' + (pic.after + 1) + ' 段' }}</span
               >
-              <ArrowRight />
+              <InkIcon name="arrow-right" />
             </button>
             <div v-if="pic.places.length" class="places">
               <button
@@ -85,7 +87,7 @@ defineExpose({
                 :key="o.id"
                 @click="$emit(archive.map && Number.isFinite(o.x) ? 'map' : 'pick', o.id)"
               >
-                <MapPin v-if="archive.map && Number.isFinite(o.x)" />{{ o.name }}
+                <InkIcon name="map-pin" v-if="archive.map && Number.isFinite(o.x)" />{{ o.name }}
               </button>
             </div>
           </div>
@@ -93,6 +95,11 @@ defineExpose({
         </figure>
       </div>
     </section>
+    <button v-if="panel" class="comic" @click="emit('comic',filter)" :aria-label="'漫画 · '+page.title">
+      <img :src="imageUrl(panel.url)" :style="{'object-position':panel.crop}" alt="" loading="lazy" />
+      <span><strong>{{page.title}}</strong><small>漫画 · {{page.panels.length}} 格</small></span>
+      <InkIcon name="arrow-right"/>
+    </button>
     <ReaderGallery
       ref="preview"
       archive
@@ -104,6 +111,10 @@ defineExpose({
   </section>
 </template>
 <style scoped>
+.album button.comic {display:flex;gap:14px;align-items:center;text-align:left;min-height:48px;font-size:16px;color:var(--text-primary);width:100%;border-top:1px solid var(--hairline-soft);margin-top:18px;padding-top:20px}
+.comic img {width:40%;aspect-ratio:2.02;object-fit:cover;border-radius:3px}
+.comic small {display:block;margin-top:4px;font-size:13px;color:var(--text-secondary)}
+.comic svg:last-child{margin-left:auto}
 .album {
   padding-block: 16px 22px;
 }

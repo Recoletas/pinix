@@ -198,6 +198,9 @@ function closed() {
 .stretch:has(.sketch) {
   min-height: min(660px, 90dvh);
 }
+.stretch:has(.comic-desk.in-page) {
+  min-height: min(720px, 90dvh);
+}
 .tall {
   height: 90dvh;
 }
@@ -235,6 +238,10 @@ function closed() {
   overflow-y: auto;
   overscroll-behavior: contain;
   min-height: 0;
+}
+.scroll:has(> .assistant-models.editing) {
+  display: flex;
+  flex-direction: column;
 }
 .stretch .scroll {
   flex: 1;

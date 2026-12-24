@@ -1,4 +1,4 @@
-import { sampleArt } from './sampleArt.mjs'
+import { sampleArt, winterBells } from './sampleArt.mjs'
 
 // Original, illustrative copy for the local sampler only. No manuscript data.
 export const samplePolicy = { fork: true, ai: true, export: true, tavern: true }
@@ -24,10 +24,10 @@ export const sample = [
 “那就连钱一块儿退。”
 李维德把钟塞进大衣，两手托着底座，慢慢地走过结了冰的运河。大衣在胸前鼓起一个四方的包，迎面来的熟人都笑话他。
 从北桥望过去，玻璃顶棚底下已经亮起十几盏煤气灯。早点摊子的炉火烧得旺，棚顶的雪就沿着铸铁的肋骨，一根一根地化开。
-他本想抄近道穿过市场。刚拐过街角，怀里的钟响了一声。
-接着是第二声，第三声。
+他本想抄近道穿过市场。${winterBells.corner}
+${winterBells.again}
 卖栗子的老头从铁锅后面直起腰来。隔着一层白汽，他先看了看李维德，又看了看远处塔楼上那两根纹丝不动的针。
-“你迟到了，”他说。
+${winterBells.vendor}
 “我还没说我要去哪儿呢。”
 “钟表街十七号。趁他还没走，快去吧。”`,
       },

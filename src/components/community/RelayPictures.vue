@@ -1,6 +1,6 @@
 <script setup>
+import InkIcon from '../../community/InkIcon.vue'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
-import { Image as ImageIcon, ChevronDown } from 'lucide-vue-next'
 import { fingerprint, positionsFor } from '../../../shared/relayPictures.js'
 import { resolvedText } from '../../../shared/relayText.js'
 
@@ -62,9 +62,9 @@ onBeforeUnmount(() => {
 <template>
   <div v-if="options" class="originals">
     <button type="button" :aria-expanded="expanded" @click="open">
-      <ImageIcon :size="16" />
+      <InkIcon name="image" :size="16" />
       {{ selected ? '已选 ' + selected + ' 张' : '附原图 · ' + options.length }}
-      <ChevronDown :size="14" />
+      <InkIcon name="caret-down" :size="14" />
     </button>
     <template v-if="expanded">
       <div v-for="(file, i) in options" :key="file.id" class="option">

@@ -11,7 +11,10 @@ import {
 import { me, sessionScope } from './state'
 
 export function modelLabel(item) {
-  return item?.name || item?.model || ''
+  if (item?.name) return item.name
+  if (item?.model === 'MiniMax-M3.1-Flash') return 'M3.1 Flash'
+  if (item?.model === 'deepseek-flash') return 'DeepSeek Flash'
+  return item?.model || ''
 }
 
 const providersKey = (owner) => 'pinix.providers:' + owner

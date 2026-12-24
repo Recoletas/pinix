@@ -79,6 +79,8 @@ export function readingReferences({ root, row, chapter, archive, chapters, media
     chapters: chapters.map(({ id, title }) => ({ id, title })),
     map: places.some((o) => Number.isFinite(o.x)) ? archive.map : '',
     pictures: plates,
+    ...(archive.comic && plates.some(p=>p.placement===archive.comic.placement) &&
+      archive.comic.panels.every(p=>p.links.every(id=>linked.has(id))) && {comic:archive.comic}),
     objects: relevant.map((o) => ({
       ...o,
       unlockedHere: unlockedHere(o.at),

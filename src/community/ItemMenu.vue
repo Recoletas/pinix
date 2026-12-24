@@ -1,20 +1,8 @@
 <script setup>
+import InkIcon from './InkIcon.vue'
 import { ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { isTopic } from '../../community/content.mjs'
-import {
-  X,
-  Bookmark,
-  UserPlus,
-  EyeOff,
-  ShieldAlert,
-  FolderPlus,
-  Send,
-  Ban,
-  Star,
-  Download,
-  FilePenLine,
-} from 'lucide-vue-next'
 import {
   ui,
   data,
@@ -82,7 +70,7 @@ async function exportWork() {
   <section class="sheet">
     <header>
       <h2>{{ item.title }}</h2>
-      <button aria-label="关闭" @click="close"><X /></button>
+      <button aria-label="关闭" @click="close"><InkIcon name="x" /></button>
     </header>
     <form v-if="mode === 'report'" class="stack" @submit.prevent="report">
       <label
@@ -119,18 +107,18 @@ async function exportWork() {
         v-if="me?.id === item.authorId && card(item.id)?.version === item.version"
         @click="write({ edit: item.id })"
       >
-        <FilePenLine />修订作品
+        <InkIcon name="note-pencil" />修订作品
       </button>
       <button @click="react('save', item.id)">
-        <Bookmark />{{ reacted('save', item.id) ? '移出书架' : '加入书架' }}
+        <InkIcon name="bookmark" />{{ reacted('save', item.id) ? '移出书架' : '加入书架' }}
       </button>
       <button v-if="item.id === item.world" @click="follow('world', item.id)">
-        <UserPlus />{{ following('world', item.id) ? '取消关注世界' : '关注世界' }}
+        <InkIcon name="user-plus" />{{ following('world', item.id) ? '取消关注世界' : '关注世界' }}
       </button>
       <button @click="follow('author', item.authorId)" v-if="item.authorId !== me?.id">
-        <UserPlus />{{ following('author', item.authorId) ? '取消关注' : '关注' }} {{ item.author }}
+        <InkIcon name="user-plus" />{{ following('author', item.authorId) ? '取消关注' : '关注' }} {{ item.author }}
       </button>
-      <button @click="signedIn() && (mode = 'list')"><FolderPlus />收入合集</button>
+      <button @click="signedIn() && (mode = 'list')"><InkIcon name="folder-plus" />收入合集</button>
       <button
         @click="
           write({
@@ -141,7 +129,7 @@ async function exportWork() {
           })
         "
       >
-        <Send />写推荐语
+        <InkIcon name="paper-plane-right" />写推荐语
       </button>
       <button
         v-if="
@@ -152,28 +140,28 @@ async function exportWork() {
         "
         @click="feature"
       >
-        <Star />{{ item.featured ? '移出世界精选' : '加入世界精选' }}
+        <InkIcon name="star" />{{ item.featured ? '移出世界精选' : '加入世界精选' }}
       </button>
-      <button v-if="item.policy.export" @click="exportWork"><Download />导出到 Pinax</button>
+      <button v-if="item.policy.export" @click="exportWork"><InkIcon name="download-simple" />导出到 Pinax</button>
       <template v-if="item.authorId !== me?.id">
-        <button @click="block('work', item.id)"><EyeOff />不看这篇</button>
+        <button @click="block('work', item.id)"><InkIcon name="eye-slash" />不看这篇</button>
         <button @click="block('author', item.authorId)" v-if="item.authorId !== me?.id">
-          <Ban />屏蔽作者
+          <InkIcon name="prohibit" />屏蔽作者
         </button>
-        <button @click="block('world', item.world)"><Ban />屏蔽这个世界</button>
+        <button @click="block('world', item.world)"><InkIcon name="prohibit" />屏蔽这个世界</button>
         <button v-for="name in item.fandoms" :key="'fandom:' + name" @click="block('fandom', name)">
-          <EyeOff />不看「{{ name }}」同人
+          <InkIcon name="eye-slash" />不看「{{ name }}」同人
         </button>
         <button v-for="tag in item.tags" :key="tag" @click="block('tag', tag)">
-          <EyeOff />不看「{{ tag }}」
+          <InkIcon name="eye-slash" />不看「{{ tag }}」
         </button>
-        <button @click="signedIn() && (mode = 'report')"><ShieldAlert />举报</button>
+        <button @click="signedIn() && (mode = 'report')"><InkIcon name="shield-warning" />举报</button>
       </template>
       <button
         v-if="item.authorId === me?.id && isTopic(item) && item.world !== item.id && card(item.id)?.version === item.version"
         @click="mode = 'withdraw'"
       >
-        <EyeOff />撤回讨论
+        <InkIcon name="eye-slash" />撤回讨论
       </button>
       <button v-if="!me" @click="router.push('/settings')">偏好与账号</button>
     </div>

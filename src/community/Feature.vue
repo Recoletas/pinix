@@ -1,6 +1,6 @@
 <script setup>
+import InkIcon from './InkIcon.vue'
 import { computed } from 'vue'
-import { Bookmark, Heart, MessageSquare, Ellipsis } from 'lucide-vue-next'
 import { useRouter } from 'vue-router'
 import { startReading } from './readingChannels'
 import Cover from './Cover.vue'
@@ -88,19 +88,19 @@ const isArt = computed(() => ['comic', 'illustration'].includes(props.item.kind)
         >{{ item.kind === 'world' && item.fandoms?.length ? '同人' : kinds[item.kind] }} ·
         {{ item.complete ? '完结' : '连载中'
         }}<template v-if="item.words"> · {{ item.words.toLocaleString() }} 字</template></small
-      ><button aria-label="更多" @click="menu(item)"><Ellipsis /></button>
+      ><button aria-label="更多" @click="menu(item)"><InkIcon name="dots-three" /></button>
     </div>
     <footer v-else>
       <button aria-label="喜欢" :aria-pressed="reacted('like', item.id)" @click="react('like', item.id)">
-        <Heart />{{ item.likes || '喜欢' }}
+        <InkIcon :name="reacted('like', item.id)?'heart-fill':'heart'" />{{ item.likes || '喜欢' }}
       </button>
       <button aria-label="讨论" @click="router.push({ ...readLink(item), query: { discuss: 1 } })">
-        <MessageSquare />{{ item.comments || '讨论' }}
+        <InkIcon name="chat" />{{ item.comments || '讨论' }}
       </button>
       <button aria-label="收藏" :aria-pressed="reacted('save', item.id)" @click="react('save', item.id)">
-        <Bookmark />{{ item.saves || '收藏' }}
+        <InkIcon :name="reacted('save', item.id)?'bookmark-fill':'bookmark'" />{{ item.saves || '收藏' }}
       </button>
-      <button aria-label="更多" @click="menu(item)"><Ellipsis /></button>
+      <button aria-label="更多" @click="menu(item)"><InkIcon name="dots-three" /></button>
     </footer>
   </article>
 </template>

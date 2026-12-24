@@ -5,7 +5,8 @@ import { isNativePlatform } from '../runtime'
 
 const db = new Dexie('pinix-reading')
 db.version(1).stores({ books: 'id,&fingerprint', texts: 'id' })
-const directory = Directory.Data
+const disk = isNativePlatform() ? Filesystem : null
+const directory = disk && Directory.Data
 const pathFor = (id) => 'reading/' + id + '.txt'
 const pending = new Set()
 
@@ -23,7 +24,7 @@ function nativeSource(id, size) {
   return {
     size,
     async read(offset, length) {
-      const { data } = await Filesystem.readFile({ directory, path, offset, length })
+      const { data } = await disk.readFile({ directory, path, offset, length })
       return Uint8Array.from(atob(data), (c) => c.charCodeAt(0))
     },
   }
@@ -32,13 +33,13 @@ function nativeSource(id, size) {
 // Only files from an interrupted import/removal can lack a shelf entry.
 // The app owns this directory. No storage permission or external file handles.
 async function cleanStaging() {
-  const root = await Filesystem.readdir({ directory, path: '' })
+  const root = await disk.readdir({ directory, path: '' })
   if (!root.files.some((f) => f.name === 'reading')) return
-  const { files } = await Filesystem.readdir({ directory, path: 'reading' })
+  const { files } = await disk.readdir({ directory, path: 'reading' })
   for (const { name } of files) {
     const id = /^([a-f\d-]{36})\.txt$/.exec(name)?.[1]
     if (id && !pending.has(id) && !(await db.books.get(id))) {
-      await Filesystem.deleteFile({ directory, path: pathFor(id) })
+      await disk.deleteFile({ directory, path: pathFor(id) })
     }
   }
 }
@@ -46,7 +47,7 @@ async function cleanStaging() {
 let cleaned
 export const readingFiles = {
   async list() {
-    if (isNativePlatform()) await (cleaned ??= cleanStaging())
+    if (disk) await (cleaned ??= cleanStaging())
     return db.books.toArray()
   },
   info: (id) => db.books.get(id),
@@ -56,7 +57,8 @@ export const readingFiles = {
   async open(id) {
     const item = await db.texts.get(id)
     if (!item) throw Error('本书已从本机移除。')
-    const source = item.file ? blobSource(item.file) : nativeSource(id, item.index.size)
+    if (!item.file && !disk) throw Error('本机缺少原文件。')
+    const source = disk && !item.file ? nativeSource(id, item.index.size) : blobSource(item.file)
     return { index: item.index, source }
   },
   async stage(id, file, prepare) {
@@ -65,24 +67,23 @@ export const readingFiles = {
     const path = pathFor(id)
     async function copy(bytes) {
       const data = bytesToBase64(bytes)
-      if (created) await Filesystem.appendFile({ directory, path, data })
+      if (created) await disk.appendFile({ directory, path, data })
       else {
-        await Filesystem.writeFile({ directory, path, data, recursive: true })
+        await disk.writeFile({ directory, path, data, recursive: true })
         created = true
       }
     }
     pending.add(id)
     try {
-      const native = isNativePlatform()
-      const { info, index, signal } = await prepare(blobSource(file), native ? copy : null)
-      if (native && (await Filesystem.stat({ directory, path })).size !== file.size)
+      const { info, index, signal } = await prepare(blobSource(file), disk ? copy : null)
+      if (disk && (await disk.stat({ directory, path })).size !== file.size)
         throw Error('原文件没有复制完整。')
       const result = await db.transaction('rw', db.books, db.texts, async () => {
         signal.throwIfAborted()
         const existing = await db.books.get({ fingerprint: info.fingerprint })
         if (existing) return existing
         await db.books.add(info)
-        await db.texts.add({ id, index, file: native ? null : file.slice() })
+        await db.texts.add({ id, index, file: disk ? null : file.slice() })
         signal.throwIfAborted()
         return info
       })
@@ -90,14 +91,14 @@ export const readingFiles = {
       return result
     } finally {
       pending.delete(id)
-      if (created && !saved) await Filesystem.deleteFile({ directory, path })
+      if (disk && created && !saved) await disk.deleteFile({ directory, path })
     }
   },
   async remove(id) {
     await db.transaction('rw', db.books, db.texts, () =>
       Promise.all([db.books.delete(id), db.texts.delete(id)]),
     )
-    if (isNativePlatform()) await Filesystem.deleteFile({ directory, path: pathFor(id) })
+    if (disk) await disk.deleteFile({ directory, path: pathFor(id) })
   },
   async replaceIndex(id, index, changes) {
     return db.transaction('rw', db.books, db.texts, async () => {

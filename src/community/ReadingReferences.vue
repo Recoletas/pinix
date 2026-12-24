@@ -1,7 +1,7 @@
 <script setup>
+import InkIcon from './InkIcon.vue'
 import { computed, ref, shallowRef } from 'vue'
 import { useRouter } from 'vue-router'
-import { ChevronRight, Compass, Image as PictureIcon, SquarePen } from 'lucide-vue-next'
 import { write, options } from './state'
 import { passageLink } from './worldScene'
 import WorldScene from './WorldScene.vue'
@@ -72,7 +72,7 @@ function create(e, intent) {
 </script>
 <template>
   <div v-if="archive?.objects.length" class="clues">
-    <button class="recap" @click="show()"><Compass /><span>本章人物与事件</span><ChevronRight /></button>
+    <button class="recap" @click="show()"><InkIcon name="compass" /><span>本章人物与事件</span><InkIcon name="caret-right" /></button>
     <Sheet
       :show="open"
       :title="archive.title"
@@ -96,10 +96,10 @@ function create(e, intent) {
         <template #actions="{ entry }">
           <div v-if="row.policy?.fork && ['person', 'place'].includes(entry.kind)" class="entry-actions">
             <button @click="create(entry, 'write')">
-              <SquarePen />{{ entry.kind === 'person' ? '以 TA 的视角创作' : '在此地写故事' }}
+              <InkIcon name="note-pencil" />{{ entry.kind === 'person' ? '以 TA 的视角创作' : '在此地写故事' }}
             </button>
             <button @click="create(entry, 'draw')">
-              <PictureIcon />{{ entry.kind === 'person' ? '画人物' : '为这里画一幅画' }}
+              <InkIcon name="image" />{{ entry.kind === 'person' ? '画人物' : '为这里画一幅画' }}
             </button>
           </div>
         </template>

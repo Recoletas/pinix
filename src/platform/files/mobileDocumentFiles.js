@@ -57,6 +57,7 @@ export async function exportTextDocument(content, filename, mimeType = 'text/pla
 }
 
 export async function exportBinaryDocument(bytes, filename, mimeType = 'application/octet-stream', { share } = {}) {
+  if (bytes instanceof Blob) bytes = await bytes.arrayBuffer()
   return writeDocument({
     share,
     data: bytesToBase64(bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes)),

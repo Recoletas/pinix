@@ -1,6 +1,6 @@
 <script setup>
+import InkIcon from '../InkIcon.vue'
 import { computed, nextTick, reactive, ref, watch } from 'vue'
-import { ArrowUpRight, ChevronRight, ChevronDown, BookOpenCheck } from 'lucide-vue-next'
 import { preview } from '../state'
 import TrialMaterials from './TrialMaterials.vue'
 import { useManuscriptTrial } from './useManuscriptTrial'
@@ -111,7 +111,7 @@ watch([candidate, error, mode], async () => {
               {{ candidate.sources[item.basis - 1].passage.title }}<br />{{
                 candidate.sources[item.basis - 1].passage.quote
               }}</span
-            ><ArrowUpRight />
+            ><InkIcon name="arrow-up-right" />
           </button>
         </article>
       </template>
@@ -171,7 +171,7 @@ watch([candidate, error, mode], async () => {
         <template v-if="!checking || (excerpt.text.trim() && evidence.sources.length)">
           <button v-if="!quota" type="button" class="link" @click="choosing = true">选择模型</button>
           <router-link v-if="preview && !quota?.personal" to="/settings#connection" class="link"
-            >连接社区以使用模型<ChevronRight
+            >连接社区以使用模型<InkIcon name="caret-right"
           /></router-link>
           <button
             v-else-if="!quota"
@@ -180,11 +180,11 @@ watch([candidate, error, mode], async () => {
             :disabled="preparing || (checking && !marked.length)"
             @click="prepare()"
           >
-            <BookOpenCheck />{{ preparing ? '正在连接…' : checking ? '请模型复核' : '确认发送内容'
-            }}<ChevronRight />
+            <InkIcon name="book-open-text" />{{ preparing ? '正在连接…' : checking ? '请模型复核' : '确认发送内容'
+            }}<InkIcon name="caret-right" />
           </button>
           <button v-else-if="!online" type="button" class="link" @click="choosing = true">
-            选择模型<ChevronDown />
+            选择模型<InkIcon name="caret-down" />
           </button>
           <template v-else>
             <div>
@@ -196,7 +196,7 @@ watch([candidate, error, mode], async () => {
                 @click="choosing = true"
               >
                 <span>{{ modelLabel(quota) }}</span
-                ><ChevronDown />
+                ><InkIcon name="caret-down" />
               </button>
               <small v-if="!quota.personal">{{ requiresKey ? quota.provider + ' · ' : '' }}今日剩余 {{ quota.remaining }} 次</small>
               <small

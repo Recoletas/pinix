@@ -1,17 +1,6 @@
 <script setup>
+import InkIcon from './InkIcon.vue'
 import { defineAsyncComponent, ref, watch, computed, nextTick } from 'vue'
-import {
-  BookOpenText,
-  Plus,
-  Settings2,
-  ImagePlus,
-  Layers,
-  PenLine,
-  MessageSquareText,
-  ChevronLeft,
-  ChevronRight,
-  X,
-} from 'lucide-vue-next'
 import { useDraftPictures } from './useDraftPictures'
 import { useVisualJobs } from './useVisualJobs'
 import { useDraftReferences } from './useDraftReferences'
@@ -266,7 +255,7 @@ function merge() {
   <main v-else-if="ready" class="manuscript">
     <section class="row section toolbar">
       <button @click="panel = 'options'" class="quiet title">
-        <Settings2 /><span
+        <InkIcon name="sliders-horizontal" /><span
           >{{ book?.title || draft.fandoms?.join(' × ') || '原创'
           }}{{ !isOriginal || isVisual(draft.kind) ? ' · ' + kinds[draft.kind] : '' }}</span
         >
@@ -279,19 +268,19 @@ function merge() {
     <section class="section writing">
       <div v-if="draft.writingPrompt" class="row writing-prompt">
         <p class="muted spacer">{{ draft.writingPrompt }}</p>
-        <button aria-label="移除写作题" @click="delete draft.writingPrompt"><X /></button>
+        <button aria-label="移除写作题" @click="delete draft.writingPrompt"><InkIcon name="x" /></button>
       </div>
       <button v-if="draft.from?.quote || draft.from?.placement" class="origin" @click="panel = 'reference'">
         <span
           >{{ draft.from.placement ? '来自插画' : ''
           }}{{ draft.from.placement && draft.from.quote ? ' · ' : '' }}{{ draft.from.quote }}</span
-        ><ChevronRight />
+        ><InkIcon name="caret-right" />
       </button>
       <button v-if="studio.pending.length || studio.busy" class="quiet" @click="openStudio('results')">
-        {{ studio.busy ? '生成中…' : '私人候选 · ' + studio.pending.length }} <ChevronRight />
+        {{ studio.busy ? '生成中…' : '私人候选 · ' + studio.pending.length }} <InkIcon name="caret-right" />
       </button>
       <button v-if="readings.length" class="quiet" @click="panel = 'alternatives'">
-        私人试读稿 · {{ readings.length }} <ChevronRight />
+        私人试读稿 · {{ readings.length }} <InkIcon name="caret-right" />
       </button>
       <div v-if="errorContext" class="row" role="alert">
         {{ errorContext }}<button @click="loadContext">重试</button>
@@ -335,12 +324,12 @@ function merge() {
       ></textarea>
     </section>
     <footer class="tools">
-      <button @click="panel = 'chapters'" aria-label="章节"><BookOpenText /></button>
-      <button @pointerdown.prevent @click="openMedia" aria-label="配图"><ImagePlus />配图</button>
+      <button @click="panel = 'chapters'" aria-label="章节"><InkIcon name="book-open-text" /></button>
+      <button @pointerdown.prevent @click="openMedia" aria-label="配图"><InkIcon name="image-square" />配图</button>
       <button @click="panel = isOriginal ? 'archive' : 'reference'">
-        <Layers />{{ isOriginal ? '档案' : '参考' }}
+        <InkIcon name="stack" />{{ isOriginal ? '档案' : '参考' }}
       </button>
-      <button v-if="permitted.ai" @pointerdown.prevent @click="startTrial"><MessageSquareText />助手</button>
+      <button v-if="permitted.ai" @pointerdown.prevent @click="startTrial"><InkIcon name="chat-text" />助手</button>
       <small>{{ chapter.body.trim().length }} 字</small>
     </footer>
     <Sheet
@@ -352,7 +341,7 @@ function merge() {
       @close="!busy && (panel = '')"
     >
       <template #leading v-if="trialPanel?.back">
-        <button aria-label="上一级" @click="trialPanel.back"><ChevronLeft /></button>
+        <button aria-label="上一级" @click="trialPanel.back"><InkIcon name="caret-left" /></button>
       </template>
       <section v-if="panel === 'chapters'" class="stack">
         <button
@@ -367,9 +356,9 @@ function merge() {
             }
           "
         >
-          {{ i + 1 }}&emsp;{{ ch.title || draft.title || '无标题' }}<PenLine />
+          {{ i + 1 }}&emsp;{{ ch.title || draft.title || '无标题' }}<InkIcon name="pencil-line" />
         </button>
-        <button class="subtle" @click="addChapter"><Plus />新章节</button>
+        <button class="subtle" @click="addChapter"><InkIcon name="plus" />新章节</button>
       </section>
       <DraftOptions
         v-else-if="panel === 'options'"

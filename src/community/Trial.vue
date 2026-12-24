@@ -1,7 +1,7 @@
 <script setup>
+import InkIcon from './InkIcon.vue'
 import { computed, onMounted, onBeforeUnmount, reactive, ref } from 'vue'
 import { draftObjectsAt } from '../../community/content.mjs'
-import { ChevronDown } from 'lucide-vue-next'
 import AssistantModels from './writing/AssistantModels.vue'
 import { modelLabel } from './useWritingModels'
 import { trialHints, trialRevision } from './trialText'
@@ -209,7 +209,7 @@ function adopt() {
       >
       <small v-else-if="studio.tasks.vision === null">当前试读仅支持文字。</small>
       <button v-if="!model?.model" type="button" class="link" @click="choosing = true">
-        选择模型<ChevronDown />
+        选择模型<InkIcon name="caret-down" />
       </button>
       <template v-else>
         <div>
@@ -223,7 +223,7 @@ function adopt() {
             @click="choosing = true"
           >
             <span>{{ modelLabel(model) }}</span
-            ><ChevronDown />
+            ><InkIcon name="caret-down" />
           </button>
           <small
             >{{ !attachment && quota.byok ? model.provider + ' · ' : '' }}今日剩余

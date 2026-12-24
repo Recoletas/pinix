@@ -1,4 +1,4 @@
-import { getDefaultComicPanelFrame } from './comicLayout'
+import { comicFrames } from './comicFrames'
 import { createComicPage, listComicPagesInOrder, saveComicPage, saveComicPageDraft, saveComicPages } from './comicPageStore'
 
 function scopedPages(projectId) {
@@ -74,22 +74,7 @@ export function createBlankComicPage(projectId, count, source = null, script = n
   const refs = source ? [{
     refType: 'narrative-asset', refId: source.id, projectId, excerpt: String(source.content || '').slice(0, 240)
   }] : []
-  const layout = count === 6 ? 'page-6' : 'strip-4'
-  const panels = Array.from({ length: count }, (_, index) => {
-    const order = index + 1
-    const frame = getDefaultComicPanelFrame(layout, order, count)
-    if (count === 2) {
-      // Use the top and bottom row boundaries of the existing four-panel preset.
-      const left = getDefaultComicPanelFrame(layout, 1 + index * 2, 4)
-      const right = getDefaultComicPanelFrame(layout, 2 + index * 2, 4)
-      frame.points = [left.points[0], right.points[1], right.points[2], left.points[3]]
-    }
-    const shot = script?.panels[index]
-    return {
-      order, frame, visual: shot?.visual.trim() || '', continuityRefs: refs,
-      dialogue: shot?.dialogue, caption: shot?.caption, direction: shot?.direction
-    }
-  })
+  const { layout, panels } = comicFrames(count, script?.panels, refs)
   return saveComicPage(createComicPage({
     projectId, title: script?.title || '新漫画页', layout, sourceRefs: refs, panels,
     styleBible: script?.styleBible, visualBible: script?.visualBible,

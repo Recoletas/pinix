@@ -1,6 +1,6 @@
 <script setup>
+import InkIcon from '../../community/InkIcon.vue'
 import { computed, ref } from 'vue'
-import { Plus, X, ArrowLeftRight } from 'lucide-vue-next'
 import { parts, ties, emptyConnections, tagNames } from '../../../shared/publicConnections'
 import ConnectionChoice from './ConnectionChoice.vue'
 
@@ -95,7 +95,7 @@ function pairName(link) {
     <div v-for="(p, i) in links.people" :key="'p' + i" class="entry">
       <div class="line">
         <input :aria-label="'人物名 ' + (i + 1)" v-model.trim="p.name" maxlength="60" />
-        <button type="button" :aria-label="'移除' + p.name" @click="removePerson(i)"><X :size="16" /></button>
+        <button type="button" :aria-label="'移除' + p.name" @click="removePerson(i)"><InkIcon name="x" :size="16" /></button>
       </div>
       <div class="line">
         <ConnectionChoice
@@ -110,7 +110,7 @@ function pairName(link) {
     </div>
     <div class="picks" v-if="candidates.length">
       <button type="button" v-for="o in candidates" :key="o.id" @click="person(o)">
-        <Plus :size="14" /> {{ o.name }}
+        <InkIcon name="plus" :size="14" /> {{ o.name }}
       </button>
     </div>
     <div class="line">
@@ -122,14 +122,14 @@ function pairName(link) {
         @keydown.enter.prevent="person()"
       />
       <button type="button" aria-label="确认添加人物" :disabled="!draft.trim()" @click="person()">
-        <Plus :size="18" />
+        <InkIcon name="plus" :size="18" />
       </button>
     </div>
     <div v-for="(r, i) in links.relationships" :key="'r' + i" class="entry">
       <div class="line">
         <strong>{{ pairName(r) || '选择关系人物' }}</strong>
         <button type="button" aria-label="移除关系" @click="links.relationships.splice(i, 1)">
-          <X :size="16" />
+          <InkIcon name="x" :size="16" />
         </button>
       </div>
       <div v-if="links.people.length > 2 || r.participants.length < 2" class="picks">
@@ -143,7 +143,7 @@ function pairName(link) {
           ><input type="checkbox" v-model="r.directed" /> 单向</label
         >
         <button type="button" v-if="r.directed" aria-label="反转方向" @click="r.participants.reverse()">
-          <ArrowLeftRight :size="16" />
+          <InkIcon name="arrows-left-right" :size="16" />
         </button>
       </div>
       <ConnectionChoice label="关系公开时间" v-model="r.at" :items="options" />
@@ -161,13 +161,13 @@ function pairName(link) {
         })
       "
     >
-      <Plus :size="16" />添加关系
+      <InkIcon name="plus" :size="16" />添加关系
     </button>
     <div class="line entry" v-for="(t, i) in links.themes" :key="'t' + i">
       <strong>{{ t.name }}</strong
       ><ConnectionChoice label="主题公开时间" v-model="t.at" :items="options" />
       <button type="button" :aria-label="'移除主题' + t.name" @click="links.themes.splice(i, 1)">
-        <X :size="16" />
+        <InkIcon name="x" :size="16" />
       </button>
     </div>
     <div class="line">
@@ -179,7 +179,7 @@ function pairName(link) {
         @keydown.enter.prevent="addTheme"
       />
       <button type="button" aria-label="确认添加主题" :disabled="!topic.trim()" @click="addTheme">
-        <Plus :size="18" />
+        <InkIcon name="plus" :size="18" />
       </button>
     </div>
   </details>

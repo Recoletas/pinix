@@ -1,5 +1,5 @@
 <script setup>
-import { computed, nextTick, onMounted, ref, shallowRef } from 'vue'
+import { computed, defineAsyncComponent, nextTick, onMounted, ref, shallowRef } from 'vue'
 import { useRouter } from 'vue-router'
 import { showConfirmDialog } from 'vant'
 import { library, keyFor } from '../../services/writing/privateLibrary'
@@ -15,7 +15,18 @@ import CollectNote from './CollectNote.vue'
 import Pictures from './Pictures.vue'
 import './writing.css'
 
+const ComicDesk = defineAsyncComponent(()=>import('./ComicDesk.vue'))
 const props = defineProps({ bookId: String, entryId: String })
+const comics = shallowRef([])
+const pages = computed(()=>comics.value.filter(h=>!current.value || h.links.some(l=>l.refType==='worldbook-entry'&&l.refId===current.value.id)))
+async function updatePages() {
+  comics.value = (await library.list()).filter(h=>h.kind==='comic'&&h.bookId===props.bookId)
+}
+async function closePanel(){
+  if(panel.value==='comic' && editor.value && !(await editor.value.flush())) return
+  show('')
+  await updatePages()
+}
 const emit = defineEmits(['switch', 'removed'])
 const router = useRouter()
 const world = shallowRef(),
@@ -63,6 +74,7 @@ const heading = computed(
       more: '私人世界',
       pick: '从速记选',
       collect: editor.value?.title || '收为设定',
+      comic: editor.value?.title || '漫画',
     })[panel.value],
 )
 
@@ -80,6 +92,7 @@ async function run(action) {
 }
 async function load(id) {
   world.value = await openArchive(props.bookId)
+  await updatePages()
   const item = world.value.entries.find((e) => e.id === id)
   if (item) view(item)
 }
@@ -155,7 +168,7 @@ async function remove() {
   try {
     await showConfirmDialog({
       title: '删除私人世界',
-      message: '删除「' + world.value.title + '」及其中的设定？原速记会保留。',
+      message: '删除「' + world.value.title + '」及其中的设定和画页？原速记会保留。',
       confirmButtonText: '删除',
     })
   } catch {
@@ -208,6 +221,7 @@ async function remove() {
           <small>原速记</small><span class="spacer">{{ sourceText }}</span
           ><InkIcon name="caret-right" />
         </router-link>
+        <button class="entry" @click="show('comic')"><InkIcon name="rows"/><span class="spacer">漫画</span><small v-if="pages.length">{{pages.length}} 页</small><InkIcon name="caret-right"/></button>
         <button v-if="lead?.privateSource" class="entry" @click="source">
           原文<InkIcon name="caret-right" />
         </button>
@@ -231,6 +245,7 @@ async function remove() {
           <p>{{ part.text }}</p>
         </template>
         <Pictures v-if="reference.length" :photos="reference" />
+        <button class="entry" @click="show('comic')"><InkIcon name="rows"/><span class="spacer">{{pages.length?'漫画':'画成漫画'}}</span><small v-if="pages.length">{{pages.length}} 页</small><InkIcon name="caret-right"/></button>
         <router-link
           v-if="origin"
           class="entry"
@@ -267,13 +282,14 @@ async function remove() {
       </template>
     </template>
   </section>
-  <Sheet :show="!!panel" :title="heading" :go-back="editor?.back" @close="show('')">
+  <Sheet :show="!!panel" :title="heading" :stretch="panel==='comic'" :go-back="editor?.back" @close="closePanel">
     <template v-if="editor?.back" #leading
       ><button @click="editor.back" aria-label="上一级"><InkIcon name="caret-left" /></button
     ></template>
     <p v-if="error" role="alert">{{ error }}</p>
+    <ComicDesk v-if="panel==='comic'" ref="editor" :book-id="bookId" :world="world" :entry="current" :photo="reference[0]" @exit="closePanel" @updated="updatePages"/>
     <WorldEntryForm
-      v-if="panel === 'edit'"
+      v-else-if="panel === 'edit'"
       :world="world"
       :current="current"
       :seed="query.trim()"

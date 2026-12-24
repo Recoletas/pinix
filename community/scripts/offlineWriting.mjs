@@ -270,11 +270,23 @@ export async function verifyOfflineWriting({ browser, page, base, capture }) {
     await compose.fill('保留对话')
     await tap('选择模型')
     await fresh.getByRole('button', { name: /vision-fixture/ }).waitFor()
+    await tap('自定义 API')
+    const viewport = fresh.viewportSize()
+    await fresh.getByLabel('模型 ID', { exact: true }).fill('private-test')
+    // After the keyboard opens the writer must still see both the ID and Save.
+    await fresh.setViewportSize({ width: 320, height: 390 })
+    await fresh.waitForFunction(() => {
+      const input = document.querySelector('[aria-label="模型 ID"]')
+      const save = input?.form.querySelector('[type=submit]')
+      return [input, save].every((el) => {
+        const rect = el.getBoundingClientRect()
+        return el.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2))
+      })
+    })
+    await tap('上一级')
     await fresh.goBack()
     await compose.waitFor()
     assert.equal(await compose.inputValue(), '保留对话')
-    const viewport = fresh.viewportSize()
-    await fresh.setViewportSize({ width: 320, height: 390 })
     await fresh.waitForFunction(() => {
       const original = document.querySelector('.writing-input')?.getBoundingClientRect()
       const question = document.querySelector('textarea[aria-label="问助手"]')?.getBoundingClientRect()
@@ -405,6 +417,35 @@ export async function verifyPrivateWorld({ browser, page, base, capture }) {
   await click('收为设定')
   await page.getByRole('link', { name: /原速记/ }).waitFor()
   await capture('private-world')
+  // A stand-alone archive has no chapter. Its comic still owns the original
+  // pictures and keeps an explicit entry link separate from the last open panel.
+  const words = '潮一退，来取你的信。'
+  const originals = await Promise.all(
+    ['winter-market.webp', 'winter.webp'].map((name) => readFile(new URL('../../public/' + name, import.meta.url))),
+  )
+  await click('画成漫画')
+  await click('新建两格')
+  for (const [index, bytes] of originals.entries()) {
+    if (index) await click('第二格')
+    const picked = page.waitForEvent('filechooser')
+    await click('相册')
+    await (await picked).setFiles({ name: '图.webp', mimeType: 'image/webp', buffer: bytes })
+    await page.locator('.comic-desk .art img').waitFor()
+    await page.locator('.strip-nav .state').filter({ hasText: '已保存' }).waitFor()
+  }
+  await click('裁成横幅')
+  await click('调整取景')
+  const framing = await page.locator('.comic-desk .art img').evaluate((el) => getComputedStyle(el).objectPosition)
+  await page.getByLabel('对白', { exact: true }).fill(words)
+  await click('关闭')
+  await page.reload()
+  await page.getByRole('button', { name: /漫画/ }).last().click()
+  await click('继续画')
+  assert.equal(await page.getByLabel('对白',{exact:true}).inputValue(), words)
+  await click('整页')
+  await page.locator('.ink-strips img').last().waitFor()
+  await capture('private-comic')
+  await click('关闭')
   await page.getByRole('link', { name: '写作', exact: true }).click()
   await click('写作选项')
   const download = page.waitForEvent('download')
@@ -414,6 +455,11 @@ export async function verifyPrivateWorld({ browser, page, base, capture }) {
   const manifest = 'pinix-writing.json'
   const data = JSON.parse(await zip.file(manifest).async('string'))
   const book = data.items.find((i) => i.kind === 'book' && i.value.title === '雾港').value
+  const plate = data.items.find((i) => i.kind === 'comic' && i.bookId === book.id)
+  assert.equal(plate.cursor.panelId, plate.value.panels[1].id)
+  assert.equal(plate.value.panels[1].dialogue[0].text,words)
+  for(const [index,picture] of plate.photos.entries())
+    assert.deepEqual(await zip.file('images/'+picture.hash).async('nodebuffer'), originals[index])
   assert.deepEqual(book.chapterIds, [])
   assert(book.worldbookId)
   data.items = data.items.filter((i) => !(i.kind === 'worldbook' && i.value.id === book.worldbookId))
@@ -441,6 +487,21 @@ export async function verifyPrivateWorld({ browser, page, base, capture }) {
     await fresh.getByRole('link', { name: '世界', exact: true }).click()
     await fresh.getByRole('button', { name: '雾港' }).click()
     await fresh.getByText('桥下邮局', { exact: true }).first().click()
+    await fresh.getByRole('button', { name: /漫画/ }).last().click()
+    await tap('继续画')
+    assert.equal(await fresh.getByLabel('对白',{exact:true}).inputValue(), words)
+    await tap('整页')
+    await fresh.locator('.ink-strips img').last().waitFor()
+    const frames = fresh.locator('.ink-strips img')
+    await frames.evaluateAll((imgs) => Promise.all(imgs.map((img) => img.decode())))
+    assert.equal(await frames.count(), 2)
+    const restored = await frames.last().evaluate((img) => ({
+      position: getComputedStyle(img).objectPosition,
+      ratio: img.clientWidth / img.clientHeight,
+    }))
+    assert.equal(restored.position, framing)
+    assert(Math.abs(restored.ratio - 2) < 0.02)
+    await tap('关闭')
     await fresh.getByRole('link', { name: /原速记/ }).click()
     const source = fresh.getByLabel('速记内容')
     assert.equal(await source.inputValue(), text)

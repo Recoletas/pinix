@@ -1,6 +1,6 @@
 <script setup>
+import InkIcon from './InkIcon.vue'
 import { ref, computed, watch, onBeforeUnmount } from 'vue'
-import { ChevronLeft, ChevronRight } from 'lucide-vue-next'
 import { pictureIndex } from '@pinax/core/contracts/communityPictures'
 import ReferenceImage from './ReferenceImage.vue'
 import PictureResults from './PictureResults.vue'
@@ -135,9 +135,9 @@ async function submit() {
   />
   <section v-else class="stack">
     <div class="row">
-      <button class="quiet" @click="emit('back')"><ChevronLeft />配图</button>
+      <button class="quiet" @click="emit('back')"><InkIcon name="caret-left" />配图</button>
       <button v-if="studio.pending.length" class="quiet" @click="emit('results')">
-        私人候选 · {{ studio.pending.length }} <ChevronRight />
+        私人候选 · {{ studio.pending.length }} <InkIcon name="caret-right" />
       </button>
     </div>
     <template v-if="model">
@@ -160,7 +160,7 @@ async function submit() {
               :disabled="position == null || position === 0"
               @click="position--"
             >
-              <ChevronLeft />
+              <InkIcon name="caret-left" />
             </button>
             <small>{{ position == null ? '起笔原句' : '第 ' + (position + 1) + ' 段' }}</small>
             <button
@@ -169,7 +169,7 @@ async function submit() {
               :disabled="position === lines.length - 1"
               @click="position = position == null ? 0 : position + 1"
             >
-              <ChevronRight />
+              <InkIcon name="caret-right" />
             </button>
           </div>
           <p>{{ text }}</p>

@@ -1,6 +1,6 @@
 <script setup>
+import InkIcon from '../InkIcon.vue'
 import { ref } from 'vue'
-import { ImagePlus } from 'lucide-vue-next'
 import { pickedImage } from '../state'
 import { reduceFrame } from '../../services/writing/sceneSketch'
 
@@ -35,7 +35,7 @@ async function choose(event) {
     :disabled="disabled || processing"
     @click="picker.click()"
   >
-    <ImagePlus /><slot>从相册选图</slot>
+    <InkIcon name="image-square" /><slot>从相册选图</slot>
   </button>
   <input ref="picker" type="file" accept="image/*" hidden aria-label="选择本次图片" @change="choose" />
   <small v-if="error" role="alert">{{ error }}</small>

@@ -1,5 +1,24 @@
 # 运行和验证 Pinix 社区
 
+<a id="ink-results"></a>
+
+## 写作、助手与画页实测 · 2026-12-24
+
+[模拟手机](http://127.0.0.1:5182/phone.html#/writing) · [同一稿件前后对照与 Android 实屏](screenshots/pinix-writing-world-20261224.pdf)
+
+本机录像　[写作与速记](http://127.0.0.1:5184/pinix-ink-flow-20261224.webm) · [选句、查书、改稿与撤销](http://127.0.0.1:5184/pinix-ink-assistant-20261224.webm) · [从设定开画](http://127.0.0.1:5184/pinix-ink-note-20261224.webm) · [地图与画页](http://127.0.0.1:5184/pinix-ink-map-20261224.webm)。录像来自实际页面，助手录像用固定响应让原句、工具轨迹和撤销可以复现。文档随仓保存对照册，录像由本机 5184 提供。
+
+| 环境 | 实测结果 |
+| --- | --- |
+| 生产构建 | `npm run verify:full` 通过 20 文件 200 项。无新增 lint 错误，保留 2 条告警。含按需页面的社区脚本 1,448,238 字节，上限 1,450,000。`community/` 下 `node --env-file=.env scripts/verify.mjs --browser --desktop "$PINAX_DIR"` 在隔离库通过 36 组。 |
+| 浏览器 | 同稿比较题图开关，检查 320、390、430 宽、横向、大字、深色及减弱动态。底栏打开时可改正文，替换一次能撤销。断网从速记收为设定并在零章节时开画，换库恢复后对比两张图片原件、对白、当前格和原速记。地图双指缩放、拖动后进入漫画，退出视野一致。 |
+| 接口 | 受控服务验证 OpenAI、Anthropic 两种协议、流式中止、目录 404 手填、401、402、429 和超时。撤销查书权限后停止后续调用。故意延迟试画回复，原图与新对白保留，迟到结果只作候选。 |
+| 本机模型 | Qwen2.5 1.5B 在第九章发起一次 `find_in_book`，按出处列出第七、八章的「公馆」。两轮共 1,294 tokens，含缓存 534、输出 123。分镜试验能列四镜，出现过原文没有的动作，选用前需核对。 |
+| 画格对照 | 同一张 `winter-bells.webp` 两格分别取上下半幅。用受控账号和任务回执，将手机选定的画面交给 `sceneMaterial`、`compareArt` 和本机 Qwen3 VL 2B。道具复核 414 tokens，视角复核 398 tokens。实际发出的像素与预览一致，不含未选择的对白和试画要求。上半幅回答把有棚顶的市场认作室内，需作者参照原句判断。结果只作对照。 |
+| 付费模型 | DeepSeek-Flash、MiniMax-M3.1-Flash 的现有配置均收到 HTTP 402，本次未取得有效生成，未切换 M4。恢复后再分别记录首字、查证和中止。 |
+| Android 16 模拟器 | 系统键盘弹出后视口从 779 降至 496，仍能切回正文。强停重开恢复画页第二格和对白。用隔离构建与临时 HTTPS 服务检查分片流、中止、证书拒绝和密钥重开。测试信任配置仅用于该临时包。常规 `verify:mobile`、Android 同步及调试构建单独通过。常规调试包验签后覆盖测试包，重开仍能读到第二格的对白与原章节。 |
+| 本机服务 | 5182 更新前后迁移数、账号、会话、图片与任务数一致。核对网页与离线资源、公开样章的已读限制和第二格定位。实体手机中文输入与五人试用尚未执行。 |
+
 ## 个人模型与稿内查书
 
 先用临时身份、虚构稿件与本机隔离服务验证。个人配置入口见[随文助手](src/community.md#和助手讨论)。社区服务只接收其登记的模型，私稿个人接口在客户端直连。网页需要供应商允许跨域。个人密钥不写入演示数据或测试报告。
@@ -278,3 +297,11 @@ adb reverse tcp:5182 tcp:5182
 社区验证使用有建库权限的本地测试角色。脚本创建随机命名的独立数据库，使用临时监听地址和固定模型响应，结束后只删除本次创建的库。首次浏览器验证先执行 `npx playwright install chromium`。跨端验证从所指定的可信 Pinax 仓库加载 `scripts/ci/pinix-exchange.mjs`，内存构建桌面组件，内核读写两份临时作品。设置 `PINIX_SCREENSHOTS` 为输出目录可保留截图。
 
 真实设备回归时记录系统版本、键盘、连接方式和网络。优先核对首次安装、从后台恢复、跨日进度、图片选取、文件分享、长按与返回键。
+
+<a id="winter-bells"></a>
+
+### 《一封退信》两格漫画
+
+图像为内置 image_gen 根据公开试读情节生成，文件为 `public/winter-bells.webp`。两格共用一幅 1254 × 1254 的画，以顶、底对齐分开展示。图中的钟面、服装和建筑仅用于插画。人物、事件和公开时点仍取自作品档案。原始提示词如下。
+
+> Use case: illustration-story. Make one square, original hand-drawn two-panel sequential comic plate for a Chinese literary novella, no text at all. Edge to edge. Two HORIZONTAL wide cinematic panels STACKED vertically, exactly equal height 50/50, each 2:1. A straight very thin white horizontal gutter precisely at the midpoint. No outer border. Rich and masterful ink graphic novel printed on ivory stock, crisp contour brushwork, controlled solid darks, sparse deliberate crosshatching and white steam, selective flat desaturated blue-grey watercolor shadows, the only color accent warm ochre gaslight. Winter in a fictional 1890s European canal town, an arched wrought-iron and glass covered market on a snowy morning. A clear dramatic visual connection between shots. TOP HALF: medium close shot looking slightly down at a dark-haired young adult male courier in charcoal wool overcoat hurrying round a stone corner in the snow, suddenly startled, tender expressive face and eyes lowered towards the small square wooden mantel clock that has just rung IN HIS COAT. Both gloved hands cradle the base tightly, coat parted just enough to reveal the brass dial. A few radiating ink strokes. Sloping gaslit iron glass ribs and indistinct silhouettes of passersby recede behind him. BOTTOM HALF: reverse angle. Profile of a weathered elderly chestnut vendor at left in a cap, large lined face, whites of his eyes clearly visible, head raised, looks up and to the right, past sweeping plumes of white steam rising from the iron roasting pan, dark roasted chestnuts in bottom foreground, at a distant Gothic clocktower, its stationary pale round clock dial clearly visible high on the RIGHT above pitched snowy roofs. Bold change in direction and expression, tightly composed like two frames of quiet suspense. The two panel subjects stay inside their own half. No text, lettering, speech bubbles, captions, logos, watermarks, onomatopoeia, or ornamental borders.

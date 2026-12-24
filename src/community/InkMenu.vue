@@ -1,6 +1,6 @@
 <script setup>
+import InkIcon from './InkIcon.vue'
 import { onBeforeUnmount, ref, watch } from 'vue'
-import { Ellipsis } from 'lucide-vue-next'
 import { Popup } from 'vant'
 import { trapFocusWithin } from '../composables/useTransientLayer'
 
@@ -35,7 +35,7 @@ onBeforeUnmount(detach)
 
 <template>
   <button ref="trigger" :aria-label="label" :aria-expanded="open" aria-haspopup="dialog" @click="open = true">
-    <slot name="icon"><Ellipsis /></slot>
+    <slot name="icon"><InkIcon name="dots-three" /></slot>
   </button>
   <Popup
     v-model:show="open"

@@ -1,6 +1,7 @@
 import { chapterLinks } from './continuity.mjs'
 import { z } from 'zod'
 import { readKey, splitParagraphs } from '../content.mjs'
+import { applyTaste } from '../readingTaste.mjs'
 import { pool, check, rows, transaction } from './database.mjs'
 import { allComments, catalog, passage } from './catalog.mjs'
 import { login } from './auth.mjs'
@@ -13,7 +14,7 @@ function rank(item, friends, lists, prefs, temporary) {
   const scores = []
   if (!temporary) {
     const tags = [...(prefs.reading?.tags || []), ...(prefs.worlds?.[item.world] || [])]
-    const signals = prefs.learned || {}
+    const signals = prefs.paused ? {} : prefs.learned || {}
     if (follows(friends, 'author', item.authorId)) scores.push([40, '关注的作者'])
     const interest = item.fandoms.find((name) => follows(friends, 'fandom', name))
     if (interest) scores.push([28, '关注了「' + interest + '」'])
@@ -32,7 +33,7 @@ function rank(item, friends, lists, prefs, temporary) {
   }
   if (item.featured) scores.push([14, '原作者精选'])
   scores.sort((a, b) => b[0] - a[0])
-  const reason = temporary ? '临时阅读，按发布时间排列' : scores[0]?.[1] || '按发布时间排列'
+  const reason = temporary ? '' : scores[0]?.[1] || ''
   return { ...item, reason, score: temporary ? 0 : scores.reduce((n, [v]) => n + v, 0) }
 }
 async function messages(db, user, view) {
@@ -161,7 +162,8 @@ export async function home(req) {
         req.temporary,
       ),
     )
-    .sort((a, b) => b.score - a.score || b.date - a.date)
+  const trail = req.temporary ? [] : applyTaste(feed, prefs)
+  feed.sort((a, b) => b.score - a.score || b.date - a.date)
   const byId = new Map(feed.map((w) => [w.id, w]))
   const visibleTags = new Set(feed.flatMap((item) => item.tags))
   const learned = Object.fromEntries(
@@ -212,7 +214,7 @@ export async function home(req) {
     messages: inbox,
     cases,
     people: [...people].map(([id, name]) => ({ id, name })),
-    preferences: prefs.learned ? { ...prefs, learned } : prefs,
+    preferences: { ...prefs, learned: req.temporary ? {} : learned, trail },
     inviteRequired: Boolean(process.env.PINIX_INVITE_CODE),
     trialConfigured: Boolean(process.env.PINIX_MODEL && process.env.PINIX_API_URL),
     freeTrial: Boolean(process.env.PINIX_API_KEY),

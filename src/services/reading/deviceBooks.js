@@ -8,7 +8,7 @@ export const chapterAt = (chapters, position) => chapters[atOffset(chapters, pos
 export const percent = (at, total) => Math.max(0, Math.min(100, Math.round((at * 100) / total)))
 export const fileTitle = (file) => file.name.replace(/\.(txt|md|markdown)$/i, '').trim() || file.name
 
-export async function importDeviceBook(file, encoding, signal, progress) {
+export async function importDeviceBook(file, encoding, { signal, progress, generatedBy }) {
   if (!file.size) throw Error('文件是空的。')
   const id = crypto.randomUUID()
   return readingFiles.stage(id, file, async (source, append) => {
@@ -28,6 +28,7 @@ export async function importDeviceBook(file, encoding, signal, progress) {
       id,
       fingerprint: sha256HexOfText(digests.join('')),
       title: fileTitle(file),
+      ...(generatedBy && { generatedBy }),
       length: index.length,
       added: Date.now(),
       opened: 0,

@@ -27,7 +27,7 @@ import Community from './Community.vue'
 import Home from './Home.vue'
 import Reading from './Reading.vue'
 import World from './ReadingMoments.vue'
-import { channelOf } from './readingChannels'
+import { libraryTabs, searchTabs } from './readingChannels'
 import Reader from './Reader.vue'
 import { bindRouter, applyTheme, notice } from './state'
 import { bindDock, restoreScroll } from './dock'
@@ -36,8 +36,9 @@ import { lastWritingRoute } from './writing/locations'
 const routes = [
   ['/', Reading],
   ['/worlds', World],
+  ['/worlds/private/:privateId', World],
   ['/fandom/:name', World],
-  ['/search', Home],
+  ['/search', () => import('./Search.vue')],
   ['/shelf', Home],
   ['/local-read/:book', () => import('./reading/DeviceReader.vue')],
   ['/profile/:user', Home],
@@ -57,11 +58,14 @@ const routes = [
 // Read before hash history initializes an empty app launch to #/.
 const resume = location.hash ? null : localStorage.getItem(lastWritingRoute)
 const router = createRouter({ history: createWebHashHistory(), routes, scrollBehavior: restoreScroll })
-router.beforeEach(({ path, query }) => {
-  if ((path === '/' && ['同人', '命题'].includes(query.tab)) ||
-      (path === '/worlds' && channelOf({path, query}) !== '此刻'))
-    return { path: '/search', query }
-  if (path === '/worlds' && query.tab === '关注') return { path: '/', query }
+router.beforeEach(({ path, query, hash }) => {
+  if (path === '/' && ['同人', '命题'].includes(query.tab)) return { path: '/search', query }
+  if (path !== '/worlds') return
+  const { book, tab, ...rest } = query
+  if (typeof book === 'string' && book) return { path: '/world/' + encodeURIComponent(book), query: { ...rest, tab }, hash }
+  if (tab === '关注') return { path: '/', query }
+  if (tab === '世界' || tab === '作品世界') return { path, query: rest }
+  if (tab === '书库' || searchTabs.includes(tab) || libraryTabs.includes(tab)) return { path: '/search', query }
 })
 function writingShortcut(event) {
   if (event?.url === 'pinix://writing/assistant') return '/writing?tool=assistant'

@@ -15,16 +15,23 @@ export async function readCompletionStream(body, onDelta) {
       .join('\n')
     if (!data || data === '[DONE]') return
     const event = JSON.parse(data)
-    if (event.error || result) throw Error('生成未完成，请重试。')
+    if (event.error || result) {
+      const message = event.reason === 'timeout' ? '模型响应超时，请缩短要求后重试。'
+        : event.reason === 'length' ? '回复达到长度上限，请缩短要求后重试。'
+        : '生成未完成，请重试。'
+      throw Object.assign(Error(message), { status: 502, reason: event.reason })
+    }
     if (event.type === 'complete') {
       result = event.result
+      if (['length', 'max_tokens'].includes(result?.finishReason))
+        throw Object.assign(Error('回复达到长度上限。'), { status: 502, reason: 'length' })
       if (
         !result?.ok ||
         result.content !== streamedText ||
         !streamedText.trim() ||
         result.toolCalls?.length ||
         !result.finishReason ||
-        ['aborted', 'error', 'length', 'max_tokens'].includes(result.finishReason)
+        ['aborted', 'error'].includes(result.finishReason)
       )
         throw Error('未收到完整回复。')
     } else if (typeof event.content === 'string' && event.content) {

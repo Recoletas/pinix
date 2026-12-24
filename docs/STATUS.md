@@ -1,8 +1,10 @@
 # Pinax Mobile 状态
 
-更新时间 2026-12-24
+更新时间 2026-12-25
 
 ## 当前基线
+
+- 2026-12-25 · [读完一本，接下来读什么](plan/pinix-reading-world-plan-20261224.md)　`feat/pinix-ink-comics`。从[书架](http://127.0.0.1:5182/phone.html#/shelf)试读织补店，章末接读后可原位返回。世界目录独立于上次阅读。推荐理由可调整，生成由读者确认。见[实屏](screenshots/pinix-reading-world-20261225.pdf)和[实测](community-development.md#reading-results)。
 
 - 2026-12-24 · [手机写作](http://127.0.0.1:5182/phone.html#/writing) · [同稿实屏](screenshots/pinix-writing-world-20261224.pdf)　停笔句、章题、速记与键盘按同一份稿件复核。[随文助手](src/community.md#和助手讨论)可用个人 API。查书需作者开启，点出处能返回选段，替换后可直接撤销。
 
@@ -15,7 +17,7 @@
 - `fix/inline-editing` · [章节和速记底栏](src/community.md#和助手讨论)允许在原稿与问题框之间直接切换。回复不抢焦点，旧建议不能写进新位置。存稿走本机私稿库，模型与账号权限不变。[验证记录](community-development.md#本机阅读与稿件内助手)含网页和 Android 模拟器。实体机中文键盘与作者试用待验。
 
 - `feat/device-reading` · [书架](screenshots/pinix-device-shelf.png)导入 TXT，进度、书签、排版归本机阅读库。选句存速记后可回读。[稿件内助手](screenshots/pinix-assistant-dock.png)沿用试写、模型权限与私稿事务。独立助手和展开讨论保留。见[读写手册](src/community.md)。
-- 阅读分推荐和关注。世界顶栏切换作品、圈子与私人资料。搜索可按作品、同人圈、人物、关系与主题查找。
+- 阅读分推荐和关注。世界先显示目录，作品、同人圈和私人世界可分别打开。搜索可按作品、世界、同人圈、人物、关系与主题查找。
 
 - `feat/assistant-models` · [助手模型](screenshots/pinix-assistant-models.png)可在输入框或「书架 → … → 偏好与账号」切换。使用 Pinax Core 写作回合与常用项。需要社区能力 `assistant-models`。本机只启用本地模型，实测见[写作对话](community-development.md#写作对话)。
 
@@ -70,6 +72,7 @@
 
 | 项目 | 状态 |
 |---|---|
+| 2026-12-25 书架、世界、接读和短篇 | [回放结果](community-development.md#reading-results)　双仓隔离验证 37 组，导入冒烟与 Android 调试构建通过。两款 Flash 个人接口均跑通查书和流式中止。 |
 | 2026-12-24 手机写作、助手与画页 | [结果与录像](community-development.md#ink-results)　20 文件 200 项和隔离双仓 36 组通过。Android 16 模拟器通过键盘、强停续画与隔离模型接口复测。本机千问查书成功，两个付费入口均返回 402。 |
 | 2026-12-24 世界与随手写 | [本机记录](community-development.md#world-check)含 320、390、430 宽度，图回第六段、帖回第七段，零章恢复、助手与稿件交替输入、跨圈回访及作者撤回。20 文件 200 项、生产构建、文档与架构检查通过。移动 9 组、发布 4 组、桌面 1 组、接力 4 组及 API 18 组共 36 组隔离联调通过。Android 构建、签名、覆盖安装、断网开章与地图首拖通过。实机选词和五人试读待验。 |
 | 2026-12-23 本机阅读与助手 | 20 文件 200 项、生产构建、34 组联合验证、Android 同步和调试包验签通过。模拟器飞行模式导入 615 章、强停重开与转屏回位，拼音选词、真实问答及跨段改写撤销见[实测](community-development.md#本机阅读与稿件内助手)。 |
@@ -108,7 +111,7 @@
 
 ## 下一步领取
 
-- [视觉与操作](PLAN.md#visual-first)　复核同稿实屏与录像，再按实际卡点调整。付费服务恢复后，用虚构短文分别核对两个 Flash 的首字、查书回执和中止。
+- [读者试用](plan/pinix-reading-world-plan-20261224.md)　分别观察是否找到下一篇、是否能回原处、推荐原因是否可信，以及读者愿意留下哪些生成结果。
 - [世界与画页](PLAN.md#comic-world)　逐格核对已接通。下一批按话发布、按格接读，之后做跨端编辑。
 - 按[试用任务](PLAN.md#world-writing)安排五人分别试用，记录找地点、解释人物知情范围和边问边写时第一次卡住的位置。
 - P1 用实体机对比系统拼音和第三方拼音在文本框、Tiptap 上的连打、引号、合段、撤销和后台恢复。记录 WebView 与输入法版本，另验系统强停、相册和文件选择器。

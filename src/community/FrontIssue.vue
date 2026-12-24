@@ -1,42 +1,95 @@
 <script setup>
 import InkIcon from './InkIcon.vue'
-import { computed, onMounted, ref } from 'vue'
+import { computed, defineAsyncComponent, onMounted, ref } from 'vue'
 import { authorship, kinds } from '../../community/content.mjs'
-import { menu, react, reacted, temporary } from './state'
+import { menu, react, reacted, temporary, preview, data, myPreferences, sessionScope } from './state'
 import { startReading, selection } from './readingChannels'
 import { issueVisit } from './readingStudy'
 import BookCover from './BookCover.vue'
 import Cover from './Cover.vue'
+import { moodOf } from '../../community/readingTaste.mjs'
 
-const props = defineProps({ items: Array, current: Object })
-const front = computed(() =>
-  (props.current ? [props.current, ...props.items] : props.items).map((work, i) => {
-    const pick = selection(work)
-    const { link, action } = startReading(work)
-    const origin = work.fandoms.join(' × ') || (work.id !== work.world ? work.worldTitle : '')
-    const credit = work.ai !== 'human' ? authorship[work.ai] : ''
-    const category =
-      pick?.category || (work.kind === 'world' ? (work.complete ? '完结' : '连载') : kinds[work.kind])
-    return {
-      work,
-      action: work === props.current ? '继续读' : action,
-      link: { ...link, state: { issueLead: i === 0 && !props.current } },
-      image:
-        i === 0 ? work.cover || pick?.image || work.thumbnail : work.thumbnail || work.cover || pick?.image,
-      byline: i ? origin || category : [work.author, origin || category, credit].filter(Boolean).join(' · '),
-      credit,
-      quote: pick?.quote || work.excerpt,
+const Tonight = defineAsyncComponent(() => import('./reading/Tonight.vue'))
+const composing = ref(false)
+const hooks = {
+  怪客上门: ['深夜来投宿的人，带着一把已经生锈的房门钥匙。', '打烊时，门外来了一个要赎回自己影子的人。'],
+  不可能的物证: [
+    '失踪的船没有回来。今天清早，岸上却多了一排湿脚印。',
+    '停电那晚，监控拍到了明天的失窃案。',
+  ],
+  迟到的归还: [
+    '拆掉老车站那天，一件寄存了四十年的行李终于等到了主人。',
+    '婚礼前一晚，失物招领处打来电话，说找到了我小时候放走的风筝。',
+  ],
+  熟人间的默契: [
+    '两位老朋友在婚礼上装作互不相识。想读个温柔的结局。',
+    '我没告诉爸爸今天回家，碗里却已经盛好了饭。',
+  ],
+}
+// Only offer material the reader can see and edit. Never infer a prompt
+// from the text of a chapter, a private draft, or a hidden character.
+const ideas = computed(() => {
+  const { paused, trail = [] } = myPreferences.value
+  if (paused || !trail.length) return []
+  const books = new Map(data.value.feed.map((book) => [book.version, book]))
+  const subjects = trail.map(({ version, choice }) => {
+    const book = books.get(version)
+    const theme = book?.entities?.find((e) => e.kind === 'theme')?.name
+    return { choice, mood: moodOf(book), theme }
+  })
+  const skip = new Set(subjects.filter((s) => s.choice === 'less').map((s) => s.mood || s.theme))
+  const prompts = new Set()
+  for (const { mood, theme } of subjects) {
+    if (skip.has(mood || theme)) continue
+    if (mood) hooks[mood].forEach((line) => prompts.add(line))
+    else if (theme) {
+      prompts.add('围绕「' + theme + '」写一场久别重逢。让两个人都藏着同一件事。')
+      prompts.add('想读「' + theme + '」。从一封被退回的信开始，给我一个出乎意料的结尾。')
     }
-  }),
-)
-const lead = computed(() => front.value[0])
-const offset = ref(0)
-const rest = computed(() => {
-  const pool = front.value.slice(1)
-  return pool.slice(offset.value).concat(pool.slice(0, offset.value))
+    if (prompts.size >= 6) break
+  }
+  return [...prompts]
 })
+
+const props = defineProps({ items: Array, current: Object, limit: Number })
+const offset = ref(0)
+const front = computed(() => {
+  const [head, ...pool] = props.items
+  if (!head && !props.current) return []
+  const at = offset.value % (pool.length || 1)
+  return [head || props.current, ...pool.slice(at), ...pool.slice(0, at)]
+    .slice(0, props.limit)
+    .map((work, i) => {
+      const pick = selection(work)
+      const { link, action } = startReading(work)
+      const origin = work.fandoms.join(' × ') || (work.id !== work.world ? work.worldTitle : '')
+      const credit = work.ai !== 'human' ? authorship[work.ai] : ''
+      const category =
+        pick?.category || (work.kind === 'world' ? (work.complete ? '完结' : '连载') : kinds[work.kind])
+      return {
+        work,
+        action,
+        link: { ...link, state: { issueLead: i === 0 && work !== props.current } },
+        image:
+          i === 0
+            ? work.cover || pick?.image || work.thumbnail
+            : work.thumbnail || work.cover || pick?.image,
+        byline: i
+          ? origin || category
+          : [work.author, origin || category, credit].filter(Boolean).join(' · '),
+        credit,
+        quote: pick?.quote || work.excerpt,
+      }
+    })
+})
+const lead = computed(() => front.value[0])
+const resume = computed(
+  () => props.current && props.current !== lead.value?.work && startReading(props.current),
+)
+const rest = computed(() => front.value.slice(1))
 function rotate() {
-  offset.value = (offset.value + 3) % rest.value.length
+  const size = props.items.length - 1
+  offset.value = (offset.value + Math.min(3, size - 3)) % size
 }
 onMounted(issueVisit)
 </script>
@@ -55,17 +108,39 @@ onMounted(issueVisit)
       </router-link>
       <div class="controls" v-if="!temporary">
         <button
+          v-if="!preview"
           :aria-label="'收藏《' + lead.work.title + '》'"
           :aria-pressed="reacted('save', lead.work.id)"
           @click="react('save', lead.work.id)"
         >
-          <InkIcon name="bookmark-fill" v-if="reacted('save', lead.work.id)" /><InkIcon name="bookmark" v-else />
+          <InkIcon name="bookmark-fill" v-if="reacted('save', lead.work.id)" /><InkIcon
+            name="bookmark"
+            v-else
+          />
         </button>
         <button :aria-label="'更多关于《' + lead.work.title + '》'" @click="menu(lead.work)">
           <InkIcon name="dots-three" />
         </button>
       </div>
     </article>
+    <button v-if="lead?.work.reason && !temporary" class="why" @click="menu(lead.work, 'taste')">
+      <span>{{ lead.work.reason }}</span
+      ><InkIcon name="sliders-horizontal" />
+    </button>
+    <router-link v-if="resume" class="resume" :to="resume.link">
+      <InkIcon name="book-bookmark" />
+      <b>{{ current.title }}</b>
+      <span>{{ resume.action }}</span
+      ><InkIcon name="caret-right" />
+    </router-link>
+    <template v-if="!temporary && !myPreferences.hideGenerated">
+      <Tonight v-if="composing" :ideas="ideas" :key="sessionScope()" @close="composing = false" />
+      <button v-else class="tonight" @click="composing = true">
+        <b>{{ ideas[0] || '今晚想读什么？' }}</b>
+        <span>定制短篇</span>
+        <InkIcon name="arrow-up-right" />
+      </button>
+    </template>
     <template v-if="rest.length">
       <header>
         <h2>
@@ -91,7 +166,7 @@ onMounted(issueVisit)
     </template>
     <header v-if="rest.length > 3">
       <h2>翻开一句</h2>
-      <router-link to="/worlds?tab=书库">书库<InkIcon name="caret-right" /></router-link>
+      <router-link to="/search?tab=书库">找书<InkIcon name="caret-right" /></router-link>
     </header>
     <article v-for="{ work, link, quote } of rest.slice(3)" :key="work.id" class="passage">
       <router-link :to="link" :aria-label="'读《' + work.title + '》'">
@@ -119,7 +194,7 @@ onMounted(issueVisit)
   align-items: flex-end;
   position: relative;
   isolation: isolate;
-  padding: 32px var(--gutter) 22px;
+  padding: calc(88px + var(--safe-top)) var(--gutter) 22px;
 }
 .feature-main img,
 .feature-main:has(img)::after {
@@ -138,7 +213,9 @@ onMounted(issueVisit)
 }
 .feature-main:has(img)::after {
   content: '';
-  background: linear-gradient(180deg, #0d101acc, #10131c52 23%, #0b101612 40%, #0a101966 56%, #0b101bdd);
+  background:
+    linear-gradient(180deg, #0d101ad9, #10131c26 29%, #0b10164d 43%, #0a1019ce 82%, #0b101beb),
+    linear-gradient(85deg, #080c15ba, #0b0e180d 93%);
 }
 .lead:has(img) {
   color: white;
@@ -175,7 +252,7 @@ onMounted(issueVisit)
   text-spacing-trim: trim-start;
 }
 .intro p {
-  text-wrap: balance;
+  text-wrap: pretty;
 }
 .intro p,
 .intro h1,
@@ -186,8 +263,11 @@ onMounted(issueVisit)
   -webkit-line-clamp: 2;
   overflow: hidden;
 }
+.intro p {
+  -webkit-line-clamp: 3;
+}
 .feature-main:not(:has(img)) p {
-  -webkit-line-clamp: 4;
+  -webkit-line-clamp: 5;
   font-size: 19px;
   margin: 17px 0 6px;
 }
@@ -232,8 +312,60 @@ header svg {
   backdrop-filter: blur(10px);
   background: #16181e45;
 }
-.controls button:first-child {
-  margin-right: auto;
+.controls button:only-child {
+  margin-left: auto;
+}
+.tonight {
+  display: flex;
+  width: 100%;
+  min-height: 58px;
+  gap: 7px;
+  font: 650 17px/1.5 var(--book-type);
+  border-bottom: 1px solid var(--hairline-soft);
+}
+.tonight b {
+  flex: 1;
+  text-align: left;
+  font-weight: 600;
+  padding: 12px 0;
+  text-wrap: pretty;
+}
+.tonight span {
+  color: var(--text-secondary);
+  font: 13px/1.5 var(--font-interface);
+}
+.tonight svg {
+  width: 16px;
+  height: 16px;
+}
+.why,
+.resume {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-secondary);
+  font-size: 13px;
+  min-height: 46px;
+  border-bottom: 1px solid var(--hairline-soft);
+}
+.why span,
+.resume b {
+  text-align: left;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.resume b {
+  font-size: 15px;
+  font-weight: 550;
+  color: var(--text-primary);
+}
+.why svg,
+.resume svg {
+  width: 17px;
+  height: 17px;
 }
 .front header,
 .front header a {

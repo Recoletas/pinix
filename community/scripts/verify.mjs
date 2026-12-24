@@ -42,9 +42,11 @@ const provider = createServer(async (req, res) => {
     setTimeout(() => res.end(JSON.stringify({ images: [page] })), 150)
     return
   }
-  const content = body.includes('逐句判断')
-    ? JSON.stringify({ items: [{ result: '矛盾', sentence: 2, basis: 1, reason: '与手里的船票相反。' }] })
-    : '窗外，钟声迟了一拍。'
+  const content = body.includes('邮票从门缝里滑进来')
+    ? '**短标题：** 《第七封信》\n\n**正文：**\n\n一张邮票从门缝里滑进来。\n\n“这次，你先看。”'
+    : body.includes('逐句判断')
+      ? JSON.stringify({ items: [{ result: '矛盾', sentence: 2, basis: 1, reason: '与手里的船票相反。' }] })
+      : '窗外，钟声迟了一拍。'
   res.end(
     JSON.stringify({
       choices: [{ finish_reason: 'stop', message: { content } }],

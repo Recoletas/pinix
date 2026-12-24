@@ -1,5 +1,14 @@
 # Pinax 复用台账
 
+## 阅读回访 · 2026-12-25
+
+| 已有实现 | 此次使用 |
+| --- | --- |
+| `catalog.mjs` 与 `sampleProjection.mjs` | 从裁切后的公开数据提取推荐依据，主题沿用版本和阅读范围 |
+| `InkIcon.vue`、`ItemMenu.vue`、Vue Router | 推荐反馈与作品操作共用一份菜单。按章节版本记住点开的续篇或插画，浏览返回和正文书签各自定位 |
+| `useTrialSession.js`、`personalTurn.js`、`readCompletionStream` | 定制短篇复用模型选择、取消和完成回执。个人模型与服务模型共用提示词 |
+| `deviceBooks.js`、`DeviceReader.vue` | 读者确认的短篇进入现有设备书架。沿用全文定位、书签与本机移除 |
+
 ## 漫画画页 · 2026-12-24
 
 | 复用来源 | 在手机上的用途 |

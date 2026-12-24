@@ -9,6 +9,15 @@ function referenceText(input) {
 }
 
 export function fillMessages(input) {
+  if (input.mode === 'story') {
+    return [
+      {
+        role: 'system',
+        content: '你是微型小说专栏的作者。写一个120到220字的中文故事，要有结局。只写一个场景，围绕一个物件展开，最后一个动作揭开谜底。直接输出《标题》换行接正文。不要提纲、解释或点评。',
+      },
+      { role: 'user', content: '根据以下构思创作一篇有结局的微小说，第一行写标题。\n' + input.instruction },
+    ]
+  }
   if (input.mode === 'shots') {
     // The mobile picker edits just the visible panels. Asking for page-level
     // metadata here encourages small models to copy the same shot four times.
@@ -65,6 +74,40 @@ export function fillMessages(input) {
 const sentences = new Intl.Segmenter('zh', { granularity: 'sentence' })
 function selectedLines(text) {
   return [...sentences.segment(text)].map(({ segment }) => segment.trim()).filter(Boolean)
+}
+
+// Only format a completed standalone story, after verification of the raw stream.
+// A model sometimes returns the whole body as one long line. Keep authored
+// paragraphs and punctuation intact and split only at Chinese sentence boundaries.
+export function storyContent(value) {
+  const body = value.trim().split(/\n+/u)
+    .map(line => line.trim().replace(/^#{1,6}\s*/u, '').replace(/\*\*([^*]+)\*\*/gu, '$1').trim())
+    .filter(Boolean)
+  const label = /^(?:(?:短标题|标题|篇名|题名|书名|题目|故事名)[：:]|【标题】)\s*/u
+  if (body[0] && !body[0].replace(label, '')) body.shift()
+  const first = body[0] || ''
+  const name = first.replace(label, '').replace(/^《(.+)》$/u, '$1').trim()
+  const named = name && name.length <= 28 && (!/[。；！？，]$/u.test(first) || label.test(first))
+  if (named) body.shift()
+  const lines = body.map((line, index) => {
+    const text = index ? line : line.replace(/^正文(?:[：:]|$)\s*/u, '')
+    return text.replace(/^第[一二三四五\d]段[：:]\s*/u, '')
+  }).filter(Boolean)
+  const paragraphs = []
+  for (const line of lines) {
+    if (line.length < 150) paragraphs.push(line)
+    else {
+      let paragraph = ''
+      for (const { segment } of sentences.segment(line)) {
+        paragraph += segment
+        if (paragraph.length < 75) continue
+        paragraphs.push(paragraph)
+        paragraph = ''
+      }
+      if (paragraph) paragraphs.push(paragraph)
+    }
+  }
+  return { title: named ? name : '无题', paragraphs }
 }
 
 export function reviewMessages(input) {
@@ -150,6 +193,10 @@ export function reviewResult(value, input) {
 // Some providers echo the exact preceding sentence before their continuation.
 export function trialText(value, mode, original, { before = '', after = '' } = {}) {
   let output = value.trim()
+  if (mode === 'story') {
+    const split = output.indexOf('\n')
+    check(split > 0 && output.slice(split).trim(), '没有收到完整的故事，请再试一次。', 502)
+  }
   if (mode === 'continue') {
     const prefix = [(before + original).trim(), original.trim()].find(
       (part) => part.length > 1 && /[，,。！？?!…」”]$/u.test(part) && output.startsWith(part),

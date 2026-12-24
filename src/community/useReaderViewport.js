@@ -9,7 +9,7 @@ export function useReaderViewport(row, end, complete, covered) {
   const route = useRoute()
   const router = useRouter()
   const peek = ref(route.query.peek === '1')
-  const pages = useReaderPictures(row, end, complete, peek)
+  const pages = useReaderPictures(row, end, complete, peek, covered)
   const selection = ref(null)
   const hideBar = ref(false)
   let lastScroll = 0

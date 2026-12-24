@@ -28,7 +28,7 @@ export async function verifyOfflineReading({ page, base, capture }) {
       )
     }, at(word))
   async function open(name) {
-    await click('导入书籍')
+    await click('导入本机书籍')
     await page.getByLabel('本机书籍文件').setInputFiles({ name, buffer, mimeType: 'text/plain' })
     await page.locator('.device-reader [data-offset]').first().waitFor()
   }

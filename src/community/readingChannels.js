@@ -4,16 +4,10 @@ import { readKey } from '../../community/content.mjs'
 import { data, following, fromProgress, latestPosition, readLink, temporary } from './state'
 
 export const channels = { '/': ['推荐', '关注'] }
-export const worldTabs = ['作品', '同人圈', '人物', '关系', '主题']
+export const searchTabs = ['作品', '世界', '同人圈', '人物', '关系', '主题']
 export const libraryTabs = ['全部', '原创', '同人', '完结', '图画', '命题']
-
-export function channelOf(route) {
-  const { tab } = route.query
-  if (route.path === '/') return tab === '关注' ? '关注' : '推荐'
-  if (worldTabs.includes(tab) || tab === '世界' || tab === '作品世界') return '世界'
-  if (libraryTabs.includes(tab) || tab === '书库') return '书库'
-  return '此刻'
-}
+export const searchTab = (tab) => (searchTabs.includes(tab) ? tab : '作品')
+export const channelOf = (route) => (route.query.tab === '关注' ? '关注' : '推荐')
 
 export function follows(row) {
   return (
@@ -72,6 +66,11 @@ const selections = [
 export const selection = (work) =>
   work.sample && work.version === work.id + '-1' && selections.find((s) => s.id === work.id)
 
+export function editorialOrder(work) {
+  const pick = selection(work)
+  return pick ? selections.length + 1 - selections.indexOf(pick) : Number(!!work.cover)
+}
+
 // Use public covers only. A chapter illustration belongs to its projected archive.
 export function illustratedWorks(feed) {
   return recommendations(feed.filter((w) => w.id === w.world && (w.cover || selection(w)?.image)))
@@ -82,18 +81,21 @@ export function recommendations(feed) {
   const seen = new Set()
   const primary = []
   const other = []
-  const priority = (w) => {
-    const pick = selection(w)
-    return pick ? selections.length - selections.indexOf(pick) : 0
-  }
   // Preserve the service's ranking. Use editorial choices only to break ties.
-  const rows = [...feed].sort((a, b) => (b.score || 0) - (a.score || 0) || priority(b) - priority(a))
+  const rows = feed
+    .filter((w) => !w.less)
+    .sort((a, b) => (b.score || 0) - (a.score || 0) || editorialOrder(b) - editorialOrder(a))
   for (const work of rows) {
     if (seen.has(work.world) || work.chapters.every((c) => c.read)) other.push(work)
     else {
       primary.push(work)
       seen.add(work.world)
     }
+  }
+  // Reserve one of the four first places for another world outside the learned matches.
+  if (primary.length > 4 && primary.slice(0, 4).every((w) => w.score > 0)) {
+    const fresh = primary.findIndex((w) => !w.score)
+    if (fresh > 3) primary.splice(3, 0, ...primary.splice(fresh, 1))
   }
   return primary.concat(other)
 }

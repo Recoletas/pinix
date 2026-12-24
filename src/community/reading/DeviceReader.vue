@@ -226,6 +226,7 @@ onBeforeUnmount(() => {
     <p role="alert" class="section" v-if="problem">{{ problem }}</p>
     <article
       class="prose-reading-plane"
+      :class="{ story: info?.generatedBy }"
       :data-face="prefs.face"
       ref="plane"
       tabindex="0"
@@ -417,6 +418,25 @@ span.book-title {
   flex: 1;
   padding-block: 12px 18vh;
   outline: 0;
+}
+.device-reader .prose-reading-plane:first-child {
+  margin-top: var(--safe-top);
+}
+.device-reader .story p.prose {
+  margin: 0 0 0.65em;
+}
+.device-reader .story p.prose[data-offset='0'] {
+  font: 700 1.28em/1.45 var(--book-type) !important;
+  margin: 8px 0 5px;
+  text-indent: 0;
+  text-align: start;
+}
+.device-reader .story p.prose[data-offset='0'] + p {
+  font: 12px/1.5 var(--font-interface) !important;
+  text-indent: 0;
+  text-align: start;
+  color: var(--text-secondary);
+  margin: 0 0 18px;
 }
 .device-reader .prose-reading-plane p.prose {
   user-select: text;

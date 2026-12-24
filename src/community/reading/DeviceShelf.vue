@@ -43,8 +43,9 @@ async function load() {
     const list = await deviceShelf.list()
     emit(
       'items',
-      list.map(({ id, title, position, length, opened, added, prefs }) => ({
+      list.map(({ id, title, generatedBy, position, length, opened, added, prefs }) => ({
         device: true,
+        generatedBy,
         id,
         title,
         position,
@@ -128,8 +129,11 @@ async function start() {
   issue.value = ''
   mode.value = 'opening'
   try {
-    const item = await importDeviceBook(file, encoding.value, signal, (ratio) => {
-      if (!signal.aborted) progress.value = Math.round(ratio * 100)
+    const item = await importDeviceBook(file, encoding.value, {
+      signal,
+      progress(ratio) {
+        if (!signal.aborted) progress.value = Math.round(ratio * 100)
+      },
     })
     if (signal.aborted) return
     if (item.opened) notice('这本书已在书架，接着上次读。')

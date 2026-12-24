@@ -18,11 +18,22 @@
 | 单格对照 | 编辑与整页使用相同的 2∶1 横幅。`sceneSketch.js` 按作者选定的上、中、下取景缩图。任务按图片指纹和取景区分参考，原件不裁。当前画面的回执只在组件里关联截图，重开不把新取景与旧回答拼在一起。 |
 | 试读画页 | `community/sampleArt.mjs` 提供画面与文字，`community/content.mjs` 记录两格的段号。`community/content.mjs` 在对应发布版的原插画和人物可见时返回 `sampleComic`。人物、地图、图册和事件引用同页，`ComicStrips.vue` 按格显示，打开原句沿用书内段号。 |
 
+## 读者偏好与定制短篇
+
+`community/server/reading.mjs` 用当前可见的卡片打分。`community/readingTaste.mjs` 在服务端与离线端共用，只对仍可见的版本取交集。`src/community/readingChannels.js` 决定推荐位与世界去重，关注按更新时间排列。书架按实际打开时间或书名排序，世界目录按编辑顺序与书名排序。
+
+| 动作 | 归属 | 生效范围 |
+| --- | --- | --- |
+| 到达章末 | `POST /progress` | 原有阅读进度与解锁。读者选择分享体验后才携带汇总样本 |
+| 有效阅读、多看、少看、撤销 | `POST /preferences` 的 `taste` | 登录用户按当前版本写 `readers.preferences.trail`，阅读信号还需已有章节进度。游客和离线样章分别存在本标签页 |
+| 点生成 | `reading/Tonight.vue` → `useTrialSession.js` | 服务模型走 `POST /trial` 的独立 `storyTrial`，个人模型走 `personalTurn.js`。两者都用 `manuscriptPrompts.mjs`。没有作品、引用、对话或工具参数 |
+| 点保存 | `deviceBooks.js` → `DeviceReader.vue` | 篇名、生成标识、模型、正文属于本机阅读库。每段只写一个换行。导入文件原有段落不变 |
+
 ## 世界入口与回访
 
-`src/community/main.js` 将 `/worlds`、`/world/:id/:object?` 与 `/fandom/:name` 交给 `ReadingMoments.vue`。公开作品、私人档案、圈子共用 `WorldHeader.vue` 与 `WorldPicker.vue`。查书、人物、关系、主题和同人圈的旧目录链接由 `/search` 接收。
+`src/community/main.js` 将世界目录 `/worlds`、作品 `/world/:id/:object?`、同人圈 `/fandom/:name`、私人世界 `/worlds/private/:privateId` 交给 `ReadingMoments.vue`。目录与搜索「世界」共用 `WorldEntry.vue`。`Search.vue` 负责六种搜索对象与作品筛选。
 
-- `worldChoice.js` 按阅读身份和临时阅读状态将当前选择保存在 sessionStorage。作品中的列表、详情、图册与地图视野按作品、版本和可见章节区分。读者回看原句时，插图和讨论各用自己的段落位置。
+- `worldChoice.js` 将私人设定的目标写进路径与 `entry` 查询参数。回看范围按阅读身份、作品与版本区分。`useReaderPictures.js` 将章末点击位置存到当次浏览历史。回到原句用锚点，继续阅读单独使用停读段。
 - `WorldThreads.vue` 和 `Comments.vue` 直接展示来源帖的回复。圈子切换不复制帖子。`topicVisits.js` 按阅读身份在本机存最多 60 个版本的章节、回复位置与最后回复时间。临时阅读跳过这份记录。服务端先裁切帖子和回复，客户端再从可见内容里恢复位置。
 - `POST /api/community/topics/withdraw` 用当前作者和作品版本核对请求。迁移 `013-topic-withdrawal.sql` 添加 `works.withdrawn_at`。作者撤回后，作品、相关圈子、媒体与引用分支都遵守撤回状态。版务申诉不能恢复作者主动撤回的讨论。
 - 构建时将离线样章制成带内容指纹的 gzip 数据文件，与应用一起预缓存。`src/community/offlineEditions.js` 仅在读取试读内容时解压，公开作品和离线样章分别经服务端目录和 `community/sampleProjection.mjs` 裁切。

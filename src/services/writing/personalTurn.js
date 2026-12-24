@@ -10,7 +10,7 @@ import { modelConfig, readKey } from '../../platform/network/personalProvider'
 import { providerTurn } from './providerClient'
 
 export async function personalTurn(item, owner, input, signal, delta, runTools) {
-  if (input.kind !== 'manuscript') throw Error('涉及社区原作的请求请使用服务提供的模型。')
+  if (input.kind !== 'manuscript' && input.kind !== 'story') throw Error('涉及社区原作的请求请使用服务提供的模型。')
   if (input.picture && !item.vision) throw Error('当前模型不支持看图，请移除附图或换模型。')
   if (!navigator.onLine) throw Error('请恢复网络后再发送。')
   const key = await readKey(owner, item.personal)
@@ -29,12 +29,10 @@ export async function personalTurn(item, owner, input, signal, delta, runTools) 
       : await providerTurn(config, messages, {
           signal: limit,
           picture: input.picture,
-          delta:
-            chunk &&
-            ((text) => {
-              chunk(text)
-              delta(text)
-            }),
+          delta: chunk ? (text) => {
+            chunk(text)
+            delta(text)
+          } : input.mode === 'story' ? delta : undefined,
         })
     receipt = {
       usage: response.usage,

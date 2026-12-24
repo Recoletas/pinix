@@ -6,7 +6,7 @@ import { library, keyFor } from '../../services/writing/privateLibrary'
 import { openArchive, entryDetails, saveCard, types } from '../../services/writing/manuscriptWorld'
 import { locatePassage, namesOf } from '../../services/writing/worldPassages'
 import { locationFor, nextChapterTitle, recent, displayDate } from './locations'
-import { rememberWorld } from '../worldChoice'
+import { back as goBack } from '../state'
 import WorldHeader from '../WorldHeader.vue'
 import InkIcon from '../InkIcon.vue'
 import Sheet from '../Sheet.vue'
@@ -30,9 +30,10 @@ async function closePanel(){
 const emit = defineEmits(['switch', 'removed'])
 const router = useRouter()
 const world = shallowRef(),
-  current = shallowRef(),
+  current = computed(() => world.value?.entries.find((e) => e.id === props.entryId)),
   selected = shallowRef()
-const tab = ref('首页'),
+const section = ref('首页'),
+  tab = computed(() => current.value ? '档案' : section.value),
   panel = ref(''),
   query = ref(''),
   search = ref(),
@@ -90,22 +91,22 @@ async function run(action) {
     busy.value = false
   }
 }
-async function load(id) {
+async function load() {
   world.value = await openArchive(props.bookId)
   await updatePages()
-  const item = world.value.entries.find((e) => e.id === id)
-  if (item) view(item)
 }
-onMounted(() => run(() => load(props.entryId)))
-function view(item) {
-  current.value = item
-  tab.value = '档案'
-  rememberWorld({ privateId: props.bookId, entryId: item?.id })
+onMounted(() => run(load))
+async function view(item) {
+  await router.push({ query: { entry: item.id } })
+  window.scrollTo(0, 0)
 }
 function select(label) {
-  view(null)
   query.value = ''
-  tab.value = label
+  section.value = label
+  if (props.entryId) {
+    if (history.state?.back === router.currentRoute.value.path) router.back()
+    else router.replace({ query: {} })
+  }
   window.scrollTo(0, 0)
 }
 function find() {
@@ -121,11 +122,7 @@ function show(name) {
   error.value = ''
 }
 function back() {
-  if (panel.value) return false
-  if (current.value) {
-    view(null)
-    return true
-  }
+  if (panel.value || current.value) return false
   if (query.value) {
     query.value = ''
     return true
@@ -134,7 +131,8 @@ function back() {
 }
 defineExpose({ back })
 async function saved(entryId) {
-  await load(entryId)
+  await load()
+  if (entryId && entryId !== props.entryId) await view({ id: entryId })
   show('')
   window.scrollTo(0, 0)
 }
@@ -191,6 +189,7 @@ async function remove() {
     :tabs="['首页', '档案']"
     :active="tab"
     @select="select"
+    @back="back() || goBack('/worlds')"
     @switch="$emit('switch')"
     @search="find"
     @more="show('more')"
@@ -234,7 +233,7 @@ async function remove() {
       </template>
       <article v-else-if="current">
         <div class="row">
-          <button @click="back"><InkIcon name="caret-left" />全部</button>
+          <button @click="select('档案')"><InkIcon name="caret-left" />全部</button>
           <span class="spacer" />
           <button @click="show('edit')"><InkIcon name="pencil-line" />编辑</button>
         </div>

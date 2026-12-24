@@ -72,7 +72,6 @@ function create(e, intent) {
 </script>
 <template>
   <div v-if="archive?.objects.length" class="clues">
-    <button class="recap" @click="show()"><InkIcon name="compass" /><span>本章人物与事件</span><InkIcon name="caret-right" /></button>
     <Sheet
       :show="open"
       :title="archive.title"
@@ -82,6 +81,9 @@ function create(e, intent) {
       @close="open = false"
       @closed="closed"
     >
+      <template #heading>
+        <router-link class="visit" :to="'/world/' + row.world" aria-label="进入作品世界"><InkIcon name="arrow-up-right" /></router-link>
+      </template>
       <WorldScene
         v-if="memory"
         ref="scene"
@@ -108,18 +110,13 @@ function create(e, intent) {
   </div>
 </template>
 <style scoped>
-.recap {
-  width: 100%;
-  display: flex;
-  gap: 10px;
-  justify-content: flex-start;
-  text-align: left;
-  padding: 0;
+.visit {
+  min-width: 44px;
+  min-height: 44px;
+  display: grid;
+  place-items: center;
 }
-.recap span {
-  flex: 1;
-}
-.recap svg,
+.visit svg,
 .entry-actions svg {
   width: 18px;
   height: 18px;

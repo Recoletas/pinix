@@ -184,14 +184,11 @@ export async function completeText({ selected, config, input, signal, messages, 
   // The desktop kernel would otherwise use its global model, which can be a paid provider.
   check(config?.model === selected.model, '本次未指定所选模型。', 409)
   if (input.lookup) return toolStep(selected, config, input, signal, messages)
-  const temperature =
-    input.mode === 'check'
-      ? 0
-      : input.mode !== 'continue'
-        ? 0.35
-        : input.kind === 'manuscript' && input.after
-          ? 0.4
-          : 0.8
+  const temperature = {
+    check: 0,
+    continue: input.kind === 'manuscript' && input.after ? 0.4 : 0.8,
+    story: 0.82,
+  }[input.mode] ?? 0.35
   const stream = runtime && onDelta
   const destination = runtime
     ? new URL('/v1/pinax/complete' + (stream ? '/stream' : ''), runtime)
@@ -229,7 +226,7 @@ export async function completeText({ selected, config, input, signal, messages, 
       text.trim() &&
       text.length <= 12000 &&
       !['length', 'max_tokens', 'error', 'aborted'].includes(reason),
-    '模型回复不完整，原文保持不变。',
+    input.mode === 'story' ? '故事没有写完，可缩短要求后再试。' : '模型回复不完整，原文保持不变。',
     502,
   )
   const usage = runtime ? result.usage : usageOf(result.usage, false)

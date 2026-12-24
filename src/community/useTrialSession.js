@@ -113,7 +113,7 @@ export function useTrialSession({ matches, reset, personal = true } = {}) {
     try {
       await verify(sources, 'send')
       if (signal.aborted) return
-      const stream = input.mode === 'ask' && !input.picture
+      const stream = (input.mode === 'ask' || input.mode === 'story') && !input.picture
       const append = (chunk) => {
         if (!signal.aborted && owner === sessionScope()) partial.value += chunk
       }
@@ -151,7 +151,7 @@ export function useTrialSession({ matches, reset, personal = true } = {}) {
       return result
     } catch (e) {
       if (!signal.aborted) {
-        error.value = e.name === 'TimeoutError' ? '模型响应超时，原文未改动。' : e.message
+        error.value = e.name === 'TimeoutError' ? '模型响应超时，请重试。' : e.message
         if (!selected?.personal && [409, 429, 502].includes(e.status)) {
           const problem = error.value
           await prepare(false)

@@ -83,6 +83,8 @@ export default defineConfig(({ mode, command }) => ({
   resolve: {
     dedupe: ['@pinax/core'],
     alias: {
+      // Use Dexie's ES module on modern WebViews, avoiding the ES5 CommonJS wrapper.
+      ...(mode !== 'authoring-smoke' && { dexie: 'dexie/dist/modern/dexie.mjs' }),
       '@': resolve(__dirname, 'src'),
     },
   },
@@ -108,7 +110,7 @@ export default defineConfig(({ mode, command }) => ({
   },
   build: {
     // Keep the community shell and its lazy pages within the mobile JS budget.
-    ...(mode === 'production' && { minify: 'terser', terserOptions: { maxWorkers: 3, compress: { passes: 2 } } }),
+    ...(mode === 'production' && { minify: 'terser', terserOptions: { maxWorkers: 3, ecma: 2020, module: true, compress: { passes: 3 } } }),
     // The mobile reader already uses matchAll and optional chaining in its runtime.
     target: mode === 'authoring-smoke' ? 'modules' : 'es2020',
     outDir: mode === 'ime-probe' ? 'out/ime-probe/public' : mode === 'mobile' ? nativeConfig.webDir : 'dist',
@@ -119,6 +121,8 @@ export default defineConfig(({ mode, command }) => ({
         treeshake: { moduleSideEffects: (id) => !id.includes('/node_modules/@capacitor/') },
       }),
       output: {
+        // Combine small helpers without pulling the editor, atlas or story composer into the reader.
+        ...(mode === 'production' && { experimentalMinChunkSize: 6000 }),
         manualChunks: {
           // Vue 核心
           'vue-vendor': ['vue', 'vue-router'],

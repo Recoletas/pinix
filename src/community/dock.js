@@ -44,10 +44,12 @@ function waitForContent(top) {
 }
 
 export async function restoreScroll(to, from, saved) {
-  const channel = ['/', '/worlds'].includes(to.path) && to.fullPath !== from.fullPath
+  // The reader restores the clicked story after the chapter is available.
+  if (to.path.startsWith('/read/') && history.state?.offer) return false
+  const channel = ['/', '/worlds', '/search'].includes(to.path) && to.query.tab !== from.query.tab
   if (!channel && to.path === from.path && to.query.v === from.query.v && !saved) return false
   await nextTick()
-  if (to.hash === '#connection') return { el: to.hash, top: 55 }
+  if (to.hash === '#connection' || to.hash === '#taste') return { el: to.hash, top: 55 }
   const stop = from.path !== to.path && inDock(from.path) && stops.get(to.path)
   const target = saved || { top: stop?.url === to.fullPath ? stop.top : 0 }
   if (inDock(to.path) && target.top + innerHeight > document.documentElement.scrollHeight + 1)

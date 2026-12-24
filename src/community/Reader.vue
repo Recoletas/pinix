@@ -15,8 +15,6 @@ import {
   readChapter,
   finish,
   write,
-  follow,
-  following,
   notice,
   me,
   ui,
@@ -94,6 +92,7 @@ const {
   positions,
   register,
   loaded,
+  rememberOffer,
   restorePosition,
   goToPicture,
   returnTo,
@@ -257,7 +256,9 @@ async function load(reload = false, edition = version) {
     row.value = result
     if (reload) return true
     await nextTick()
-    requestAnimationFrame(jump)
+    requestAnimationFrame(() => {
+      if (!cancel.signal.aborted && run === request) jump()
+    })
   } catch (e) {
     if (!cancel.signal.aborted && run === request) {
       if (reload) notice(e.message)
@@ -288,14 +289,14 @@ onMounted(() => void load())
 onBeforeUnmount(() => cancel.abort())
 </script>
 <template>
-  <ReadingBar :row="row" :heading="heading" :title="row && title" :peek="peek" :hidden="hideBar || !!selection"
-    @open="open" @world="refsPanel?.show()" @resume="resume" />
   <div v-if="error" class="empty">
     <p>{{ error }}</p>
     <button class="subtle" @click="load()">重试</button>
   </div>
   <div v-else-if="!row" class="empty"><Loading /></div>
-  <main v-else class="game-page reader">
+  <main v-else class="game-page reader" @click.capture="rememberOffer">
+    <ReadingBar :row="row" :heading="heading" :title="title" :peek="peek" :hidden="hideBar || !!selection"
+      @open="open" @world="refsPanel?.show()" @resume="resume">
     <section class="section heading">
       <div v-if="historyCopy" class="quiet">
         历史版本 · <router-link class="link" :to="readLink(row)">阅读新版</router-link>
@@ -389,12 +390,12 @@ onBeforeUnmount(() => cancel.abort())
     </article>
     <p v-if="row.credit" class="section source">{{ row.credit }}</p>
     <div ref="end" class="end"></div>
+    </ReadingBar>
     <div v-if="askOpinion" class="section row">
       <small>这篇符合你的关注吗？</small>
       <button class="link" @click="rate(true)">符合</button>
       <button class="quiet" @click="rate(false)">不符合</button>
     </div>
-    <ChapterBranches v-if="!next" ref="branches" :row="row" />
     <section class="section links">
       <router-link v-if="row.plot&&row.parent" :to="parentLink(row.parent)" class="row next">回到{{ row.parent.placement?'插图':'原句' }} <InkIcon name="caret-right"/></router-link>
       <router-link
@@ -404,16 +405,6 @@ onBeforeUnmount(() => cancel.abort())
         >{{ row.attribution?.at(-1)?.title || card(row.recommend).title }}<InkIcon name="caret-right"
       /></router-link>
       <ReadingReferences ref="refsPanel" :row="row" @jump="revisit" />
-      <div v-if="row.tags.length" class="references">
-        <button
-          v-for="tag in row.tags"
-          :key="tag"
-          :aria-pressed="following('tag', tag)"
-          @click="follow('tag', tag)"
-        >
-          # {{ tag }}{{ following('tag', tag) ? ' ✓' : ' +' }}
-        </button>
-      </div>
       <div class="row participation">
         <button :aria-pressed="reacted('like', id)" @click="react('like', id)">
           <InkIcon :name="reacted('like',id)?'heart-fill':'heart'" />{{ card(id)?.likes || '喜欢' }}
@@ -435,14 +426,6 @@ onBeforeUnmount(() => cancel.abort())
           }}</span
         ><InkIcon name="caret-right" />
       </button>
-      <router-link
-        v-if="
-          isWorld && !next && (!row.fandoms?.length || row.references?.objects?.length || row.references?.map)
-        "
-        class="row next"
-        :to="'/world/' + id + '?tab=档案'"
-        >走进《{{ row.title }}》<InkIcon name="caret-right"
-      /></router-link>
       <details v-if="!isWorld && (row.diff?.length || row.style || row.attribution?.length)" class="recipe">
         <summary>这篇作品的创作配方</summary>
         <p>{{ modes[row.mode] }}</p>
@@ -463,7 +446,7 @@ onBeforeUnmount(() => cancel.abort())
         </button>
       </details>
     </section>
-    <ChapterBranches v-if="next" ref="branches" :row="row" />
+    <ChapterBranches ref="branches" :row="row" />
     <FandomNext v-if="!next && row.fandoms?.length && !row.plot" :row="row" />
     <button v-if="selection && !panel && !ui.panel" class="selection-tools" @pointerdown.prevent
       @click="open('tools', selection.index)"><InkIcon name="chat" />段落操作</button>
@@ -529,7 +512,16 @@ onBeforeUnmount(() => cancel.abort())
 .hidden-art button {
   align-self: flex-start;
 }
-.reader {padding-bottom:60px;}
+.reader { padding-bottom: 24px; }
+.reader::after {
+  content: '';
+  position: fixed;
+  inset: auto 0 0;
+  height: var(--safe-bottom);
+  pointer-events: none;
+  z-index: 2;
+  background: linear-gradient(transparent, var(--surface-workbench) 45%);
+}
 .heading {
   margin: 11px 0 10px;
 }
@@ -601,8 +593,7 @@ onBeforeUnmount(() => cancel.abort())
   color: var(--accent);
   border-color: currentColor;
 }
-.source,
-.references {
+.source {
   display: flex;
   gap: 16px;
   flex-wrap: wrap;
@@ -616,13 +607,22 @@ onBeforeUnmount(() => cancel.abort())
 .end {
   height: 1px;
 }
-.participation {
-  margin: 10px 0;
+.reader .links {
+  padding-block: 8px 12px;
+}
+.links .participation {
+  gap: 0;
+  margin: 0;
+  flex-wrap: wrap;
   color: var(--text-secondary);
   font-size: 14px;
 }
+.participation button {
+  padding-inline: 0;
+}
 .participation svg {
-  width: 18px;
+  width: 19px;
+  height: 19px;
 }
 .reader .next {
   width: 100%;

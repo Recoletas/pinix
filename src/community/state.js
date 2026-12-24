@@ -4,6 +4,7 @@ import { resolveApiOrigin } from '../platform/network/runtimeOrigin'
 import { communitySession } from '../platform/network/communitySession'
 import { isNativePlatform } from '../platform/runtime'
 import { isSampleArt } from '../../community/sampleArt.mjs'
+import { applyTaste, recordTaste } from '../../community/readingTaste.mjs'
 import { readKey } from '../../community/content.mjs'
 import { readCompletionStream } from '../../shared/pinaxCompletionStream'
 
@@ -28,7 +29,6 @@ export const ui = reactive({
   panel: '',
   pendingWrite: null,
   authMode: 'login',
-  search: '',
 })
 export const me = computed(() => data.value.self)
 export const myPreferences = computed(() => data.value.preferences || {})
@@ -56,9 +56,10 @@ const session = communitySession(server.value)
 // open private assistant immediately, without broadcasting an identity or text.
 const accounts = session.browser ? new BroadcastChannel('pinix.account') : null
 accounts?.addEventListener('message', () => {
-  if (preview.value || !router.currentRoute.value.path.startsWith('/writing')) return
+  if (preview.value) return
   forgetAccount()
   ui.ready = false
+  if (!router.currentRoute.value.path.startsWith('/writing')) void refresh()
 })
 const readingName = storageName('temporary')
 export const sessionScope = () => storageName('position') + ':' + (me.value?.id || 'guest')
@@ -66,6 +67,7 @@ export const temporary = ref(sessionStorage.getItem(readingName) || '')
 export async function setSession(token) {
   await session.save(token)
   accounts?.postMessage(null)
+  sessionStorage.removeItem(storageName('taste'))
   if (!temporary.value) removeBookmarks(storageName('position') + ':guest')
 }
 export async function clearSession(announce = true) {
@@ -75,10 +77,11 @@ export async function clearSession(announce = true) {
 }
 function forgetAccount() {
   sessionStorage.removeItem(readingName)
+  sessionStorage.removeItem(storageName('taste'))
   temporary.value = ''
   data.value = empty()
+  ui.panel = ''
   ui.selected = null
-  ui.search = ''
   newDraft.value = null
   ui.pendingWrite = null
   serial++
@@ -96,6 +99,8 @@ export async function changeTemporary(enabled) {
   if (id) sessionStorage.setItem(readingName, id)
   else sessionStorage.removeItem(readingName)
   temporary.value = id
+  data.value = { ...empty(), self: me.value }
+  ui.ready = false
   await refresh()
 }
 export const preview = computed(
@@ -245,9 +250,9 @@ export function signedIn() {
   ui.panel = 'account'
   return false
 }
-export function menu(item) {
+export function menu(item, panel = 'item') {
   ui.selected = item
-  ui.panel = 'item'
+  ui.panel = panel
 }
 export async function connect(origin) {
   if (!origin && isNativePlatform()) {
@@ -346,6 +351,10 @@ export async function refresh() {
       ? (await samples()).sampler(sampleProgress)
       : await api('/home')
     if (request !== serial) return
+    if (!view.self && !temporary.value) {
+      const prefs = localTaste()
+      view.preferences = { ...prefs, trail: applyTaste(view.feed, prefs) }
+    }
     applyReadingReset(view)
     data.value = view
     ui.problem = ''
@@ -369,6 +378,26 @@ export async function readChapter(id, chapter, version, signal) {
   if (preview.value) return (await samples()).sampler(sampleProgress, id, chapter)
   const params = new URLSearchParams({ chapter: chapter || '', version: version || '' })
   return api('/read/' + encodeURIComponent(id) + '?' + params, undefined, signal)
+}
+// Visitors keep only their current tab's choices. These are never uploaded at sign-in.
+function localTaste(change) {
+  const name = storageName(preview.value ? 'trialTaste' : 'taste')
+  const prefs = JSON.parse(sessionStorage.getItem(name) || '{}')
+  if (!change) return prefs
+  if (change.clear) prefs.trail = []
+  if (change.paused != null) prefs.paused = change.paused
+  if (change.taste) {
+    const { version, choice } = change.taste
+    prefs.trail = recordTaste(prefs.trail, version, choice)
+  }
+  sessionStorage.setItem(name, JSON.stringify(prefs))
+}
+export async function changeTaste(change, message) {
+  if (me.value) return send('/preferences', change, message)
+  localTaste(change)
+  await refresh()
+  if (message) notice(message)
+  return true
 }
 export async function finish(row, sample) {
   if (!row) return
@@ -394,5 +423,5 @@ export const react = (type, id) =>
   send(
     '/react',
     { type, id, active: !reacted(type, id) },
-    type === 'save' ? (reacted(type, id) ? '已移出书架' : '已加入书架') : '',
+    type === 'save' ? (reacted(type, id) ? '已取消收藏' : '已收藏') : '',
   )

@@ -37,10 +37,15 @@ const query = ref(''),
 const local = ref(false),
   loading = ref(false),
   limit = ref(24)
-const saved = computed(() => props.tab === '收藏')
+const saved = computed(() => !temporary.value && props.tab === '收藏')
 const title = computed(() => (saved.value ? '收藏' : '书架'))
-const samples = computed(() => illustratedWorks(data.value.feed).slice(0, 3))
 const list = computed(() => managing.value || options.shelfList)
+const browsing = computed(() => !saved.value && !searching.value && !managing.value)
+const samples = computed(() =>
+  browsing.value && !local.value && !temporary.value
+    ? illustratedWorks(data.value.feed).filter((w) => !lastRead(w)).slice(0, 3)
+    : [],
+)
 const matches = (value) => value?.toLocaleLowerCase().includes(query.value.trim().toLocaleLowerCase())
 
 function localBooks(rows) {
@@ -55,10 +60,10 @@ function cloudBook(row, time) {
   const pos = latestPosition(row)
   const ratio = pos?.chapter === id ? Math.round(pos.ratio * 100) : 0
   const progress = ratio > 0 && ratio < 100 ? ratio + '%' : ''
-  const where = ch?.title && ch.title !== row.title ? ch.title : '第 ' + (idx + 1) + ' 章'
+  const where = row.chapters.length === 1 ? '' : ch?.title && ch.title !== row.title ? ch.title : '第 ' + (idx + 1) + ' 章'
   const done = row.chapters.every((c) => c.read)
   const more = row.chapters.slice(idx + 1).filter((c) => !c.read).length
-  const line = progress && row.chapters.length === 1 ? progress : done && !progress ? '已读完' : where
+  const line = done && !progress ? '已读完' : where || progress
   return {
     row,
     time,
@@ -71,7 +76,7 @@ function cloudBook(row, time) {
 }
 const books = computed(() => {
   const rows = []
-  if (!saved.value) {
+  if (!saved.value && !temporary.value) {
     for (const row of onDevice.value) {
       rows.push({
         row,
@@ -160,21 +165,13 @@ watch([local, query, () => props.tab, () => options.shelfByTitle], () => {
           <InkIcon :name="searching ? 'x' : 'magnifying-glass'" />
         </button>
       </template>
-      <DeviceShelf ref="localShelf" @items="localBooks" />
-      <button
-        v-if="!searching && !managing"
-        aria-label="导入书籍"
-        :disabled="!localShelf"
-        @click="localShelf.open()"
-      >
-        <InkIcon name="plus" />
-      </button>
+      <DeviceShelf v-if="!temporary" ref="localShelf" @items="localBooks" />
       <InkMenu v-if="!searching && !managing" label="书架选项">
-        <router-link :to="saved ? '/shelf' : '/shelf?tab=收藏'">
+        <router-link v-if="!temporary" :to="saved ? '/shelf' : '/shelf?tab=收藏'">
           <InkIcon name="book-open" v-if="saved" /><InkIcon name="bookmark" v-else />{{ saved ? '回到书架' : '收藏' }}
         </router-link>
         <router-link to="/shelf?tab=合集"><InkIcon name="folder" />合集</router-link>
-        <button v-if="!saved && onDevice.length" @click="local = !local">
+        <button v-if="!temporary && !saved && onDevice.length" @click="local = !local">
           <InkIcon name="hard-drive" />仅本机<InkIcon name="check" class="checked" v-if="local" />
         </button>
         <hr />
@@ -209,7 +206,7 @@ watch([local, query, () => props.tab, () => options.shelfByTitle], () => {
       loosing-text="松开刷新"
       loading-text="刷新中"
     >
-      <section class="books" :class="{ list }" v-if="results.length" aria-label="架上图书">
+      <section class="books" :class="{ list }" v-if="results.length || (browsing && !temporary)" aria-label="架上图书">
         <div
           class="shelf-item"
           v-for="{ row, to, image, line, full, unread: more, duplicate } in results.slice(0, limit)"
@@ -225,7 +222,8 @@ watch([local, query, () => props.tab, () => options.shelfByTitle], () => {
             <BookCover :source="image" :title="row.title" />
             <span class="caption">
               <strong>{{ row.title }}</strong>
-              <small v-if="duplicate || managing">{{ row.device ? '本机' : row.author }}</small>
+              <small v-if="row.generatedBy">AI 创作</small>
+              <small v-else-if="duplicate || managing">{{ row.device ? '本机' : row.author }}</small>
               <small v-if="line" class="location"
                 ><span>{{ list ? full : line }}</span>
                 <i v-if="more" :aria-label="more + ' 章未读'">{{ list ? more + ' 章未读' : '' }}</i>
@@ -236,32 +234,38 @@ watch([local, query, () => props.tab, () => options.shelfByTitle], () => {
             <InkIcon name="dots-three" />
           </button>
         </div>
+        <button
+          v-if="browsing && !temporary"
+          class="import"
+          aria-label="导入本机书籍"
+          :disabled="!localShelf"
+          @click="localShelf.open()"
+        >
+          <span><InkIcon name="plus" /></span>导入
+        </button>
       </section>
-      <template v-else-if="loaded && (ui.ready || ui.problem || local || query)">
+      <template v-else-if="(loaded || temporary) && (ui.ready || ui.problem || local || query)">
         <div v-if="query" class="empty">没有找到这本书</div>
-        <div v-else-if="saved" class="empty">
-          还没有收藏的作品
+        <div v-else-if="saved || temporary" class="empty">
+          {{ temporary ? '这里仅显示本次读过的书' : '还没有收藏的作品' }}
           <router-link class="find" to="/"><InkIcon name="book-open" />去找书</router-link>
         </div>
-        <section v-else class="start">
-          <button class="action" @click="localShelf.open()"><InkIcon name="file-arrow-up" />导入本机书籍</button>
-          <div class="row">
-            <h2 v-if="samples.length">试读</h2>
-            <router-link class="find" to="/"><InkIcon name="book-open" />去找书</router-link>
-          </div>
-          <div class="books" v-if="samples.length">
-            <router-link v-for="w in samples" :key="w.id" :to="startReading(w).link">
-              <BookCover :title="w.title" :source="w.cover || selection(w)?.image" />
-              <span class="caption"
-                ><strong>{{ w.title }}</strong></span
-              >
-            </router-link>
-          </div>
-        </section>
       </template>
       <button v-if="limit < results.length" class="listing quiet" @click="limit += 24">
         更多书籍<InkIcon name="caret-down" />
       </button>
+      <section v-else-if="samples.length" class="start" aria-label="试读">
+        <div class="row">
+          <h2>试读</h2>
+          <router-link class="find" to="/">去找书<InkIcon name="caret-right" /></router-link>
+        </div>
+        <div class="books">
+          <router-link v-for="w in samples" :key="w.id" :to="startReading(w).link">
+            <BookCover :title="w.title" :source="w.cover || selection(w)?.image" />
+            <span class="caption"><strong>{{ w.title }}</strong></span>
+          </router-link>
+        </div>
+      </section>
     </PullRefresh>
   </main>
 </template>
@@ -273,15 +277,42 @@ watch([local, query, () => props.tab, () => options.shelfByTitle], () => {
 .shelf h1 {
   font: 760 27px/1.35 var(--book-type);
 }
-.shelf .start .action {
+.books .import {
   display: flex;
-  margin: clamp(36px, 9svh, 100px) auto;
-  border-radius: 24px;
-  padding-inline: 20px;
+  flex-direction: column;
+  align-self: start;
+  padding: 0;
+  gap: 9px;
+  color: var(--text-secondary);
+  font: 500 14px/1.5 var(--font-interface);
+}
+.import span {
+  width: 100%;
+  aspect-ratio: 5 / 7;
+  display: grid;
+  place-items: center;
+  border-radius: 3px;
+  border: 1px dashed color-mix(in srgb, currentColor 42%, transparent);
+  background: color-mix(in srgb, currentColor 3%, transparent);
+}
+.import svg {
+  width: 30px;
+  height: 30px;
+}
+.import:active span {
+  background: var(--accent-light);
+}
+.list .import {
+  flex-direction: row;
+  gap: 15px;
+  justify-content: flex-start;
+}
+.list .import span {
+  width: 58px;
 }
 .start .row {
   margin-inline: var(--gutter);
-  padding-top: 10px;
+  padding-top: 14px;
   border-top: 1px solid var(--hairline-soft);
 }
 .start h2 {
@@ -291,6 +322,9 @@ watch([local, query, () => props.tab, () => options.shelfByTitle], () => {
   color: var(--text-secondary);
   font-size: 13px;
   margin-left: auto;
+}
+.start .find svg {
+  width: 15px;
 }
 .shelf .searchbox {
   min-width: 0;
@@ -374,7 +408,7 @@ watch([local, query, () => props.tab, () => options.shelfByTitle], () => {
   align-items: center;
   gap: 15px;
 }
-.list button:not(.book) {
+.list .shelf-item button:not(.book) {
   margin-right: -10px;
   color: var(--text-secondary);
 }

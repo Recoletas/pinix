@@ -135,11 +135,14 @@ defineExpose({
   height: 17px;
 }
 article {
-  padding: 18px 0 9px;
-  border-bottom: 1px solid var(--hairline-soft);
+  padding: 18px 0 12px;
+}
+article + article {
+  border-top: 6px solid var(--paper-fold);
 }
 .subject {
   display: block;
+  padding-block: 3px 6px;
 }
 .subject h3,
 .subject p {

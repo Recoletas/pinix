@@ -15,6 +15,17 @@ export const trialFields = {
   key: z.string().trim().max(1024).optional(),
 }
 
+// A standalone story never accepts a source, conversation or book tool result.
+export const storyTrial = z.strictObject({
+  kind: z.literal('story'),
+  mode: z.literal('story'),
+  instruction: trialFields.instruction,
+  panelId: trialFields.panelId,
+  modelId: trialFields.modelId,
+  model: trialFields.model,
+  key: trialFields.key,
+})
+
 // Deliberately no manuscript, chapter, account preferences, worldbook or media IDs.
 const revision = z
   .strictObject({

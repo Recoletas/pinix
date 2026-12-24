@@ -34,12 +34,12 @@ const suggestions = computed(() => {
 <template>
   <section class="section more-works">
     <div class="meta">
-      <span v-if="suggestions.length" class="spacer">同圈再读</span>
+      <span v-if="suggestions.length" class="spacer">更多故事</span>
       <router-link v-for="name in row.fandoms" :key="name" class="link" :to="circleLink(name)"
         >{{ name }} ›</router-link
       >
     </div>
-    <router-link v-for="w in suggestions" :key="w.id" class="row" :to="readLink(w)">
+    <router-link v-for="w in suggestions" :key="w.id" class="row" :data-offer="w.version" :to="readLink(w)">
       <div class="spacer">
         <strong>{{ w.title }}</strong>
         <p>{{ w.excerpt || w.author }}</p>
@@ -50,7 +50,7 @@ const suggestions = computed(() => {
 </template>
 <style scoped>
 .more-works {
-  border-top: 1px solid var(--hairline-soft);
+  border-top: 6px solid var(--paper-fold);
   padding-block: 16px;
 }
 .meta {
@@ -60,8 +60,9 @@ const suggestions = computed(() => {
 .meta a {
   line-height: 40px;
 }
+.more-works .row + .row { border-top: 1px solid var(--hairline-soft); }
 .more-works .row {
-  padding: 12px 0;
+  padding: 16px 0;
 }
 .more-works strong {
   font-size: 17px;

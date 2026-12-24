@@ -184,7 +184,7 @@ function back() {
   if (
     !previous &&
     current.value === '此刻' &&
-    (!entry.value || (props.embedded && entry.value.id === props.initial))
+    (!entry.value || entry.value.id === props.initial)
   )
     return false
   tab.value = previous?.tab || '此刻'

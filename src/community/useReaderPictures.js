@@ -1,7 +1,7 @@
 import { computed, ref, watch, onScopeDispose } from 'vue'
-import { imageUrl, options, temporary, readingScope, reportPosition, latestPosition, card } from './state'
+import { imageUrl, options, myPreferences, temporary, readingScope, changeTaste, reportPosition, latestPosition, card } from './state'
 
-export function useReaderPictures(row, end, complete, peek) {
+export function useReaderPictures(row, end, complete, peek, covered) {
   const once = ref(false)
   const showImages = computed(() => !options.pure || once.value)
   watch(
@@ -42,6 +42,7 @@ export function useReaderPictures(row, end, complete, peek) {
   )
   const finished = ref(false)
   const figures = new Map()
+  const positions = new Map()
   function register({ placement, element }) {
     if (element) figures.set(placement, element)
     else figures.delete(placement)
@@ -55,6 +56,50 @@ export function useReaderPictures(row, end, complete, peek) {
   }
   document.addEventListener('visibilitychange', visibility)
   onScopeDispose(() => document.removeEventListener('visibilitychange', visibility))
+  // A short chapter may reach the end before it has been read. Measure only
+  // visible time over the text and wait for both milestones, in either order.
+  const qualified = ref(false)
+  const learning = () => !peek.value && !temporary.value && !myPreferences.value.paused &&
+    !covered() && visible.value && readable.value
+  let elapsed = 0, middle = false
+  watch([end, learning, readingScope], ([bottom, active, scope], prev, cleanup) => {
+    if (bottom !== prev[0] || scope !== prev[2]) {
+      elapsed = 0
+      middle = qualified.value = false
+    }
+    if (!bottom || !active || !positions.size || qualified.value) return
+    const midpoint = positions.get(Math.floor(positions.size / 2))
+    const body = midpoint.closest('article')
+    let entered, timer
+    const pause = () => {
+      clearTimeout(timer)
+      if (entered != null) elapsed += performance.now() - entered
+      entered = null
+    }
+    const observer = new IntersectionObserver((entries) => {
+      for (const e of entries) {
+        if (e.target === midpoint && e.isIntersecting) middle = true
+        if (e.target !== body) continue
+        if (e.isIntersecting) entered = performance.now()
+        else pause()
+      }
+      if (entered == null || !middle) return
+      clearTimeout(timer)
+      timer = setTimeout(() => {
+        observer.disconnect()
+        qualified.value = true
+      }, 8000 - elapsed - (performance.now() - entered))
+    }, { rootMargin: '-52px 0px -56px' })
+    observer.observe(body)
+    observer.observe(midpoint)
+    cleanup(() => { observer.disconnect(); pause() })
+  }, { flush: 'post', immediate: true })
+  watch([finished, qualified], ([done, read]) => {
+    if (!done || !read || !learning()) return
+    const { id, version } = row.value
+    if (card(id)?.version !== version || myPreferences.value.trail?.some((e) => e.version === version)) return
+    void changeTaste({ taste: { id, version, choice: 'read' } })
+  })
   watch(
     [end, readable, visible, finished, () => pictures.value.at(-1)?.placement, peek],
     ([bottom, canRead, active, done, last], _, cleanup) => {
@@ -90,7 +135,6 @@ export function useReaderPictures(row, end, complete, peek) {
     },
     { flush: 'post' },
   )
-  const positions = new Map()
   function storageKey() {
     return 'pinix.bookmark.' + readingScope() + ':' + row.value.id + ':' + row.value.chapter
   }
@@ -169,9 +213,31 @@ export function useReaderPictures(row, end, complete, peek) {
     picture.scrollIntoView({ block: 'center', behavior: 'instant' })
     return true
   }
+  // Keep the return point on this history entry, separate from the book's saved paragraph.
+  function rememberOffer(event) {
+    const link = event.target.closest('[data-offer]')
+    if (!link || event.button || event.metaKey || event.ctrlKey || event.shiftKey) return
+    const offer = {
+      reader: readingScope(), version: row.value.version, chapter: row.value.chapter,
+      id: link.dataset.offer, offset: link.getBoundingClientRect().top,
+      expanded: !!event.currentTarget.querySelector('.continuation [aria-expanded=true]'),
+    }
+    history.replaceState({ ...history.state, offer }, '')
+  }
   function restorePosition(idx, placement) {
     if (!row.value) return
     reader = readingScope()
+    const offer = history.state?.offer
+    if (offer && offer.reader === reader && offer.version === row.value.version && offer.chapter === row.value.chapter) {
+      history.replaceState({ ...history.state, offer: null }, '')
+      const link = document.querySelector('.reader [data-offer="' + CSS.escape(offer.id) + '"]')
+      if (link) {
+        window.scrollBy({ top: link.getBoundingClientRect().top - offer.offset, behavior: 'instant' })
+        link.focus({ preventScroll: true })
+        settledY = window.scrollY
+        return
+      }
+    }
     if (placement && goToPicture(placement)) {
       settledY = window.scrollY
       return
@@ -215,6 +281,7 @@ export function useReaderPictures(row, end, complete, peek) {
     register,
     positions,
     savePosition,
+    rememberOffer,
     restorePosition,
     goToPicture,
     returnTo,

@@ -1,12 +1,20 @@
 <script setup>
-import { computed, onMounted, ref, shallowRef } from 'vue'
-import { lastRead, selection } from './readingChannels'
+import { computed, nextTick, onMounted, ref, shallowRef } from 'vue'
+import { temporary } from './state'
+import { selection } from './readingChannels'
 import { matchesFandom } from '../../community/fandoms.mjs'
 import { directory } from './fandomDirectory'
 import InkIcon from './InkIcon.vue'
-import Cover from './Cover.vue'
+import BookCover from './BookCover.vue'
+import WorldEntry from './WorldEntry.vue'
 
-const props = defineProps({ books: Array, selected: String, privateId: String, circle: String })
+const props = defineProps({
+  index: Boolean,
+  books: Array,
+  selected: String,
+  privateId: String,
+  circle: String,
+})
 const emit = defineEmits(['choose', 'private', 'circle'])
 const mine = shallowRef([]),
   error = ref(''),
@@ -14,6 +22,7 @@ const mine = shallowRef([]),
   busy = ref(false),
   name = ref('')
 onMounted(async () => {
+  if (temporary.value) return
   try {
     const { library } = await import('../services/writing/privateLibrary')
     mine.value = (await library.list()).filter((h) => h.kind === 'book')
@@ -41,7 +50,15 @@ function cancel() {
   name.value = ''
   return true
 }
-defineExpose({ back: computed(() => (naming.value ? cancel : null)) })
+const field = ref()
+function createWorld() {
+  naming.value = true
+  nextTick(() => {
+    field.value?.focus()
+    field.value?.scrollIntoView({ block: 'nearest' })
+  })
+}
+defineExpose({ createWorld, back: computed(() => (naming.value ? cancel : null)) })
 const query = ref('')
 const term = computed(() => query.value.trim().toLowerCase())
 const matches = (text) => text.toLowerCase().includes(term.value)
@@ -50,57 +67,60 @@ const circles = computed(() =>
   directory.value.filter(
     (c) =>
       c.works.length &&
-      (term.value ? matchesFandom(c.name, term.value) : c.following || c.name === props.circle),
+      (term.value
+        ? matchesFandom(c.name, term.value)
+        : (!temporary.value && c.following) || c.name === props.circle),
   ),
 )
-const recent = computed(() => props.books.filter((w) => lastRead(w) > 0))
-const frequent = computed(() => !term.value && (recent.value.length || circles.value.length))
-const results = computed(() =>
-  frequent.value ? recent.value : props.books.filter((w) => matches(w.title + w.author)),
-)
+const results = computed(() => props.books.filter((w) => matches(w.title + w.author)))
 </script>
 <template>
-  <div class="world-picker">
+  <div class="world-picker" :class="{ index }">
     <p v-if="error" role="alert">{{ error }}</p>
     <form v-if="naming" class="stack" @submit.prevent="create">
-      <input v-model="name" maxlength="120" placeholder="世界名称" aria-label="世界名称" />
+      <input ref="field" v-model="name" maxlength="120" placeholder="世界名称" aria-label="世界名称" />
       <div class="buttons">
         <button type="button" @click="cancel">取消</button>
         <button class="action" :disabled="busy || !name.trim()">创建私人世界</button>
       </div>
     </form>
     <template v-else>
-      <label class="searchbox"
-        ><InkIcon name="magnifying-glass" /><input v-model="query" placeholder="搜索作品与圈子" type="search"
-      /></label>
-      <div class="links">
-        <button @click="naming = true"><InkIcon name="plus" />新建世界</button>
-        <router-link to="/search?tab=同人圈">圈子<InkIcon name="caret-right" /></router-link>
-        <router-link to="/search?tab=书库">书库<InkIcon name="caret-right" /></router-link>
-      </div>
-      <template v-if="own.length">
-        <h2 v-if="frequent">我的</h2>
+      <template v-if="!index">
+        <label class="searchbox">
+          <InkIcon name="magnifying-glass" /><input
+            v-model="query"
+            placeholder="搜索作品与同人主题"
+            type="search"
+          />
+        </label>
+        <button v-if="!temporary" class="new" @click="createWorld"><InkIcon name="plus" />新建世界</button>
+      </template>
+      <div v-if="own.length || circles.length" class="groups">
         <button v-for="item in own" :key="item.id" class="choice" @click="$emit('private', item.id)">
           <InkIcon name="lock-key" /><strong class="spacer">{{ item.title }}</strong>
           <InkIcon v-if="privateId === item.id" name="check" />
         </button>
+
+        <button v-for="c in circles" :key="c.name" class="choice" @click="$emit('circle', c.name)">
+          <strong class="spacer">{{ c.name }}</strong>
+          <InkIcon v-if="c.name === circle" name="check" />
+        </button>
+      </div>
+      <template v-if="index">
+        <WorldEntry v-for="(w, i) in results" :key="w.version" :book="w" :lead="i === 0" />
       </template>
-      <h2 v-if="frequent">常去</h2>
-      <button v-for="c in circles" :key="c.name" class="choice" @click="$emit('circle', c.name)">
-        <strong class="spacer">{{ c.name }}</strong
-        ><small>圈子</small>
-        <InkIcon v-if="c.name === circle" name="check" />
-      </button>
-      <button v-for="w in results" :key="w.version" class="choice" @click="$emit('choose', w.id)">
-        <Cover :source="w.cover || selection(w)?.image" loading="lazy" />
-        <span class="spacer"
-          ><strong>{{ w.title }}</strong
-          ><small>{{ w.author }}</small></span
-        >
-        <InkIcon v-if="w.id === selected" name="check" />
-      </button>
+      <template v-else>
+        <button v-for="w in results" :key="w.version" class="choice" @click="$emit('choose', w.id)">
+          <BookCover :title="w.title" :source="w.thumbnail || w.cover || selection(w)?.image" />
+          <span class="spacer">
+            <strong>{{ w.title }}</strong>
+            <small>{{ w.author }}</small>
+          </span>
+          <InkIcon v-if="w.id === selected" name="check" />
+        </button>
+      </template>
       <p v-if="query && !results.length && !circles.length && !own.length" class="muted">
-        没有匹配的作品或圈子。
+        没有匹配的作品或主题。
       </p>
     </template>
   </div>
@@ -115,13 +135,41 @@ const results = computed(() =>
   width: auto;
   padding-inline: 18px;
 }
-.world-picker h2 {
-  margin: 20px 0 8px;
-  font-size: 14px;
-  color: var(--text-secondary);
+.index :is(form, [role='alert']) {
+  padding: var(--gutter);
 }
-.links,
-.links a,
+.new {
+  gap: 6px;
+  padding: 0;
+  margin: 6px 0;
+}
+.index .groups {
+  display: flex;
+  padding: 0 var(--gutter) 6px;
+  overflow: auto;
+  scrollbar-width: none;
+  gap: 10px;
+}
+.index .groups .choice {
+  flex: none;
+  max-width: 80%;
+  width: auto;
+  padding: 0 12px;
+  min-height: 44px;
+  gap: 6px;
+  border: 1px solid var(--hairline-soft);
+  border-radius: 22px;
+}
+.index .choice strong {
+  font: 540 14px/1.5 var(--font-interface);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.index .choice svg {
+  width: 16px;
+  height: 16px;
+}
 .choice {
   display: flex;
   align-items: center;
@@ -149,11 +197,8 @@ const results = computed(() =>
   text-align: left;
   justify-content: flex-start;
 }
-.choice img {
-  width: 48px;
-  height: 64px;
-  object-fit: cover;
-  border-radius: 3px;
+.choice .jacket {
+  width: 44px;
 }
 .choice strong {
   overflow-wrap: anywhere;

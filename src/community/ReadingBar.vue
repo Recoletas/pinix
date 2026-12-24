@@ -1,7 +1,6 @@
 <script setup>
 import { ref, watch } from 'vue'
 import InkIcon from './InkIcon.vue'
-import { circleLink } from '../../community/fandoms.mjs'
 import { back, menu } from './state'
 
 const props = defineProps({
@@ -41,13 +40,6 @@ watch(
     </button>
     <template v-if="row">
       <button v-if="peek" class="spacer resume" @click="$emit('resume')">从这里读</button>
-      <router-link
-        v-else-if="!inChapter && row.fandoms?.length"
-        class="spacer"
-        :to="circleLink(row.fandoms[0])"
-      >
-        <span>{{ row.fandoms[0] }} · 同人圈</span>
-      </router-link>
       <router-link v-else class="spacer" :to="'/world/' + row.world" :aria-label="row.worldTitle">
         <span>{{ row.worldTitle }}</span>
         <span v-if="inChapter && title !== row.worldTitle" class="chapter-name">{{ title }}</span>
@@ -55,59 +47,69 @@ watch(
       <button @click="menu(row)" aria-label="更多"><InkIcon name="dots-three" /></button>
     </template>
   </header>
-  <nav
-    v-if="row"
-    class="reading-tools"
-    aria-label="阅读工具"
-    :class="{ hidden: hidden && !peek }"
-    :inert="hidden && !peek"
-  >
-    <button
-      v-if="row.chapters.length > 1 || row.versions.length > 1"
-      @click="$emit('open', 'chapters')"
-      aria-label="目录"
+  <div v-if="row" class="leaf">
+    <slot />
+    <nav
+      class="reading-tools glass"
+      aria-label="阅读工具"
+      :class="{ hidden: hidden && !peek }"
+      :inert="hidden && !peek"
     >
-      <InkIcon name="list-bullets" />目录
-    </button>
-    <button v-if="row.references?.objects.length" aria-label="本章世界" @click="$emit('world')">
-      <InkIcon name="compass" />世界
-    </button>
-    <button @click="$emit('open', 'text')" aria-label="阅读设置"><InkIcon name="text-aa" />排版</button>
-  </nav>
+      <button
+        v-if="row.chapters.length > 1 || row.versions.length > 1"
+        @click="$emit('open', 'chapters')"
+        aria-label="目录"
+      >
+        <InkIcon name="list-bullets" />目录
+      </button>
+      <button v-if="row.references?.objects.length" aria-label="本章世界" @click="$emit('world')">
+        <InkIcon name="compass" />世界
+      </button>
+      <button @click="$emit('open', 'text')" aria-label="阅读设置"><InkIcon name="text-aa" />排版</button>
+    </nav>
+  </div>
 </template>
 <style scoped>
 .reading-bar {
   color: var(--text-primary);
   transition: transform 175ms var(--ease-paper);
 }
+.leaf {
+  display: flow-root;
+}
 .reading-tools {
-  position: fixed;
-  bottom: 0;
-  left: 50%;
-  translate: -50% 0;
+  position: sticky;
+  bottom: calc(10px + var(--safe-bottom));
   z-index: 5;
   display: flex;
-  align-items: center;
-  justify-content: space-evenly;
-  width: min(var(--page), 100%);
-  padding: 4px 14px calc(4px + var(--safe-bottom));
-  background: color-mix(in srgb, var(--surface-workbench) 92%, transparent);
-  backdrop-filter: blur(18px);
-  border-top: 1px solid var(--hairline-soft);
-  transition: transform 175ms var(--ease-paper);
+  width: fit-content;
+  max-width: calc(100% - 24px);
+  margin: 12px auto 0;
+  border-radius: 28px;
+  padding: 2px 5px;
+  transition:
+    transform 175ms var(--ease-paper),
+    opacity 135ms ease-out;
 }
 .reading-tools button {
-  flex: 1;
-  gap: 8px;
+  gap: 7px;
+  padding: 0 clamp(9px, 4vw, 19px);
   font-size: 14px;
   font-weight: 540;
+  white-space: nowrap;
+  border-radius: 24px;
+}
+.reading-tools button:active {
+  background: var(--accent-light);
 }
 .reading-tools svg {
   width: 21px;
   height: 21px;
 }
 .reading-tools.hidden {
-  transform: translateY(105%);
+  transform: translateY(8px);
+  opacity: 0;
+  pointer-events: none;
 }
 .reading-bar.hidden {
   transform: translateY(-105%);

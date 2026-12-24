@@ -20,12 +20,12 @@ import {
 import ItemMenu from './ItemMenu.vue'
 import InkIcon from './InkIcon.vue'
 import { tabs, tabHref } from './dock'
-import { channels, channelOf } from './readingChannels'
+import { channels, channelOf, searchTab } from './readingChannels'
 const route = useRoute(),
   router = useRouter()
 const titles = { '/settings': '偏好与账号', '/search': '搜索', '/messages': '消息', '/write': '创作' }
 const top = computed(() => tabs.find(([path]) => route.path === path))
-const local = computed(() => route.path === '/writing' || route.path.startsWith('/writing/') || route.path.startsWith('/local-read/'))
+const local = computed(() => route.path === '/writing' || route.path.startsWith('/writing/') || !!route.params.privateId || route.path.startsWith('/local-read/'))
 const needsCommunity = computed(() => !local.value && !['/shelf','/worlds'].includes(route.path))
 const standalone = computed(() => local.value || route.path === '/shelf' || route.path === '/worlds' || ['/read/', '/world/', '/fandom/'].some((p) => route.path.startsWith(p)))
 const account = ref({ name: '', email: '', password: '', invite: '' })
@@ -138,7 +138,7 @@ function messages() {
             :aria-pressed="channelOf(route) === label"
             @click="router.replace({ path: route.path, query: i ? { tab: label } : {} })"
           >
-            {{ label === '推荐' ? '阅读' : label }}
+            {{ label }}
           </button>
         </nav>
         <router-link v-else to="/" class="brand"
@@ -176,12 +176,12 @@ function messages() {
       <button v-if="!preview" class="quiet" @click="selectOffline(true)">离线试读</button>
     </section>
     <router-view v-else v-slot="{ Component }">
-      <component :is="Component" :key="route.path + String(route.query.v || '')" />
+      <component :is="Component" :key="route.path + (route.path === '/search' ? searchTab(route.query.tab) : String(route.query.v || ''))" />
     </router-view>
     <button v-if="needsCommunity && ui.problem && data.feed.length" class="connection-warning" @click="refresh">
       连接中断，点此重新连接
     </button>
-    <nav v-if="top" class="dock" aria-label="主导航">
+    <nav v-if="top" class="dock glass" aria-label="主导航">
       <router-link v-for="[path, label, icon] in tabs" :key="path" :to="tabHref(path, route.path)"
         ><InkIcon :name="icon + (route.path === path ? '-fill' : '')" />{{ label }}</router-link
       >
@@ -244,7 +244,11 @@ function messages() {
           {{ ui.authMode === 'join' ? '已有账号，去登录' : '创建新账号' }}
         </button>
       </form>
-      <ItemMenu v-if="shownPanel === 'item' && shownItem" :item="shownItem" />
+      <ItemMenu
+        v-if="(shownPanel === 'item' || shownPanel === 'taste') && shownItem"
+        :item="shownItem"
+        :taste-only="shownPanel === 'taste'"
+      />
     </Popup>
   </div>
 </template>

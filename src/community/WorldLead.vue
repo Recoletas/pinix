@@ -79,7 +79,7 @@ defineExpose({
       <strong>{{ moment.response.title }}</strong> · {{ moment.response.author }}
       <small v-if="moment.response.ai !== 'human'">{{ authorship[moment.response.ai] }}</small>
     </router-link>
-    <div v-if="!moment?.chapter" class="credit">
+    <div class="credit">
       <router-link :to="'/profile/' + book.authorId">{{ book.author }}</router-link>
       <router-link v-for="name in book.fandoms" :key="name" :to="circleLink(name)">{{ name }}</router-link>
     </div>

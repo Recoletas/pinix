@@ -22,6 +22,7 @@ import {
 } from './writingModels.mjs'
 import {
   manuscriptTrial,
+  storyTrial,
   trialFields,
   discussionInput,
   fillMessages,
@@ -240,7 +241,7 @@ const trialInput = z.strictObject({
 })
 function trialMessages(input, source, preferences) {
   if (input.mode === 'check') return reviewMessages(input)
-  if (input.kind === 'manuscript') return fillMessages(input)
+  if (input.kind === 'manuscript' || input.kind === 'story') return fillMessages(input)
   const topics = new Set(input.selected)
   if (input.source?.actor) topics.add(input.source.actor)
   const objects = source.objects.filter((o) => topics.has(o.id)).map((o) => [o.name, o.text.slice(0, 350)])
@@ -285,7 +286,9 @@ const active = new Map()
 async function trial(req, res, stream) {
   const user = participant(req)
   const privateText = req.body?.kind === 'manuscript'
-  const schema = privateText ? manuscriptTrial : req.body?.kind === 'draft' ? draftQuestion : trialInput
+  const story = req.body?.kind === 'story'
+  if (story) check(!req.temporary && !user.preferences.hideGenerated, '当前阅读设置已关闭故事生成。', 403)
+  const schema = story ? storyTrial : privateText ? manuscriptTrial : req.body?.kind === 'draft' ? draftQuestion : trialInput
   const input = schema.parse(req.body)
   const source = input.source
     ? await context(req, input.source)
@@ -309,8 +312,9 @@ async function trial(req, res, stream) {
     cancel.abort()
   }
   res.once('close', disconnect)
+  const deadline = AbortSignal.timeout(story ? 60000 : 40000)
   try {
-    const signal = AbortSignal.any([cancel.signal, AbortSignal.timeout(40000)])
+    const signal = AbortSignal.any([cancel.signal, deadline])
     if (input.picture) {
       let remaining
       const answer = await assistantTurn(input, null, signal, async (messages) => {
@@ -335,9 +339,9 @@ async function trial(req, res, stream) {
       )
       check(limit, '今天的写作额度已用完。', 429)
       const onDelta =
-        stream && onChunk
+        stream && (onChunk || story)
           ? (content) => {
-              onChunk(content)
+              onChunk?.(content)
               stream(content)
             }
           : null
@@ -369,7 +373,10 @@ async function trial(req, res, stream) {
   } catch (e) {
     if (e.httpStatus) throw e
     if (e.code && e.severity) throw e
-    check(false, '试读模型未返回有效结果，草稿保持原样。', 502)
+    if (deadline.aborted || e.reason === 'length')
+      throw Object.assign(Error(deadline.aborted ? '模型响应超时，请缩短要求后重试。' : '回复达到长度上限，请缩短要求后重试。'),
+        { httpStatus: 502, reason: deadline.aborted ? 'timeout' : 'length' })
+    check(false, story ? '没有收到完整的故事，请再试一次。' : '试读模型未返回有效结果，草稿保持原样。', 502)
   } finally {
     res.off('close', disconnect)
     release()
@@ -449,7 +456,7 @@ export function writingRoutes(router) {
     } catch (error) {
       if (res.destroyed) return
       if (!res.headersSent) throw error
-      event({ error: '回复中断，请重试。' })
+      event({ error: '回复中断，请重试。', reason: error.reason })
     }
     res.end()
   })

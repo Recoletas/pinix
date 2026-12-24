@@ -54,4 +54,4 @@ export function draftTrialEdit(body, variation) {
 export const trialQuota = (signal) => api('/trial', undefined, signal)
 export const writingModels = (signal) => api('/writing-models', undefined, signal)
 export const trialText = (body, signal, onDelta) =>
-  api('/trial', body, AbortSignal.any([signal, AbortSignal.timeout(45000)]), false, onDelta)
+  api('/trial', body, AbortSignal.any([signal, AbortSignal.timeout(body.kind === 'story' ? 65000 : 45000)]), false, onDelta)

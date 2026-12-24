@@ -5,6 +5,7 @@ import { useRouter } from 'vue-router'
 import { showConfirmDialog } from 'vant'
 import {
   me,
+  changeTaste,
   data,
   send,
   ui,
@@ -34,6 +35,9 @@ const modelMenu = ref()
 const router = useRouter()
 const development = import.meta.env.DEV
 const prefs = computed(() => data.value.preferences)
+const signals = computed(() => (prefs.value.trail || []).map(({ version, choice }) => ({
+  work: data.value.feed.find((w) => w.version === version), choice,
+})))
 const worlds = computed(() => data.value.feed.filter((w) => w.id === w.world))
 const origin = ref(server.value)
 const world = ref(''),
@@ -70,7 +74,7 @@ watch(
   { immediate: true },
 )
 async function update(values) {
-  return send('/preferences', values, '已保存')
+  return changeTaste(values, '已保存')
 }
 async function handle(event, key) {
   const changed = await update({ [key]: event.target.checked })
@@ -204,12 +208,21 @@ function labelOf({ type, id }) {
           <button class="subtle">保存世界偏好</button>
         </form>
       </details>
-      <section class="section stack">
+    </template>
+      <section id="taste" class="section stack">
         <h3><InkIcon name="shield-check" /> 推荐与隐私</h3>
         <label class="row"
           >暂停偏好学习<input type="checkbox" :checked="prefs.paused" @change="handle($event, 'paused')"
         /></label>
-        <div>
+        <small v-if="!me">偏好仅在当前标签页有效。</small>
+        <details v-if="signals.length">
+          <summary>影响推荐的作品 · {{ signals.length }}</summary>
+          <div class="row" v-for="{ work, choice } of signals" :key="work.version">
+            <span><small>{{ { read: '读过', more: '多看', less: '少看' }[choice] }}</small>&emsp;{{ work.title }}</span>
+            <button class="quiet" @click="update({ taste: { id: work.id, version: work.version, choice: 'undo' } })">撤销</button>
+          </div>
+        </details>
+        <div v-if="me">
           <label class="row"
             >分享阅读体验数据<input
               type="checkbox"
@@ -220,7 +233,7 @@ function labelOf({ type, id }) {
             >读到章末时，记录前台秒数、回翻和打开段评的次数，仅用于内测汇总。暂停学习或临时阅读时不采集。关闭会清除这些数据。</small
           >
         </div>
-        <div>
+        <div v-if="!preview">
           <label class="row"
             >临时阅读<input
               :checked="!!temporary"
@@ -255,14 +268,13 @@ function labelOf({ type, id }) {
           </div>
         </details>
         <div class="row">
-          <button class="quiet" @click="update({ clear: true })">清除学习记录</button
-          ><button class="quiet" @click="erase">清空阅读进度</button>
+          <button v-if="!temporary" class="quiet" @click="update({ clear: true })">清除学习记录</button
+          ><button v-if="me" class="quiet" @click="erase">清空阅读进度</button>
         </div>
-        <router-link class="row" to="/messages?tab=管理" v-if="me.moderator"
+        <router-link class="row" to="/messages?tab=管理" v-if="me?.moderator"
           >社区审核<InkIcon name="caret-right"
         /></router-link>
       </section>
-    </template>
     <StudyReport />
     <details id="connection"
       class="section"

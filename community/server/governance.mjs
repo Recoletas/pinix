@@ -4,7 +4,8 @@ import { check, transaction, one, rows, pool } from './database.mjs'
 import { login } from './auth.mjs'
 import { allComments, catalog } from './catalog.mjs'
 import { key, canonicalTag } from './publish.mjs'
-import { kinds } from '../content.mjs'
+import { kinds, readKey } from '../content.mjs'
+import { recordTaste } from '../readingTaste.mjs'
 
 const issue = z.strictObject({ id: key, comment: key.optional(), reason: z.string().trim().min(1).max(500) })
 async function report(req) {
@@ -118,17 +119,28 @@ const preferences = z
     creating: z.strictObject({ style: z.string().max(500), pov: z.string().max(50) }),
     worlds: z.record(key, tags),
     forget: topic,
+    taste: z.strictObject({ id: key, version: key, choice: z.enum(['read', 'more', 'less', 'undo']) }),
     clear: z.boolean(),
     eraseHistory: z.boolean(),
   })
   .partial()
 async function update(req) {
   const { id } = login(req)
-  const { forget, clear, eraseHistory, ...changes } = preferences.parse(req.body)
+  const { forget, clear, eraseHistory, taste, ...changes } = preferences.parse(req.body)
   return transaction(async (db) => {
     const { preferences: p } = await one(db, 'SELECT preferences FROM readers WHERE id=$1 FOR UPDATE', [id])
+    if (taste) {
+      check(!req.temporary && (!p.paused || taste.choice === 'undo'), '推荐学习已暂停。', 409)
+      const view = await catalog(db, req)
+      const work = view.get(taste.id)
+      check(work.version === taste.version, '作品已更新，请刷新后再选。', 409)
+      if (taste.choice === 'read')
+        check(work.chapters.some((chapter) => view.progress[readKey(work, chapter.id)]), '尚无阅读进度。', 409)
+      p.trail = recordTaste(p.trail, taste.version, taste.choice)
+    }
     if (forget && p.learned) delete p.learned[forget]
     if (clear) {
+      p.trail = []
       p.learned = {}
       await db.query('DELETE FROM observations WHERE reader=$1', [id])
     }
@@ -140,6 +152,7 @@ async function update(req) {
     if (eraseHistory) {
       await db.query('DELETE FROM progress WHERE viewer=$1', [id])
       await db.query('DELETE FROM reading_positions WHERE viewer=$1', [id])
+      p.trail = (p.trail || []).filter((e) => e.choice !== 'read')
       p.readingReset = (p.readingReset || 0) + 1
     }
     Object.assign(p, changes)

@@ -52,7 +52,7 @@ const isArt = computed(() => ['comic', 'illustration'].includes(props.item.kind)
       <span v-if="updates" class="date">{{
         new Date(item.date).toLocaleDateString('zh-CN', { month: 'short', day: 'numeric' })
       }}</span>
-      <span v-else-if="!inside && item.reason && item.reason !== '按发布时间排列'" class="reason">{{
+      <span v-else-if="!inside && item.reason" class="reason">{{
         item.reason
       }}</span>
       <span v-else class="light">{{ label }}</span>

@@ -125,7 +125,8 @@ function handleSelectPanel(routeName) {
     class="app-shell"
     :class="{
       immersive: isImmersiveShell,
-      'nav-hidden': hideActivityBar
+      'nav-hidden': hideActivityBar,
+      'comic-workbench': route.name === 'comics'
     }"
   >
     <WorkspaceTabs>
@@ -210,6 +211,10 @@ function handleSelectPanel(routeName) {
 </template>
 
 <style scoped>
+@media (max-width: 980px) {
+  .comic-workbench > :deep(.ws-tabs) { display: none; }
+}
+
 .shell-tab-actions { display: flex; flex: 0 0 auto; align-self: stretch; align-items: center; gap: 4px; padding: 0 4px 4px 8px; margin-left: 6px; border-left: 1px solid var(--hairline-soft); }
 .shell-tab-actions > button { display: grid; place-items: center; width: 30px; height: 30px; border: 0; border-radius: 5px; background: transparent; color: var(--archive-ink-soft); cursor: pointer; }
 .shell-tab-actions > button:hover { background: var(--archive-paper-soft); color: var(--archive-ink); }

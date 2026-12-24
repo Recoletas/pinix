@@ -44,12 +44,15 @@
       </div>
     </FolioSurface>
 
+    <div class="materials-mobile-nav">
     <WorkspacePaneSwitch
       v-model="mobilePane"
       :items="materialMobilePanes"
       label="素材工作区"
       :breakpoint="1100"
     />
+      <button v-if="selectedChapterId" class="materials-comic-link" type="button" @click="goToComics">做漫画</button>
+    </div>
 
     <div class="content-area notes-content-area" :data-mobile-pane="mobilePane">
       <!-- K3 (2026-06-27): notes-content-area 升为 3 列 grid —
@@ -616,8 +619,9 @@ onMounted(() => {
   try {
     const cards = getItem(STORAGE_KEYS.PROSE_CARDS_V1)
     const hasCanvas = Array.isArray(cards) && cards.length > 0
-    if (!hasCanvas && !tip.isSeen('materials-to-canvas')) {
+    if (!hasCanvas && route.query.from !== 'writing-selection' && !tip.isSeen('materials-to-canvas')) {
       setTimeout(() => {
+        if (route.name !== 'materials') return
         tip.showTip({
           id: 'materials-to-canvas',
           title: '素材入画布',
@@ -651,10 +655,10 @@ function setSidekickWorkspace(workspace) {
 }
 
 function goToComics() {
-  router.push({
-    name: 'comics',
-    query: selectedChapterId.value ? { assetId: selectedChapterId.value } : {}
-  })
+  if (!catalogApi.saveOrBlock('进入漫画制作')) return
+  const query = selectedChapterId.value ? { assetId: selectedChapterId.value } : {}
+  if (route.query.bookId) query.bookId = route.query.bookId
+  router.push({ name: 'comics', query })
 }
 
 const mainVisualPreview = computed(() => {

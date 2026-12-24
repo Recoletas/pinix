@@ -1688,7 +1688,7 @@ import { saveValidatedStoryboardVersion } from '../services/media/storyboardStor
 import { extractShotsFromChapter, toMarkdown } from '../services/media/shotExporter'
 import { formatWorldbookStatus } from '../services/worldbook/worldbookFeedback'
 import {
-  createAssetFromSelection,
+  createAssetFromSelection, resolveCaptureRange,
   parseInsertBackQuery,
   parseSelectionBackJump,
   resolveInsertOffset,
@@ -9324,11 +9324,13 @@ function captureSelectionAsAsset() {
   if (!canCaptureSelection.value) return
   const snapshot = getWritingSelectionSnapshot()
   if (!snapshot.hasSelection || !selectedChapterId.value) return
+  const range = resolveCaptureRange(markdownContent.value, snapshot, notebookEditorActive.value ? notebookSelection.value : null)
+  if (!range) { quickNoteStatus.value = '选段位置已变化，请重新选择正文'; return }
   const result = createAssetFromSelection({
     chapterId: selectedChapterId.value,
     content: snapshot.text,
-    offset: snapshot.start,
-    length: snapshot.end - snapshot.start,
+    offset: range.start,
+    length: range.end - range.start,
     snippet: snapshot.text,
     projectId: selectedBookId.value || null
   })
@@ -9343,8 +9345,8 @@ function captureSelectionAsAsset() {
       assetId: result.assetId,
       from: 'writing-selection',
       chapterId: selectedChapterId.value,
-      selectorOffset: String(snapshot.start),
-      selectorLength: String(snapshot.end - snapshot.start)
+      selectorOffset: String(range.start),
+      selectorLength: String(range.end - range.start)
     }
   })
 }

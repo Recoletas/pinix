@@ -2484,32 +2484,17 @@
 }
 
 @media (max-width: 760px) {
-  :global(.theme-legacy) .material-top {
-    align-items: stretch;
-    flex-direction: column;
-    gap: 7px;
-    padding: 8px 10px;
+  .writing-page .writing-page__hero .material-top {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 8px;
   }
-  :global(.theme-legacy) .material-top .manuscript-top__left,
-  :global(.theme-legacy) .material-top .manuscript-top__right {
-    width: 100%;
-    gap: 9px;
-  }
-  :global(.theme-legacy) .material-top .manuscript-top__right {
-    justify-content: flex-end;
-  }
-  :global(.theme-legacy) .material-top .manuscript-top__chip {
-    margin-right: auto;
-    white-space: nowrap;
-  }
-  :global(.theme-legacy) .material-top .manuscript-top__chapter {
-    flex: 1 1 auto;
-    max-width: none;
-  }
-  :global(.theme-legacy) .material-top__count {
-    letter-spacing: 0;
-    white-space: nowrap;
-  }
+  .material-top .manuscript-top__left { min-width: 0; flex: 1; }
+  .material-top .manuscript-top__right { flex: 0 0 auto; gap: 6px; }
+  .material-top .manuscript-top__chapter, .material-top__count { display: none; }
+  .material-top .manuscript-top__chip { white-space: nowrap; font-size: 14px; }
+  .material-top .manuscript-top__back, .material-top button.manuscript-top__tab { min-width: 52px; min-height: 52px; }
   .notes-content-area {
     display: block;
     min-height: 0;
@@ -2554,4 +2539,13 @@
 /* NB04：激活模式文字加深保持 4.5:1 */
 .notes-sidekick__modes .active[type="button"] {
   color: var(--archive-ink) !important;
+}
+
+.materials-mobile-nav { display: contents; }
+.materials-comic-link { display: none; }
+@media (max-width: 1100px) {
+  .materials-mobile-nav { display: flex; flex: 0 0 auto; align-items: center; padding-right: 8px; border-bottom: 1px solid var(--border); }
+  .materials-mobile-nav :deep(.workspace-pane-switch) { flex: 1; border: 0; padding: 3px; }
+  .materials-mobile-nav :deep(.workspace-pane-switch button) { flex: 1; min-height: 52px; padding-inline: 4px; font-size: 16px; }
+  .materials-comic-link { display: block; min-height: 52px; padding: 0 16px; border: 0; border-radius: 12px; background: var(--accent); color: var(--accent-text); font-size: 16px; font-weight: 600; }
 }

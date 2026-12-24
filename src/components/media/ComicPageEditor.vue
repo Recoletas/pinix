@@ -1,13 +1,17 @@
 <script setup>
-import { getComicPanelDisplayImage, getComicPanelDisplayExportBlock, resolveComicPanelDisplay } from '../../services/media/comicPanelDisplay'
+import { getComicPanelDisplayImage, resolveComicPanelDisplay } from '../../services/media/comicPanelDisplay'
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import autosize from 'autosize'
+import { Images, Maximize2, ImageOff, Layers, SlidersHorizontal, Type, ImagePlus, Sparkles, RotateCw } from 'lucide-vue-next'
 import ComicPagePreview from './ComicPagePreview.vue'
 import ComicStageWorkbench from './ComicStageWorkbench.vue'
+import ComicImageReview from './ComicImageReview.vue'
+import { useComicImageWait } from '../../composables/comics/useComicImageWait'
+import { isNativePlatform } from '../../platform/runtime'
 import ImageModelPicker from './ImageModelPicker.vue'
 import { generateImage } from '../../services/media/imageProviderService'
 import { buildComicPanelImageRequest } from '../../services/media/comicImagePrompt'
-import { canSendComicRequest, comicRequestIntentHash, createComicRequestId } from '../../services/media/comicRequestGuard'
+import { beginComicRequest, finishComicRequest, subscribeComicRequestActivity, isComicRequestActive, isKnownComicGenerationFailure, canSendComicRequest, comicRequestIntentHash, createComicRequestId } from '../../services/media/comicRequestGuard'
 import {
   getComicCanvasSize,
   getComicImageStyle,
@@ -20,9 +24,8 @@ import {
   reorderComicPanel,
   setComicCompositionFormat
 } from '../../services/media/comicCompositionService'
-import { addGeneratedImageToLibrary, getMediaAssetDataUrl } from '../../services/media/mediaAssetStore'
+import { getMediaAssetDataUrl, isComicCacheOnly } from '../../services/media/mediaAssetStore'
 import {
-  addComicPanelTake,
   buildComicPageManifest,
   clearComicPanelPendingGeneration,
   createComicPage,
@@ -40,7 +43,7 @@ import {
   updateComicVisualBible
 } from '../../services/media/comicPageStore'
 import { buildComicPublicationReport } from '../../services/media/comicLetteringService'
-import { getComicProductionRoute } from '../../services/media/comicProductionService'
+import { archiveComicPanelTakeWithRecovery, COMIC_STAGE_LABELS, getComicPanelInputRevision, getComicProductionRoute, listComicPersistRetries, retryComicStagePersist } from '../../services/media/comicProductionService'
 import { generateComicPageScript } from '../../services/media/comicScriptService'
 
 const props = defineProps({
@@ -53,13 +56,14 @@ const props = defineProps({
   sourceRefs: { type: Array, default: () => [] },
   preferredSourceId: { type: String, default: '' },
   preferredPanelId: { type: String, default: '' },
+  initialSection: { type: String, default: 'panels' },
   storageKey: { type: String, required: true },
   modelConfigs: { type: Array, default: () => [] },
   selectedModelId: { type: String, default: '' },
   compact: { type: Boolean, default: false }
 })
 
-const emit = defineEmits(['update:selectedModelId', 'save-to-material', 'configs-updated', 'page-preview', 'page-saved', 'active-panel-source-change', 'active-panel-change'])
+const emit = defineEmits(['update:selectedModelId', 'save-to-material', 'configs-updated', 'page-preview', 'page-saved', 'active-panel-source-change', 'active-panel-change', 'section-change'])
 const editorRoot = ref(null)
 const comicPage = ref(null)
 const panelRequestNotice = ref('')
@@ -74,9 +78,79 @@ const scriptGenerating = ref(false)
 const batchGenerating = ref(false)
 const scriptError = ref('')
 const activePanelId = ref('')
-const compactWorkspace = ref('panels')
+const saveState = ref('')
+const saveError = ref('')
+let draftDirty = false
+let retrySaveAction = null
+const persistRetries = ref([])
+const persistBusy = ref(false)
+const reviewOpen = ref(false)
+const reviewInitialId = ref('')
+const reviewImages = ref([])
+const imageWait = useComicImageWait(() => `${comicPage.value?.id}:${activePanelId.value}:quick`)
+const waiting = imageWait.current
+const waitSeconds = imageWait.elapsed
+const localSaveLabel = isNativePlatform() ? '工作区已更新 · 设备保存尚未接入' : '已保存在此浏览器'
+function refreshPersistRetries() {
+  persistRetries.value = listComicPersistRetries(comicPage.value?.id || '', activePanelId.value).filter(entry => !entry.stage)
+}
+watch([() => props.pageId, activePanelId], () => {
+  reviewOpen.value = false
+  panelRequestNotice.value = ''
+  nextTick(refreshPersistRetries)
+})
+const compactWorkspace = ref(props.compact ? props.initialSection : 'panels')
+watch(compactWorkspace, section => emit('section-change', section))
+const reloadingImage = ref(false)
+const mobileSections = [
+  { value: 'panels', label: '画面', icon: Images },
+  { value: 'production', label: '制作', icon: Layers },
+  { value: 'lettering', label: '文字', icon: Type },
+  { value: 'page', label: '页面设置', icon: SlidersHorizontal }
+]
+
+function showMobileSection(section) {
+  compactWorkspace.value = section
+  nextTick(() => {
+    const container = editorRoot.value?.parentElement
+    if (container) container.scrollTop = 0
+  })
+}
+
+let swipeStart = null
+function startPanelSwipe(event) {
+  const touch = event.touches[0]
+  swipeStart = event.touches.length === 1 ? { x: touch.clientX, y: touch.clientY, id: activePanelId.value } : null
+}
+function finishPanelSwipe(event) {
+  const start = swipeStart
+  swipeStart = null
+  const touch = event.changedTouches[0]
+  if (!start || !touch || event.touches.length || start.id !== activePanelId.value) return
+  const delta = touch.clientX - start.x
+  if (Math.abs(delta) < 52 || Math.abs(delta) < 2 * Math.abs(touch.clientY - start.y)) return
+  if (event.cancelable) event.preventDefault()
+  const panels = comicPage.value.panels
+  const index = panels.findIndex(item => item.id === start.id)
+  const target = panels[index + (delta < 0 ? 1 : -1)]
+  if (target) selectMobilePanel(target.id)
+}
+
+function selectMobilePanel(panelId) {
+  if (!flushDraft() || saveState.value === 'error') return
+  activePanelId.value = panelId
+  showMobileSection(compactWorkspace.value === 'page' ? 'panels' : compactWorkspace.value)
+}
 const loadedTakeDimensions = reactive({})
 let loadRevision = 0
+const unsubscribeRequests = subscribeComicRequestActivity(() => {
+  void nextTick(() => {
+    const latest = listComicPages({}).find(page => page.id === comicPage.value?.id)
+    if (latest) void handleProductionPageSaved(latest)
+    refreshPersistRetries()
+  })
+})
+onBeforeUnmount(unsubscribeRequests)
 const activePanel = computed(() => comicPage.value?.panels.find((panel) => panel.id === activePanelId.value) || null)
 const activePanelSourceId = computed(() => panelSourceId(activePanel.value))
 const visiblePanels = computed(() => {
@@ -86,6 +160,7 @@ const visiblePanels = computed(() => {
 })
 const layoutOptions = computed(() => {
   const count = comicPage.value?.panels.length || panelCount.value
+  if (count < 4) return []
   return count >= 6
     ? [
         { value: 'page-6', label: '六格均分' },
@@ -108,7 +183,7 @@ const draftLayoutOptions = computed(() => panelCount.value >= 6
 const unfinishedPanels = computed(() => comicPage.value?.panels.filter((panel) => !resolveComicPanelDisplay(panel, comicPage.value)) || [])
 const batchGenerationAllowed = computed(() => canBatchGenerateComicPage(comicPage.value || {}))
 const unconfiguredPanels = computed(() => props.standalone
-  ? unfinishedPanels.value.filter((panel) => !panelSourceId(panel) || !panel.visual.trim())
+  ? unfinishedPanels.value.filter((panel) => !validSource(panel) || !panel.visual.trim())
   : [])
 const completedPanelCount = computed(() => comicPage.value?.panels.filter((panel) => resolveComicPanelDisplay(panel, comicPage.value)).length || 0)
 const publicationReport = computed(() => buildComicPublicationReport(comicPage.value || {}))
@@ -132,8 +207,17 @@ watch(comicPage, (page) => {
   refreshAutosize()
 }, { deep: true })
 watch([() => compactWorkspace.value, () => props.compact], () => refreshAutosize())
-onMounted(refreshAutosize)
+function saveOnHide() {
+  if (document.visibilityState === 'hidden') flushDraft()
+}
+onMounted(() => {
+  refreshAutosize()
+  document.addEventListener('visibilitychange', saveOnHide)
+  window.addEventListener('pagehide', flushDraft)
+})
 onBeforeUnmount(() => {
+  document.removeEventListener('visibilitychange', saveOnHide)
+  window.removeEventListener('pagehide', flushDraft)
   clearTimeout(highlightTimer)
   destroyAutosize()
 })
@@ -142,6 +226,11 @@ watch(activePanelSourceId, (sourceId) => {
 }, { immediate: true })
 watch(activePanelId, (panelId) => {
   emit('active-panel-change', panelId)
+  nextTick(() => {
+    const strip = editorRoot.value?.querySelector('.comic-editor__panel-strip')
+    const button = strip?.querySelector('button.active')
+    if (button) strip.scrollLeft = button.offsetLeft - (strip.clientWidth - button.clientWidth) / 2
+  })
 }, { immediate: true })
 watch(() => props.preferredSourceId, (sourceId) => {
   if (!sourceId || !activePanel.value || panelSourceId(activePanel.value) === sourceId) return
@@ -168,6 +257,8 @@ async function loadStoredPage() {
   const hydrated = await hydrateComicPageTakes(stored)
   if (revision === loadRevision) {
     comicPage.value = hydrated
+    draftDirty = false
+    saveState.value = 'saved'
     activePanelId.value = hydrated.panels.some((panel) => panel.id === props.preferredPanelId)
       ? props.preferredPanelId
       : hydrated.panels.some((panel) => panel.id === activePanelId.value)
@@ -238,32 +329,69 @@ async function generateScript() {
 }
 
 function persistPage() {
-  if (!comicPage.value) return
-  if (props.standalone) comicPage.value.sourceRefs = collectPanelSourceRefs(comicPage.value.panels)
-  const runtimeTakes = new Map(comicPage.value.panels.map((panel) => [panel.id, panel.imageTakes || []]))
-  const runtimeImages = new Map(comicPage.value.panels.map((panel) => [panel.id, panel.displayImage]))
-  const saved = saveComicPageDraft(comicPage.value)
-  comicPage.value = {
-    ...saved,
-    panels: saved.panels.map((panel) => ({ ...panel, imageTakes: runtimeTakes.get(panel.id) || [], displayImage: runtimeImages.get(panel.id) || null }))
-  }
-  emit('page-saved', saved)
+  if (!comicPage.value) return true
+  loadRevision += 1
+  return attemptSave(() => {
+    if (props.standalone) comicPage.value.sourceRefs = collectPanelSourceRefs(comicPage.value.panels)
+    const runtimeTakes = new Map(comicPage.value.panels.map((panel) => [panel.id, panel.imageTakes || []]))
+    const runtimeImages = new Map(comicPage.value.panels.map((panel) => [panel.id, panel.displayImage]))
+    const saved = saveComicPageDraft(comicPage.value)
+    comicPage.value = {
+      ...saved,
+      panels: saved.panels.map((panel) => ({ ...panel, imageTakes: runtimeTakes.get(panel.id) || [], displayImage: runtimeImages.get(panel.id) || null }))
+    }
+    emit('page-saved', saved)
+    draftDirty = false
+  })
+}
+
+function markDraftDirty(event) {
+  if (!comicPage.value || event.target.closest('.comic-stage-workbench')) return
+  draftDirty = true
+  if (saveState.value !== 'error') saveState.value = 'dirty'
+}
+
+function flushDraft() {
+  return draftDirty ? persistPage() : true
 }
 
 function persistComposition(nextPage) {
   if (!nextPage?.id) return
-  const runtimeTakes = new Map(nextPage.panels.map((panel) => [panel.id, panel.imageTakes || []]))
-  const runtimeImages = new Map(nextPage.panels.map((panel) => [panel.id, panel.displayImage]))
-  const saved = updateComicPageComposition(nextPage.id, nextPage)
-  if (!saved) return
-  comicPage.value = {
-    ...saved,
-    panels: saved.panels.map((panel) => ({ ...panel, imageTakes: runtimeTakes.get(panel.id) || [], displayImage: runtimeImages.get(panel.id) || null }))
+  loadRevision += 1
+  return attemptSave(() => {
+    const runtimeTakes = new Map(nextPage.panels.map((panel) => [panel.id, panel.imageTakes || []]))
+    const runtimeImages = new Map(nextPage.panels.map((panel) => [panel.id, panel.displayImage]))
+    const saved = updateComicPageComposition(nextPage.id, nextPage)
+    if (!saved) throw new Error('漫画页已不存在，请重新打开目录')
+    comicPage.value = {
+      ...saved,
+      panels: saved.panels.map((panel) => ({ ...panel, imageTakes: runtimeTakes.get(panel.id) || [], displayImage: runtimeImages.get(panel.id) || null }))
+    }
+    activePanelId.value = comicPage.value.panels.some((panel) => panel.id === activePanelId.value)
+      ? activePanelId.value
+      : comicPage.value.panels[0]?.id || ''
+    emit('page-saved', saved)
+  })
+}
+
+function attemptSave(action) {
+  saveState.value = 'saving'
+  try {
+    action()
+    saveState.value = 'saved'
+    saveError.value = ''
+    retrySaveAction = null
+    return true
+  } catch (error) {
+    saveState.value = 'error'
+    saveError.value = error?.message || '保存失败'
+    retrySaveAction = action
+    return false
   }
-  activePanelId.value = comicPage.value.panels.some((panel) => panel.id === activePanelId.value)
-    ? activePanelId.value
-    : comicPage.value.panels[0]?.id || ''
-  emit('page-saved', saved)
+}
+
+async function retrySave() {
+  if (retrySaveAction && attemptSave(retrySaveAction)) await loadStoredPage()
 }
 
 function persistCurrentComposition() {
@@ -272,29 +400,32 @@ function persistCurrentComposition() {
 
 async function handleProductionPageSaved(saved) {
   if (!saved || saved.id !== comicPage.value?.id) return
+  if (saveState.value === 'error') return
+  const version = ++loadRevision
+  const hydrated = await hydrateComicPageTakes(saved)
+  if (version !== loadRevision || comicPage.value?.id !== saved.id || saveState.value === 'error') return
+  // Merge through the Core draft owner again after async reads, preserving text
+  // typed while media was loading without rolling back newly archived results.
+  if (!flushDraft()) return
   const panelId = activePanelId.value
-  comicPage.value = await hydrateComicPageTakes(saved)
+  const images = new Map(hydrated.panels.map(panel => [panel.id, panel]))
+  const latest = listComicPages({}).find(page => page.id === saved.id)
+  if (!latest) return
+  comicPage.value = {
+    ...latest,
+    panels: latest.panels.map(panel => ({ ...panel, imageTakes: images.get(panel.id)?.imageTakes || [], displayImage: images.get(panel.id)?.displayImage || null }))
+  }
   activePanelId.value = comicPage.value.panels.some((panel) => panel.id === panelId)
     ? panelId
     : comicPage.value.panels[0]?.id || ''
   emit('page-saved', saved)
-}
-
-function panelIntentSignature(panel) {
-  return JSON.stringify({
-    visual: panel?.visual || '',
-    beat: panel?.beat || null,
-    dialogue: panel?.dialogue || [],
-    caption: panel?.caption || '',
-    continuityRefs: panel?.continuityRefs || [],
-    direction: panel?.direction || null,
-    referenceBindings: panel?.referenceBindings || []
-  })
+  saveState.value = 'saved'
 }
 
 async function generatePanel(panel) {
-  const config = props.modelConfigs.find((item) => item.id === props.selectedModelId)
-  if (!config || (props.standalone && !panelSourceId(panel))) return
+  if (generationHint(panel) || panel.pendingGeneration || (panel.id === activePanelId.value && waiting.value)) return
+  if (listComicPersistRetries(comicPage.value.id, panel.id).some(item => !item.stage) || !persistPage()) return
+  const config = { ...selectedImageConfig.value }
   const pageId = comicPage.value.id
   const livePanel = comicPage.value.panels.find((item) => item.id === panel.id)
   if (!livePanel) return
@@ -304,13 +435,12 @@ async function generatePanel(panel) {
     return
   }
   const requestId = createComicRequestId()
-  const pageSourceRefs = [...comicPage.value.sourceRefs]
   const projectId = props.projectId
   const panelId = panel.id
   const intentHash = comicRequestIntentHash({
     pageId,
     panelId,
-    signature: panelIntentSignature(livePanel),
+    signature: getComicPanelInputRevision(livePanel),
     providerType: config.type
   })
   const orderedPanels = [...comicPage.value.panels].sort((a, b) => a.order - b.order)
@@ -331,58 +461,75 @@ async function generatePanel(panel) {
   })
   panelRequestNotice.value = ''
   const pendingMark = { requestId, intentHash, sentAt: Date.now() }
-  patchRuntimePanel(panel.id, { generationStatus: 'generating', generationError: '', pendingGeneration: pendingMark })
-  setComicPanelPendingGeneration(pageId, panelId, pendingMark)
-  updateComicPanel(pageId, panelId, { generationStatus: 'generating', generationError: '' })
+  const pageSnapshot = createComicPage(comicPage.value)
+  const panelSnapshot = pageSnapshot.panels.find(item => item.id === panelId)
+  const task = imageWait.start(`${pageId}:${panelId}:quick`)
+  beginComicRequest(requestId, { pageId, panelId, projectId })
   try {
+    if (!setComicPanelPendingGeneration(pageId, panelId, pendingMark)) {
+      panelRequestNotice.value = '本格不存在，未发送请求。请重新打开页面。'
+      return
+    }
+    updateComicPanel(pageId, panelId, { generationStatus: 'generating', generationError: '' })
+    patchRuntimePanel(panelId, { generationStatus: 'generating', generationError: '', pendingGeneration: pendingMark })
     const data = await generateImage(config, {
       ...imageRequest,
       width: imageSize.width,
       height: imageSize.height,
-      count: 1
+      count: 1,
+      fetchImpl: task.fetch
     })
-    const entry = await addGeneratedImageToLibrary(props.storageKey, {
+    if (comicPage.value?.id === pageId) flushDraft()
+    const result = await archiveComicPanelTakeWithRecovery({
+      page: pageSnapshot, panel: panelSnapshot, config, projectId, requestId,
+      storageKey: props.storageKey,
       prompt: imageRequest.prompt,
       negativePrompt: imageRequest.negativePrompt,
-      modelName: config.name,
-      modelId: config.defaultModel,
-      modelType: config.type,
       width: imageSize.width,
       height: imageSize.height,
-      data,
-      createdAt: new Date().toISOString()
-    }, {
-      projectId,
-      purpose: 'comic-panel',
-      sourceRefs: [
-        ...pageSourceRefs,
-        ...(panel.continuityRefs || []),
-        { refType: 'comic-page', refId: pageId, projectId },
-        { refType: 'comic-panel', refId: panelId, projectId }
-      ]
+      data
     })
-    clearComicPanelPendingGeneration(pageId, panelId, requestId)
-    // 晚返回围栏：请求期间作者改过本格内容，新图只进候选区，不替换现选画面。
-    const liveAtReturn = listComicPages({}).find((item) => item.id === pageId)?.panels
-      .find((item) => item.id === panelId) || null
-    const changedDuringFlight = liveAtReturn
-      ? comicRequestIntentHash({ pageId, panelId, signature: panelIntentSignature(liveAtReturn), providerType: config.type }) !== intentHash
-      : true
-    const saved = addComicPanelTake(pageId, panelId, entry.mediaAssetId, { select: !changedDuringFlight })
-    if (saved && comicPage.value?.id === pageId) {
-      comicPage.value = await hydrateComicPageTakes(saved)
-      panelRequestNotice.value = changedDuringFlight
-        ? '生成完成，但请求期间本格已修改：新图已进入候选区，未替换现选画面'
-        : '生成完成：新图已进入候选区'
-      emit('page-saved', comicPage.value)
+    if (result.retryable) {
+      refreshPersistRetries()
+      if (activePanelId.value === panelId) panelRequestNotice.value = '图片尚未保存，请先重试保存。'
+      return
+    }
+    if (result.page && comicPage.value?.id === pageId) {
+      await handleProductionPageSaved(result.page)
+      if (activePanelId.value === panelId) panelRequestNotice.value = result.staleAttach
+        ? '生成期间本格已修改。新图已加入候选，当前画面保持不变。'
+        : '生成完成。点击候选可放大比较。'
     }
   } catch (error) {
-    const message = error?.message || '本格图片生成失败'
-    clearComicPanelPendingGeneration(pageId, panelId, requestId)
-    updateComicPanel(pageId, panelId, { generationStatus: 'error', generationError: message })
-    if (comicPage.value?.id === pageId) {
-      patchRuntimePanel(panelId, { generationStatus: 'error', generationError: message, pendingGeneration: null })
-    }
+    const known = !task.sent || isKnownComicGenerationFailure(error)
+    const message = task.controller.signal.aborted ? (known ? '已停止，尚未发送生成请求。' : '已停止等待，渠道可能仍在生成。请核查结果后再决定是否重试。') : error?.message || '本格图片生成失败'
+    try {
+      if (known) clearComicPanelPendingGeneration(pageId, panelId, requestId)
+      const latest = listComicPages({}).find(item => item.id === pageId)?.panels.find(item => item.id === panelId)
+      if (latest && (!latest.pendingGeneration || latest.pendingGeneration.requestId === requestId)) {
+        updateComicPanel(pageId, panelId, { generationStatus: 'error', generationError: message })
+        if (comicPage.value?.id === pageId) patchRuntimePanel(panelId, { generationStatus: 'error', generationError: message, pendingGeneration: latest.pendingGeneration })
+      }
+    } catch { if (comicPage.value?.id === pageId && activePanelId.value === panelId) panelRequestNotice.value = message }
+  } finally {
+    finishComicRequest(requestId)
+    imageWait.finish(task)
+  }
+}
+
+async function retryPanelPersist(requestId) {
+  if (persistBusy.value) return
+  const panelId = activePanelId.value
+  persistBusy.value = true
+  try {
+    const result = await retryComicStagePersist(requestId)
+    if (result.page) await handleProductionPageSaved(result.page)
+    if (activePanelId.value === panelId) panelRequestNotice.value = '图片已写入工作区，未再次调用模型。'
+  } catch (error) {
+    if (activePanelId.value === panelId) panelRequestNotice.value = error?.message || '图片保存仍失败，请保留本窗口。'
+  } finally {
+    refreshPersistRetries()
+    persistBusy.value = false
   }
 }
 
@@ -407,13 +554,27 @@ async function generateUnfinishedPanels() {
 }
 
 function selectPanelTake(panel, takeId) {
-  const saved = updateComicPanel(comicPage.value.id, panel.id, { selectedTakeId: takeId })
-  if (!saved) return
-  patchRuntimePanel(panel.id, { selectedTakeId: takeId })
+  if (attemptSave(() => {
+    const selection = { type: 'take', assetId: takeId }
+    const saved = updateComicPanel(comicPage.value.id, panel.id, { selectedTakeId: takeId, displaySelection: selection })
+    if (!saved) throw new Error('漫画格已不存在')
+    patchRuntimePanel(panel.id, { selectedTakeId: takeId, displaySelection: selection, displayImage: panel.imageTakes.find(take => take.id === takeId) })
+    emit('page-saved', saved)
+  })) reviewOpen.value = false
+}
+
+function openTakeReview(panel, takeId) {
+  reviewImages.value = panel.imageTakes?.some(take => take.id === takeId) ? panel.imageTakes : [selectedTake(panel)].filter(Boolean)
+  reviewInitialId.value = takeId
+  reviewOpen.value = true
 }
 
 function panelSourceId(panel) {
   return panel?.continuityRefs?.find((ref) => ref.refType === 'narrative-asset')?.refId || ''
+}
+
+function validSource(panel) {
+  return props.sourceCandidates.some(asset => asset.id === panelSourceId(panel) && asset.projectId === props.projectId)
 }
 
 function panelSourceContext(panel) {
@@ -421,18 +582,20 @@ function panelSourceContext(panel) {
   const candidate = props.sourceCandidates.find((asset) => asset.id === ref?.refId)
   return {
     title: candidate?.title || '',
-    content: candidate?.content || ref?.excerpt || ''
+    content: candidate?.content || (!props.standalone ? ref?.excerpt : '') || ''
   }
 }
 
 function setPanelSource(panel, assetId) {
   const asset = props.sourceCandidates.find((candidate) => candidate.id === assetId)
-  panel.continuityRefs = asset ? [{
+  if (assetId && (!asset || asset.projectId !== props.projectId)) return
+  const preserved = (panel.continuityRefs || []).filter(item => item.refType !== 'narrative-asset')
+  panel.continuityRefs = asset ? [...preserved, {
     refType: 'narrative-asset',
     refId: asset.id,
     projectId: asset.projectId ?? props.projectId,
     excerpt: String(asset.content || '').slice(0, 240)
-  }] : []
+  }] : preserved
   persistPage()
 }
 
@@ -447,9 +610,23 @@ function collectPanelSourceRefs(panels = []) {
   })
 }
 
-function canGeneratePanel(panel) {
-  if (!panel.visual.trim() || !props.selectedModelId) return false
-  return !props.standalone || Boolean(panelSourceId(panel))
+function generationHint(panel) {
+  if (saveState.value === 'error') return '请先重试保存分镜，再生成画面。'
+  if (!panel.visual.trim()) return '填写画面描述后即可生成，也可以在“制作”中上传图片。'
+  if (props.standalone && !validSource(panel)) {
+    return props.sourceCandidates.length ? '请先选择本格素材。' : '请在正文中选段收为素材，或在“制作”中上传图片。'
+  }
+  if (!selectedImageConfig.value) return '请先在“图片模型”中选择可用模型。'
+  return ''
+}
+
+function generationBlocked(panel) {
+  return Boolean(batchGenerating.value || panel.pendingGeneration || generationHint(panel) ||
+    (panel.id === activePanelId.value && (waiting.value || persistBusy.value || persistRetries.value.length)))
+}
+
+function cacheOnly(panel) {
+  return isComicCacheOnly(resolveComicPanelDisplay(panel, comicPage.value)?.id)
 }
 
 function addDialogue(panel) {
@@ -626,6 +803,7 @@ function updateLetteringTail(panelId, objectId, tailTarget) {
 }
 
 defineExpose({
+  showMobileSection,
   reloadPage: loadStoredPage,
   updateLetteringBox,
   updateLetteringTail,
@@ -634,6 +812,7 @@ defineExpose({
     if (element && (element.tagName === 'TEXTAREA' || element.tagName === 'INPUT') && typeof element.blur === 'function') {
       element.blur()
     }
+    return flushDraft() && saveState.value !== 'error'
   }
 })
 
@@ -1238,24 +1417,53 @@ function selectedTake(panel) {
   return getComicPanelDisplayImage(panel, comicPage.value)
 }
 
+function imageMissing(panel) {
+  return Boolean(panel && resolveComicPanelDisplay(panel, comicPage.value) && !selectedTake(panel))
+}
+
+async function reloadImages() {
+  if (reloadingImage.value || !flushDraft() || saveState.value === 'error') return
+  const panelId = activePanelId.value
+  reloadingImage.value = true
+  try {
+    await handleProductionPageSaved(comicPage.value)
+    if (activePanelId.value === panelId) {
+      panelRequestNotice.value = imageMissing(activePanel.value)
+        ? '仍未找到图片。可选其他候选，或到制作中上传。' : '图片已重新读取'
+    }
+  } finally { reloadingImage.value = false }
+}
+
 function patchRuntimePanel(panelId, patch) {
   const panel = comicPage.value?.panels.find((item) => item.id === panelId)
   if (panel) Object.assign(panel, patch)
 }
 
 function panelStateLabel(panel) {
-  if (panel.generationStatus === 'generating') return '生成中'
-  if (panel.generationStatus === 'error') return '失败'
+  if (persistRetries.value.some(retry => retry.panelId === panel.id)) return '图片待保存'
+  if (panel.pendingGeneration) return isComicRequestActive(panel.pendingGeneration.requestId) ? '正在生成画面' : '请求结果未知'
   const display = resolveComicPanelDisplay(panel, comicPage.value)
-  if (display?.type === 'stage') return display.status === 'stale' ? '需重新审阅' : !getComicPanelDisplayExportBlock(panel, comicPage.value) ? '已确认' : '阶段候选'
-  if (display) return `${panel.imageTakeIds.length} 个候选`
+  if (imageMissing(panel)) return '图片未读到'
+  if (display?.type === 'stage') return display.stage === 'effects' && display.status === 'approved' ? '最终成品已确认' : `${COMIC_STAGE_LABELS[display.stage]}${display.status === 'stale' ? '需重新审阅' : display.status === 'approved' ? '已确认' : '待确认'}`
+  if (display) return '已选用画面'
+  if (panel.generationStatus === 'error') return '生成失败，可重试'
   return '待生成'
 }
 
 function acknowledgePanelRequest(panel, action) {
   const pending = panel.pendingGeneration
-  if (!pending || !comicPage.value) return
-  clearComicPanelPendingGeneration(comicPage.value.id, panel.id, pending.requestId)
+  if (!pending || !comicPage.value || isComicRequestActive(pending.requestId)) return
+  if (action === 'regenerate' && (generationHint(panel) || !flushDraft())) return
+  try {
+    if (!clearComicPanelPendingGeneration(comicPage.value.id, panel.id, pending.requestId)) {
+      panelRequestNotice.value = '请求状态已更新，请核对后再操作。'
+      void loadStoredPage()
+      return
+    }
+  } catch {
+    panelRequestNotice.value = '未能更新请求记录，请稍后重试。'
+    return
+  }
   if (action === 'regenerate') {
     patchRuntimePanel(panel.id, { pendingGeneration: null, generationStatus: 'idle', generationError: '' })
     void generatePanel(panel)
@@ -1616,7 +1824,12 @@ function safeFilename(value) {
 </script>
 
 <template>
-  <section ref="editorRoot" class="comic-editor" :class="{ 'is-compact': compact, 'is-standalone': standalone }" aria-label="漫画页编辑器">
+  <section ref="editorRoot" class="comic-editor" :class="{ 'is-compact': compact, 'is-standalone': standalone }" :data-section="compactWorkspace" aria-label="漫画页编辑器" @input="markDraftDirty">
+    <div v-if="saveState" class="comic-editor__save-state" :class="{ 'is-error': saveState === 'error' }" role="status" aria-live="polite">
+      <span>{{ saveState === 'dirty' ? '正在编辑，尚未保存' : saveState === 'saving' ? '正在保存…' : saveState === 'error' ? `尚未保存：${saveError}。请保留本页。` : localSaveLabel }}</span>
+      <button v-if="saveState === 'error'" type="button" @click="retrySave">重试保存</button>
+    </div>
+    <ComicImageReview v-model:open="reviewOpen" :images="reviewImages" :initial-id="reviewInitialId" :selected-id="activePanel ? resolveComicPanelDisplay(activePanel, comicPage)?.id || '' : ''" :can-select="Boolean(activePanel?.imageTakes?.some(take => take.id === reviewInitialId))" :selection-error="saveState === 'error' ? saveError : ''" title="画面候选" @select="selectPanelTake(activePanel, $event)" />
     <template v-if="!comicPage">
       <header class="comic-editor__draft-heading">
         <span>{{ standalone ? '新建独立漫画页' : '新建漫画页' }}</span>
@@ -1708,11 +1921,40 @@ function safeFilename(value) {
         </div>
       </header>
 
+      <div v-if="compact" class="comic-editor__mobile-navigation">
+        <nav class="comic-editor__panel-strip" aria-label="选择漫画格">
+          <button
+            v-for="panel in comicPage.panels"
+            :key="panel.id"
+            type="button"
+            :class="{ active: activePanelId === panel.id }"
+            :aria-pressed="activePanelId === panel.id"
+            :aria-label="`编辑第 ${panel.order} 格`"
+            @click="selectMobilePanel(panel.id)"
+          >
+            <img v-if="selectedTake(panel)" :src="selectedTake(panel).data" alt="" />
+            <ImageOff v-else-if="imageMissing(panel)" :size="17" aria-label="图片未读到" />
+            <span v-else class="comic-editor__panel-placeholder">{{ panel.order }}</span>
+            <strong v-if="selectedTake(panel) || imageMissing(panel)">{{ panel.order }}</strong>
+          </button>
+        </nav>
+        <nav class="comic-editor__mobile-sections" aria-label="分格编辑内容">
+          <button
+            v-for="section in mobileSections"
+            :key="section.value"
+            type="button"
+            :aria-pressed="compactWorkspace === section.value"
+            :class="{ active: compactWorkspace === section.value }"
+            @click="showMobileSection(section.value)"
+          ><component :is="section.icon" :size="17" aria-hidden="true" />{{ section.label }}</button>
+        </nav>
+      </div>
+
       <nav v-if="compact" class="comic-editor__workspace-tabs" aria-label="漫画制作工作区">
         <button type="button" :class="{ active: compactWorkspace === 'page' }" @click="compactWorkspace = 'page'">
           页面规划
         </button>
-        <button type="button" :class="{ active: compactWorkspace === 'panels' }" @click="compactWorkspace = 'panels'">
+        <button type="button" :class="{ active: compactWorkspace !== 'page' }" @click="compactWorkspace = 'panels'">
           当前格制作
           <span>{{ completedPanelCount }}/{{ comicPage.panels.length }}</span>
         </button>
@@ -1731,7 +1973,7 @@ function safeFilename(value) {
             @select-panel="activePanelId = $event"
           />
           <div class="comic-editor__page-bar">
-            <div class="comic-editor__layout-options" role="radiogroup" aria-label="页面版式">
+            <div v-if="layoutOptions.length" class="comic-editor__layout-options" role="radiogroup" aria-label="页面版式">
               <button
                 v-for="option in layoutOptions"
                 :key="option.value"
@@ -1879,7 +2121,7 @@ function safeFilename(value) {
         </section>
       </template>
 
-      <template v-if="!compact || compactWorkspace === 'panels'">
+      <template v-if="!compact || compactWorkspace !== 'page'">
         <section class="comic-editor__preview-block" aria-label="分格导航">
           <div class="comic-editor__section-heading">
             <strong>分格导航</strong>
@@ -2030,38 +2272,62 @@ function safeFilename(value) {
             <span>本格素材</span>
             <select :value="panelSourceId(panel)" @change="setPanelSource(panel, $event.target.value)">
               <option value="">选择一条素材</option>
+              <option v-if="panelSourceId(panel) && !validSource(panel)" :value="panelSourceId(panel)" disabled>素材不可用，请重选</option>
               <option v-for="asset in sourceCandidates" :key="asset.id" :value="asset.id">
                 {{ asset.title || '无标题素材' }}
               </option>
             </select>
           </label>
+          <label class="comic-editor__field">
+            <span>画面</span>
+            <textarea v-model="panel.visual" :rows="compact ? 2 : 4" :aria-label="'第 ' + panel.order + ' 格画面描述'" placeholder="主体、动作、环境、光线与构图" @change="persistPage"></textarea>
+          </label>
+
           <header class="comic-panel__header">
             <span>第 {{ panel.order }} 格 <small>{{ panelStateLabel(panel) }}</small></span>
             <button
               class="comic-action comic-action--primary comic-panel__generate-btn"
               type="button"
-              :disabled="batchGenerating || panel.generationStatus === 'generating' || Boolean(panel.pendingGeneration) || !canGeneratePanel(panel)"
+              :disabled="generationBlocked(panel)"
+              :aria-describedby="generationHint(panel) ? 'comic-hint-' + panel.id : undefined"
               @click="generatePanel(panel)"
             >
-              {{ panel.pendingGeneration ? '结果未知' : panel.imageTakeIds.length ? '重生成' : '生成画面' }}
+              <component :is="panel.imageTakeIds.length ? RotateCw : Sparkles" v-if="compact" class="comic-panel__generate-icon" :size="17" aria-hidden="true" />
+              {{ waiting ? '生成中…' : persistRetries.length && panel.id === activePanelId ? '等待保存' : panel.pendingGeneration ? '结果未知' : panel.imageTakeIds.length ? '重新生成' : '生成画面' }}
             </button>
           </header>
 
-          <div v-if="panel.pendingGeneration" class="comic-editor__unknown-request" role="alert" :data-test="`comic-unknown-${panel.order}`">
+          <p v-if="generationHint(panel)" :id="'comic-hint-' + panel.id" class="comic-panel__generation-hint" role="status">{{ generationHint(panel) }}</p>
+          <p v-else-if="batchGenerating && !waiting" class="comic-panel__generation-hint" role="status">正在批量生成，请等待本轮结束。</p>
+          <div v-if="cacheOnly(panel)" class="comic-image-missing" role="alert">
+            <span>当前图片来自临时缓存，写回失败。请先保留原图。</span>
+            <button type="button" :disabled="reloadingImage" @click="reloadImages">重试写回</button>
+          </div>
+
+          <div v-if="waiting && panel.id === activePanelId" class="comic-editor__wait" role="status">
+            <span>正在等待画面 · {{ waitSeconds }} 秒</span>
+            <button type="button" @click="imageWait.stop">停止等待</button>
+            <small>停止等待后，已发出的请求可能仍在渠道运行。</small>
+          </div>
+          <div v-else-if="panel.id === activePanelId && persistRetries.length" class="comic-editor__unknown-request" role="alert" data-test="comic-quick-persist-retry">
+            <span>图片已生成但保存失败，暂存在本会话内存中。请先重试保存，刷新会丢失未保存的图片。</span>
+            <button v-for="retry in persistRetries" :key="retry.requestId" type="button" :disabled="persistBusy" @click="retryPanelPersist(retry.requestId)">只重试保存</button>
+          </div>
+          <div v-else-if="panel.pendingGeneration && !isComicRequestActive(panel.pendingGeneration.requestId)" class="comic-editor__unknown-request" role="alert" :data-test="`comic-unknown-${panel.order}`">
             <span>上次生成请求结果未知（可能在刷新前已发出，不会自动重发）。</span>
             <div>
-              <button type="button" @click="acknowledgePanelRequest(panel, 'regenerate')">明确重新生成</button>
+              <button type="button" :disabled="Boolean(generationHint(panel)) || batchGenerating" @click="acknowledgePanelRequest(panel, 'regenerate')">明确重新生成</button>
               <button type="button" @click="acknowledgePanelRequest(panel, 'discard')">清除未知记录</button>
             </div>
           </div>
-          <p v-else-if="panel.generationError && panel.id === activePanelId" class="comic-editor__panel-notice is-error" role="alert">{{ panel.generationError }}</p>
+          <p v-if="panel.generationError && panel.id === activePanelId" class="comic-editor__panel-notice is-error" role="alert">{{ panel.generationError }}</p>
           <p v-else-if="panelRequestNotice && panel.id === activePanelId" class="comic-editor__panel-notice" role="status">{{ panelRequestNotice }}</p>
 
           <div
             v-if="!compact && (selectedTake(panel) || panel.letteringObjects?.length)"
             class="comic-panel__image"
             :class="{ 'is-adjustable': selectedTake(panel) }"
-            :style="panelStageStyle(panel)"
+            :style="compact ? undefined : panelStageStyle(panel)"
             :title="selectedTake(panel) ? '拖动调整取景，双击恢复居中' : ''"
             @pointerdown="startImagePan($event, panel)"
             @pointermove="moveImagePan"
@@ -2141,23 +2407,37 @@ function safeFilename(value) {
               </svg>
             </span>
           </div>
-          <div v-if="panel.imageTakes?.length > 1" class="comic-panel__takes" aria-label="图片候选">
+          <div v-if="imageMissing(panel)" class="comic-image-missing" role="alert">
+            <ImageOff :size="22" aria-hidden="true" />
+            <div><strong>第 {{ panel.order }} 格图片未读到</strong><small>分镜和图片引用已保留</small></div>
+            <button type="button" :disabled="reloadingImage" @click="reloadImages">{{ reloadingImage ? '读取中' : '重新读取' }}</button>
+          </div>
+          <button v-else-if="compact && !selectedTake(panel)" class="comic-editor__empty-image" type="button" @touchstart.passive="startPanelSwipe" @touchend="finishPanelSwipe" @touchcancel="swipeStart = null" @click="showMobileSection('production')">
+            <ImagePlus :size="28" :stroke-width="1.6" aria-hidden="true" />
+            <strong>添加第 {{ panel.order }} 格画面</strong>
+            <small>点此进入制作，上传已有图片</small>
+          </button>
+          <figure v-if="compact && selectedTake(panel)" class="comic-editor__mobile-result" @touchstart.passive="startPanelSwipe" @touchend="finishPanelSwipe" @touchcancel="swipeStart = null">
+            <button type="button" :aria-label="`查看第 ${panel.order} 格大图`" @click="openTakeReview(panel, selectedTake(panel).id)"><img :src="selectedTake(panel).data" :alt="`第 ${panel.order} 格选中画面`" draggable="false" /></button>
+            <figcaption><Maximize2 :size="16" aria-hidden="true" /></figcaption>
+          </figure>
+
+          <div v-if="panel.imageTakes?.length" class="comic-panel__takes" aria-label="图片候选">
+            <span v-if="compact" class="comic-panel__take-count">候选 {{ panel.imageTakes.length }}</span>
             <button
               v-for="(take, index) in panel.imageTakes"
               :key="take.id"
               type="button"
-              :class="{ active: panel.selectedTakeId === take.id }"
+              :class="{ active: resolveComicPanelDisplay(panel, comicPage)?.id === take.id }"
+              :aria-pressed="resolveComicPanelDisplay(panel, comicPage)?.id === take.id"
               :title="`选择候选 ${index + 1}`"
-              @click="selectPanelTake(panel, take.id)"
+              :aria-label="`查看画面候选 ${index + 1}`"
+              @click="openTakeReview(panel, take.id)"
             >
               <img :src="take.data" alt="" :style="panelImageStyle(panel, take)" @load="rememberTakeDimensions($event, take)" />
             </button>
           </div>
 
-          <label class="comic-editor__field">
-            <span>画面</span>
-            <textarea v-model="panel.visual" rows="4" placeholder="主体、动作、环境、光线与构图" @change="persistPage"></textarea>
-          </label>
 
           <details class="comic-panel__beat">
             <summary>剧情节拍</summary>
@@ -2171,6 +2451,18 @@ function safeFilename(value) {
 
           <details class="comic-panel__direction" open>
             <summary>镜头与制作阶段</summary>
+            <ComicStageWorkbench
+              :disabled="saveState === 'error'"
+              :flush-edits="flushDraft"
+              :page="comicPage"
+              :panel="panel"
+              :model-config="selectedImageConfig"
+              :storage-key="storageKey"
+              :project-id="comicPage.projectId ?? projectId"
+              :source-title="panelSourceContext(panel).title || sourceTitle"
+              :source-text="panelSourceContext(panel).content || sourceText"
+              @page-saved="handleProductionPageSaved"
+            />
             <div class="comic-panel__direction-grid">
               <label>
                 <span>景别</span>
@@ -2213,16 +2505,7 @@ function safeFilename(value) {
               <span>构图与调度</span>
               <input v-model="panel.direction.notes" placeholder="视线、站位、运动方向、气泡安全区" @change="persistCurrentComposition" />
             </label>
-            <ComicStageWorkbench
-              :page="comicPage"
-              :panel="panel"
-              :model-config="selectedImageConfig"
-              :storage-key="storageKey"
-              :project-id="comicPage.projectId ?? projectId"
-              :source-title="panelSourceContext(panel).title || sourceTitle"
-              :source-text="panelSourceContext(panel).content || sourceText"
-              @page-saved="handleProductionPageSaved"
-            />
+
           </details>
 
           <div class="comic-panel__text-layer">
@@ -2307,7 +2590,7 @@ function safeFilename(value) {
             </div>
           </div>
 
-          <p v-if="panel.generationError" class="comic-editor__error" role="alert">{{ panel.generationError }}</p>
+          <p v-if="panel.generationError && panel.id !== activePanelId" class="comic-editor__error" role="alert">{{ panel.generationError }}</p>
           <button
             v-if="selectedTake(panel)"
             class="comic-action comic-panel__material-btn"
@@ -2319,8 +2602,16 @@ function safeFilename(value) {
           </section>
         </div>
 
+
+      </template>
         <footer class="comic-editor__footer">
           <span>{{ completedPanelCount }} / {{ comicPage.panels.length }} 格完成</span>
+          <button
+            class="comic-action comic-editor__mobile-batch"
+            type="button"
+            :disabled="batchGenerating || scriptGenerating || !batchGenerationAllowed || unfinishedPanels.length === 0 || unconfiguredPanels.length > 0 || !selectedModelId"
+            @click="generateUnfinishedPanels"
+          >{{ batchGenerating ? '正在补齐画面…' : '批量补齐未完成画面' }}</button>
           <div class="comic-editor__footer-actions">
             <button class="comic-action" type="button" @click="exportManifest">JSON</button>
             <button class="comic-action" type="button" @click="exportPageImage">PNG</button>
@@ -2334,12 +2625,20 @@ function safeFilename(value) {
           </div>
           <p v-if="exportBlockReason" class="comic-editor__export-block" role="alert" data-test="comic-export-blocked">{{ exportBlockReason }}</p>
         </footer>
-      </template>
     </template>
   </section>
 </template>
 
 <style scoped>
+.comic-image-missing { display: flex; align-items: center; gap: 10px; padding: 12px; color: var(--archive-ink); background: var(--archive-paper-strong); border-radius: 12px; }
+.comic-image-missing div { flex: 1; display: grid; gap: 4px; font-size: 14px; }
+.comic-image-missing small { color: var(--archive-ink-soft); }
+.comic-image-missing button { color: var(--accent); background: var(--archive-paper-soft); border: none; padding: 8px; font-size: 14px; border-radius: 8px; }
+.comic-editor__save-state, .comic-editor__wait { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 8px 0; font-size: 12px; color: var(--archive-ink-soft); }
+.comic-editor__save-state.is-error { color: var(--danger); }
+.comic-editor__save-state button, .comic-editor__wait button { min-height: 44px; padding: 8px 12px; color: var(--archive-ink); background: var(--archive-paper-soft); border: 1px solid var(--archive-paper-strong); border-radius: 6px; font: inherit; }
+.comic-editor__wait small { flex-basis: 100%; }
+.comic-editor__mobile-result > button { display: block; border: 0; padding: 0; min-height: 44px; background: transparent; cursor: zoom-in; }
 .comic-editor {
   display: grid;
   min-width: 0;
@@ -2353,6 +2652,13 @@ function safeFilename(value) {
 .comic-editor *::after {
   box-sizing: border-box;
 }
+
+.comic-panel__take-count,
+.comic-panel__generate-icon,
+.comic-editor__empty-image,
+.comic-editor__mobile-navigation,
+.comic-editor__mobile-result,
+.comic-editor__mobile-batch { display: none; }
 
 .comic-editor__setup,
 .comic-editor__page-bar,
@@ -3253,6 +3559,13 @@ function safeFilename(value) {
 .comic-lettering-overlay__handle.is-sw { left: -4px; bottom: -4px; cursor: nesw-resize; }
 .comic-lettering-overlay__handle.is-w { left: -4px; top: calc(50% - 4px); cursor: ew-resize; }
 
+.comic-panel__generation-hint {
+  margin: 4px 0 8px;
+  color: var(--archive-ink-soft, var(--text-secondary));
+  font-size: 12px;
+  line-height: 1.6;
+}
+
 .comic-panel__takes {
   display: flex;
   gap: 6px;
@@ -3565,6 +3878,164 @@ function safeFilename(value) {
 .comic-editor__publication-check li.is-warning { color: var(--archive-gold-strong, #8a6a2a); }
 .comic-editor__publication-check p { margin: 0; }
 
+@media (max-width: 980px) {
+  .comic-editor { gap: 12px; }
+  .comic-editor :is(button, input, select, summary) { min-height: 44px; }
+  .comic-editor :is(input, select, textarea) { font-size: 16px; }
+  .comic-editor button,
+  .comic-editor summary,
+  .comic-editor__field > span,
+  .comic-panel__source-select > span { font-size: 14px; }
+  .comic-editor__composition-previews { min-height: 88px; }
+  .comic-editor.is-compact :deep(.comic-page-preview.is-compact) { height: 88px; }
+  .comic-editor__panel-nav {
+    position: sticky;
+    top: -1px;
+    z-index: 3;
+    grid-template-columns: 44px 44px minmax(0, 1fr) 44px 44px;
+    background: var(--archive-paper, var(--bg-primary));
+  }
+  .comic-editor__panel-nav button { width: 44px; height: 44px; }
+  .comic-editor__panel-nav strong { font-size: 14px; }
+  .comic-editor__panel-nav > span { font-size: 12px; }
+  .comic-panel__takes { gap: 8px; padding-block: 4px; }
+  .comic-panel__takes button { width: 80px; height: 60px; }
+  .comic-panel__direction-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .comic-panel__dialogue { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) 44px; }
+  .comic-editor__footer-actions { flex-wrap: wrap; gap: 8px; }
+  .comic-editor__setup,
+  .comic-editor__workspace-tabs,
+  .comic-editor__preview-block,
+  .comic-editor__panel-nav { display: none; }
+  .comic-editor.is-compact { gap: 10px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .comic-editor.is-compact > * { grid-column: 1 / -1; min-width: 0; }
+  .comic-editor__save-state:not(.is-error) { order: 10; justify-content: center; padding: 4px; }
+  .comic-editor__save-state.is-error { order: -10; }
+  .comic-editor__mobile-navigation {
+    position: sticky;
+    top: 0;
+    z-index: 5;
+    display: flex;
+    flex-direction: column-reverse;
+    gap: 8px;
+    padding: 8px 0 2px;
+    background: var(--archive-paper);
+  }
+  .comic-editor__panel-strip { display: flex; gap: 8px; overflow-x: auto; padding: 1px; scrollbar-width: none; }
+  .comic-editor__panel-strip button {
+    position: relative;
+    flex: 0 0 56px;
+    height: 44px;
+    padding: 0;
+    overflow: hidden;
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    background: var(--archive-paper-soft);
+    color: var(--archive-ink-soft);
+  }
+  .comic-editor__panel-strip button.active {
+    border: 2px solid var(--accent);
+    color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 8%, var(--archive-paper-soft));
+  }
+  .comic-editor__panel-strip img { width: 100%; height: 100%; object-fit: cover; }
+  .comic-editor__panel-strip strong { position: absolute; inset: auto auto 0 0; min-width: 18px; padding: 1px 3px; border-top-right-radius: 5px; background: var(--archive-paper-soft); color: var(--archive-ink); font-size: 11px; }
+  .comic-editor__panel-placeholder { font-size: 16px; font-weight: 650; }
+  .comic-editor__mobile-sections { display: grid; grid-template-columns: 1fr 1fr 1fr 1.35fr; padding: 3px; border-radius: 13px; background: var(--archive-paper-strong); }
+  .comic-editor__mobile-sections button { display: flex; align-items: center; justify-content: center; gap: 5px; padding: 0; border: 0; border-radius: 10px; background: transparent; color: var(--archive-ink-soft); font-size: 13px; white-space: nowrap; }
+  .comic-editor__mobile-sections button.active { background: var(--archive-paper-soft); box-shadow: 0 1px 4px color-mix(in srgb, var(--archive-ink) 10%, transparent); color: var(--accent); font-weight: 650; }
+  .comic-editor__generation-tools > button { display: none; }
+  .comic-editor__field textarea { min-height: 100px; padding: 12px; border-radius: 10px; line-height: 1.5; }
+  .comic-editor[data-section="panels"].is-standalone :is(.comic-editor__generation-tools, .comic-editor__panels, .comic-panel) { display: contents; }
+  .comic-editor[data-section="panels"].is-standalone .comic-panel > * { grid-column: 1 / -1; min-width: 0; order: 6; }
+  .comic-editor[data-section="panels"].is-standalone .comic-panel > :is(.comic-editor__mobile-result, .comic-editor__empty-image, .comic-image-missing) { order: 1; }
+  .comic-editor[data-section="panels"].is-standalone .comic-panel > .comic-panel__takes { order: 2; }
+  .comic-editor[data-section="panels"].is-standalone .comic-panel > .comic-panel__source-select { order: 3; grid-column: 2; }
+  .comic-editor[data-section="panels"].is-standalone .comic-editor__model { order: 3; grid-column: 1; min-width: 0; }
+  .comic-editor[data-section="panels"].is-standalone .comic-panel > .comic-editor__field { order: 4; }
+  .comic-editor[data-section="panels"].is-standalone .comic-panel > .comic-panel__header {
+    order: 5; position: sticky; bottom: 0; z-index: 4;
+    background: var(--archive-paper); padding-block: 6px;
+  }
+  .comic-panel :is(input, select, textarea) { scroll-margin-block: 126px 66px; }
+  :global(.pinax-keyboard-open .comic-editor[data-section="panels"].is-standalone .comic-panel > .comic-panel__header) { position: static !important; }
+  .comic-editor__model :deep(.image-model-picker__trigger), .comic-panel__source-select {
+    display: grid; gap: 1px; grid-template-columns: minmax(0, 1fr) auto; align-content: center;
+    height: 52px; padding: 5px 10px; border: 1px solid var(--border); border-radius: 11px; background: var(--archive-paper-soft);
+  }
+  .comic-editor__model :deep(.image-model-picker__trigger-copy strong) { font-size: 14px; }
+  .comic-editor__model :deep(.image-model-picker__eyebrow), .comic-panel__source-select > span { font-size: 11px; color: var(--archive-ink-soft); }
+  .comic-panel__source-select { position: relative; grid-template-columns: minmax(0, 1fr); }
+  .comic-panel__source-select > span { position: absolute; inset: 5px auto auto 10px; z-index: 1; pointer-events: none; }
+  .comic-panel__source-select select { height: 50px; min-height: 44px; padding: 15px 0 0; border: none; border-radius: 0; font-size: 14px; font-weight: 600; text-overflow: ellipsis; }
+  .comic-panel__source-select:focus-within { outline: 2px solid var(--accent); }
+  .comic-panel > .comic-editor__field > span { display: none; }
+  .comic-panel > .comic-editor__field textarea { min-height: 78px; max-height: 30dvh; overflow-y: auto !important; padding: 12px; border-radius: 12px; font-size: 16px; }
+  .comic-editor__mobile-result, .comic-editor__empty-image { touch-action: pan-y pinch-zoom; }
+  .comic-editor.is-compact .comic-panel__generation-hint { font-size: 13px; margin-block: 0; }
+  .comic-panel__header > span:first-child { display: grid; gap: 3px; font-size: 14px; }
+  .comic-panel__header > span:first-child small { margin: 0; font-size: 12px; }
+  .comic-panel__generate-btn { display: inline-flex; align-items: center; justify-content: center; color: var(--accent-text); background: var(--accent); gap: 7px; min-height: 48px; width: 54%; border-radius: 13px; font-size: 16px; }
+  .comic-panel__generate-icon { display: block; }
+  .comic-editor__mobile-result, .comic-editor__empty-image {
+    position: relative; display: grid; width: 100%; height: clamp(148px, 25dvh, 300px); margin: 0;
+    border: none; border-radius: 14px; background: var(--archive-paper-strong); overflow: hidden;
+  }
+  .comic-editor__empty-image { place-content: center; justify-items: center; gap: 7px; color: var(--archive-ink); background: var(--archive-paper-soft); border: 1px dashed color-mix(in srgb, var(--accent) 38%, var(--border)); }
+  .comic-editor__empty-image svg { color: var(--accent); }
+  .comic-editor__empty-image small { color: var(--archive-ink-soft); font-size: 12px; }
+  .comic-editor__mobile-result img { display: block; width: 100%; height: 100%; object-fit: contain; }
+  .comic-editor__mobile-result figcaption { position: absolute; right: 10px; bottom: 10px; display: grid; place-items: center; width: 32px; height: 32px; background: var(--archive-paper-soft); color: var(--archive-ink); border-radius: 50%; pointer-events: none; }
+  .comic-panel__takes { align-items: center; padding: 0; gap: 8px; scrollbar-width: none; }
+  .comic-panel__take-count { display: block; flex: none; color: var(--archive-ink-soft); font-size: 13px; }
+  .comic-panel__takes button { height: 46px; width: 58px; border-radius: 8px; overflow: hidden; }
+  .comic-panel__takes button.active { border-color: var(--accent); }
+  .comic-panel__takes img { object-fit: cover; }
+  .comic-editor.is-compact .comic-editor__panel-notice, .comic-editor.is-compact .comic-editor__unknown-request { font-size: 13px; line-height: 1.5; }
+  .comic-editor.is-compact .comic-editor__unknown-request button { min-height: 44px; font-size: 14px; border-radius: 10px; }
+  .comic-editor__mobile-result > button { min-width: 0; height: 100%; }
+  .comic-editor__panel-strip button:focus:not(:focus-visible) { outline: none; }
+  .comic-editor[data-section="panels"] :is(.comic-panel__direction, .comic-panel__text-layer, .comic-panel__lettering-tool),
+  .comic-editor[data-section="production"] .comic-editor__generation-tools,
+  .comic-editor[data-section="lettering"] .comic-editor__generation-tools,
+  .comic-editor[data-section="production"] .comic-panel > :not(.comic-panel__direction),
+  .comic-editor[data-section="lettering"] .comic-panel > :not(.comic-panel__text-layer, .comic-panel__lettering-tool),
+  .comic-editor:not([data-section="page"]) .comic-editor__footer { display: none; }
+  .comic-editor[data-section="page"] .comic-editor__footer { display: grid; gap: 12px; }
+  .comic-editor__mobile-batch { display: block; }
+  .comic-panel__beat summary { justify-content: space-between; min-height: 44px; }
+  .comic-panel__beat summary::after {
+    content: ""; width: 8px; height: 8px; margin-right: 8px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg);
+  }
+  .comic-panel__beat[open] summary::after { transform: rotate(225deg); }
+  .comic-panel__material-btn { justify-self: stretch; justify-content: center; border-radius: 12px; }
+  .comic-panel__text-heading { gap: 8px; flex-wrap: wrap; }
+  .comic-panel__text-heading > span { margin-right: auto; font-size: 15px; color: var(--archive-ink); font-weight: 600; }
+  .comic-panel__text-heading > span small { font-size: 12px; }
+  .comic-panel__text-heading button { padding: 0 10px; border-radius: 10px; background: var(--archive-paper-soft); }
+  .comic-panel__lettering-empty { font-size: 14px; line-height: 1.6; }
+  .comic-panel__lettering-tool { padding-top: 14px; margin-top: 10px; }
+  .comic-panel__direction > summary { display: none; }
+  .comic-panel__direction-grid { margin-top: 20px; }
+  .comic-editor__footer-actions { margin: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 980px) and (min-height: 501px) and (max-height: 710px) {
+  .comic-editor.is-compact[data-section="panels"] { gap: 6px; }
+  .comic-editor__mobile-result, .comic-editor__empty-image { height: clamp(108px, 100dvh - 534px, 150px); }
+  .comic-panel > .comic-editor__field textarea { padding: 7px 10px; min-height: 62px; }
+  .comic-editor__mobile-navigation { gap: 4px; }
+}
+
+@media (max-width: 980px) and (max-height: 500px) {
+  .comic-editor__mobile-navigation { padding-top: 0; position: static; }
+  .comic-editor__mobile-result, .comic-editor__empty-image { height: 140px; }
+  .comic-editor[data-section="panels"].is-standalone .comic-panel > .comic-panel__header { position: static; }
+  .comic-panel :is(input, select, textarea) { scroll-margin-block: 8px; }
+  .comic-editor__panel-strip { display: none; }
+  .comic-editor__panel-nav { display: grid; position: static; }
+}
+
 @media (max-width: 560px) {
   .comic-editor__setup { align-items: stretch; }
   .comic-editor__draft-options { grid-template-columns: 1fr; }
@@ -3574,6 +4045,10 @@ function safeFilename(value) {
   .comic-editor__footer-actions { width: 100%; margin-left: 0; }
 }
 
+@media (max-width: 980px) {
+  :global(.pinax-keyboard-open .comic-editor__mobile-navigation),
+  :global(.pinax-keyboard-open .comic-editor__panel-nav) { display: none; }
+}
 .comic-editor__unknown-request {
   display: grid;
   gap: 6px;

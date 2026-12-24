@@ -1,6 +1,9 @@
 <script setup>
 import { getComicPanelDisplayImage } from '../../services/media/comicPanelDisplay'
 import { computed, ref, watch } from 'vue'
+import ComicImageReview from './ComicImageReview.vue'
+import { useComicImageWait } from '../../composables/comics/useComicImageWait'
+import { isComicRequestActive } from '../../services/media/comicRequestGuard'
 import {
   Check,
   ImagePlus,
@@ -12,6 +15,7 @@ import {
 import {
   approveComicPanelStageArtifact,
   clearComicStagePendingRequest,
+  createComicPage,
   listComicPages,
   selectComicPanelStageArtifact,
   updateComicPanel
@@ -23,6 +27,7 @@ import {
   getComicReferenceCapabilityWarnings,
   getComicStageGate,
   getComicStageInputRevision,
+  listComicPersistRetries,
   retryComicStagePersist,
   runComicStageGeneration
 } from '../../services/media/comicProductionService'
@@ -39,11 +44,20 @@ const props = defineProps({
   storageKey: { type: String, required: true },
   projectId: { type: String, default: null },
   sourceTitle: { type: String, default: '' },
+  disabled: Boolean,
+  flushEdits: { type: Function, default: () => true },
   sourceText: { type: String, default: '' }
 })
 
 const emit = defineEmits(['page-saved'])
 const activeStage = ref('rough')
+const waitScope = () => `${props.page.id}:${props.panel.id}:${activeStage.value}`
+const imageWait = useComicImageWait(waitScope)
+const waiting = imageWait.current
+const waitSeconds = imageWait.elapsed
+const working = computed(() => props.disabled || busy.value || Boolean(waiting.value))
+const reviewOpen = ref(false)
+const reviewInitialId = ref('')
 const artifactPreviews = ref([])
 const loadingArtifacts = ref(false)
 const busy = ref(false)
@@ -64,7 +78,7 @@ const stageOptions = computed(() => props.page.colorMode === 'monochrome'
 const stageEntry = computed(() => props.panel.production?.[activeStage.value] || {})
 // B 夜：本会话没有在途请求（busy=false）而阶段仍挂着 pendingRequest，
 // 说明是刷新前遗留的未知结果——不自动重发，交给作者核查或显式再生成。
-const stageUnknown = computed(() => !busy.value && Boolean(stageEntry.value.pendingRequest))
+const stageUnknown = computed(() => !waiting.value && Boolean(stageEntry.value.pendingRequest) && !isComicRequestActive(stageEntry.value.pendingRequest.requestId) && !persistRetryId.value)
 const persistRetryId = ref('')
 const selectedArtifact = computed(() => artifactPreviews.value
   .find((artifact) => artifact.id === stageEntry.value.selectedArtifactId) || null)
@@ -119,6 +133,12 @@ watch(
 )
 
 watch(() => props.projectId, refreshReferenceAssets, { immediate: true })
+watch(() => `${waitScope()}:${stageEntry.value.pendingRequest?.requestId || ''}`, () => {
+  reviewOpen.value = false
+  error.value = ''
+  status.value = ''
+  persistRetryId.value = listComicPersistRetries(props.page.id, props.panel.id, activeStage.value)[0]?.requestId || ''
+}, { immediate: true })
 
 function refreshReferenceAssets() {
   referenceAssets.value = listMediaAssets({
@@ -146,13 +166,16 @@ async function loadArtifacts() {
 }
 
 async function generateStage(mode = 'generate') {
-  if (busy.value || !props.modelConfig) return
-  const pending = stageEntry.value.pendingRequest
+  if (working.value || persistRetryId.value || !props.modelConfig) return
+  const page = listComicPages({}).find(item => item.id === props.page.id)
+  const panel = page?.panels.find(item => item.id === props.panel.id)
+  if (!panel) return
+  const pending = panel.production?.[activeStage.value]?.pendingRequest
   if (pending) {
     error.value = '上一请求结果未知，请先核查结果或明确选择“重新生成”，避免重复请求'
     return
   }
-  const gate = mode === 'inpaint' ? inpaintGate.value : generateGate.value
+  const gate = getComicStageGate({ page, panel, stage: activeStage.value, config: props.modelConfig, mode })
   if (!gate.allowed) {
     error.value = gate.reason
     return
@@ -161,15 +184,18 @@ async function generateStage(mode = 'generate') {
     error.value = '请先上传黑白遮罩图'
     return
   }
-  busy.value = true
+  const scope = waitScope()
+  const stage = activeStage.value
+  const flushEdits = props.flushEdits
+  const task = imageWait.start(scope)
   error.value = ''
   status.value = ''
   persistRetryId.value = ''
   try {
     const saved = await runComicStageGeneration({
-      page: props.page,
-      panel: props.panel,
-      stage: activeStage.value,
+      page,
+      panel,
+      stage,
       config: props.modelConfig,
       storageKey: props.storageKey,
       projectId: props.projectId,
@@ -179,26 +205,35 @@ async function generateStage(mode = 'generate') {
       previousImageData: previousImageData.value,
       mode,
       maskImage: maskImage.value,
-      revisionPrompt: revisionPrompt.value
+      revisionPrompt: revisionPrompt.value,
+      fetchImpl: async (...args) => {
+        const response = await task.fetch(...args)
+        flushEdits()
+        return response
+      }
     })
     refreshReferenceAssets()
     emit('page-saved', saved)
-    const latestStage = listComicPages({}).find((item) => item.id === props.page.id)?.panels
-      .find((item) => item.id === props.panel.id)?.production?.[activeStage.value]
+    if (waitScope() !== scope) return
+    const latestStage = saved?.panels.find(item => item.id === panel.id)?.production?.[stage]
     status.value = latestStage?.staleReason
       ? `候选已加入；${latestStage.staleReason}`
-      : mode === 'inpaint' ? '局部修订候选已加入' : `${COMIC_STAGE_LABELS[activeStage.value]}候选已加入`
+      : mode === 'inpaint' ? '局部修订候选已加入，请审阅后确认' : `${COMIC_STAGE_LABELS[stage]}候选已加入，请审阅后确认`
     if (mode === 'inpaint') maskImage.value = ''
   } catch (generationError) {
+    const latest = listComicPages({}).find(item => item.id === page.id)
+    if (latest) emit('page-saved', latest)
+    if (waitScope() !== scope) return
     if (generationError?.code === 'media-persist-failed' && generationError.requestId) {
       persistRetryId.value = generationError.requestId
       error.value = '图片已生成但保存失败；可只重试保存，不会再次调用模型。'
     } else {
-      error.value = generationError?.message || '阶段生成失败'
+      error.value = task.controller.signal.aborted
+        ? (task.sent ? '已停止等待。已发出的请求可能仍在渠道运行，请先核查结果。' : '已停止，尚未发送生成请求。')
+        : generationError?.message || '阶段生成失败'
     }
-    emitLatestPage()
   } finally {
-    busy.value = false
+    imageWait.finish(task)
   }
 }
 
@@ -226,15 +261,19 @@ function resolveUnknownRequest(action) {
 
 async function retryPersist() {
   if (!persistRetryId.value) return
+  const scope = waitScope()
+  const requestId = persistRetryId.value
   busy.value = true
   error.value = ''
   try {
-    const retry = await retryComicStagePersist(persistRetryId.value)
-    persistRetryId.value = ''
-    status.value = '图片保存完成，候选已加入'
+    const retry = await retryComicStagePersist(requestId)
+    if (waitScope() === scope) {
+      persistRetryId.value = ''
+      status.value = '图片保存完成，候选已加入'
+    }
     if (retry.page) emit('page-saved', retry.page)
   } catch (retryError) {
-    error.value = retryError?.message || '图片保存仍然失败'
+    if (waitScope() === scope) error.value = retryError?.message || '图片保存仍然失败'
   } finally {
     busy.value = false
   }
@@ -244,27 +283,29 @@ async function uploadStage(event) {
   const file = event.target.files?.[0]
   event.target.value = ''
   if (!file || busy.value) return
+  const scope = waitScope()
+  const page = createComicPage(props.page)
+  const panel = page.panels.find(item => item.id === props.panel.id)
+  const stage = activeStage.value
+  const config = { ...props.modelConfig }
+  const projectId = props.projectId
+  const storageKey = props.storageKey
   busy.value = true
   error.value = ''
   try {
     const data = await readFileAsDataUrl(file)
     const dimensions = await readImageDimensions(data)
     const result = await archiveUploadedComicStage({
-      page: props.page,
-      panel: props.panel,
-      stage: activeStage.value,
-      config: props.modelConfig || {},
-      storageKey: props.storageKey,
-      projectId: props.projectId,
+      page, panel, stage, config, storageKey, projectId,
       data,
       width: dimensions.width,
       height: dimensions.height
     })
     refreshReferenceAssets()
     emit('page-saved', result.page)
-    status.value = `${COMIC_STAGE_LABELS[activeStage.value]}人工稿已加入`
+    if (waitScope() === scope) status.value = `${COMIC_STAGE_LABELS[stage]}人工稿已加入，请审阅后确认`
   } catch (uploadError) {
-    error.value = uploadError?.message || '上传阶段产物失败'
+    if (waitScope() === scope) error.value = uploadError?.message || '上传阶段产物失败'
   } finally {
     busy.value = false
   }
@@ -278,13 +319,14 @@ async function uploadMask(event) {
 }
 
 function selectArtifact(artifactId) {
-  const saved = selectComicPanelStageArtifact(
-    props.page.id,
-    props.panel.id,
-    activeStage.value,
-    artifactId
-  )
-  if (saved) emit('page-saved', saved)
+  try {
+    const saved = artifactId === stageEntry.value.selectedArtifactId
+      ? updateComicPanel(props.page.id, props.panel.id, { displaySelection: { type: 'stage', stage: activeStage.value, assetId: artifactId } })
+      : selectComicPanelStageArtifact(props.page.id, props.panel.id, activeStage.value, artifactId)
+    if (!saved) throw new Error('漫画格已不存在，请重新打开页面')
+    emit('page-saved', saved)
+    reviewOpen.value = false
+  } catch (selectionError) { error.value = selectionError?.message || '选图保存失败，请重试' }
 }
 
 function approveStage() {
@@ -306,14 +348,20 @@ function approveStage() {
 }
 
 async function batchGenerateStage() {
-  if (batchBusy.value || !props.modelConfig || !batchEligible.value.length) return
+  if (props.disabled || batchBusy.value || !props.modelConfig || !batchEligible.value.length) return
   batchBusy.value = true
   error.value = ''
   const stage = activeStage.value
-  let page = props.page
+  let page = createComicPage(props.page)
+  const pageId = page.id
+  const candidates = [...batchEligible.value]
+  const options = {
+    config: { ...props.modelConfig }, storageKey: props.storageKey,
+    projectId: props.projectId, sourceTitle: props.sourceTitle, sourceText: props.sourceText
+  }
   let completed = 0
   let failed = 0
-  for (const candidate of batchEligible.value) {
+  for (const candidate of candidates) {
     const panel = page.panels.find((item) => item.id === candidate.id)
     if (!panel) continue
     try {
@@ -321,20 +369,16 @@ async function batchGenerateStage() {
         page,
         panel,
         stage,
-        config: props.modelConfig,
-        storageKey: props.storageKey,
-        projectId: props.projectId,
-        sourceTitle: props.sourceTitle,
-        sourceText: props.sourceText
+        ...options
       })
       completed += 1
     } catch {
       failed += 1
-      page = listComicPages({}).find((item) => item.id === props.page.id) || page
+      page = listComicPages({}).find((item) => item.id === pageId) || page
     }
   }
   emit('page-saved', page)
-  status.value = `${COMIC_STAGE_LABELS[stage]}推进 ${completed} 格${failed ? `，失败 ${failed} 格` : ''}`
+  if (props.page.id === pageId && activeStage.value === stage) status.value = `${COMIC_STAGE_LABELS[stage]}推进 ${completed} 格${failed ? `，失败 ${failed} 格` : ''}`
   batchBusy.value = false
 }
 
@@ -370,6 +414,9 @@ function emitLatestPage() {
 
 function stageStatus(stage) {
   const entry = props.panel.production?.[stage]
+  if (stage === activeStage.value && waiting.value) return '处理中'
+  if (stage === activeStage.value && persistRetryId.value) return '待保存'
+  if (entry?.pendingRequest) return isComicRequestActive(entry.pendingRequest.requestId) ? '处理中' : '结果未知'
   return {
     empty: '未开始',
     working: '处理中',
@@ -424,6 +471,7 @@ function readImageDimensions(data) {
 
 <template>
   <section class="comic-stage-workbench" aria-label="当前格制作阶段">
+    <ComicImageReview v-model:open="reviewOpen" :images="artifactPreviews" :initial-id="reviewInitialId" :selected-id="stageEntry.selectedArtifactId || ''" :selection-error="error" :title="`${COMIC_STAGE_LABELS[activeStage]}候选`" @select="selectArtifact" />
     <div class="comic-stage-workbench__tabs" role="tablist" aria-label="制作阶段">
       <button
         v-for="stage in stageOptions"
@@ -438,6 +486,11 @@ function readImageDimensions(data) {
         <small>{{ stageStatus(stage) }}</small>
       </button>
     </div>
+
+    <p class="comic-stage-workbench__message" role="status">
+      {{ COMIC_STAGE_LABELS[activeStage] }}{{ stageStatus(activeStage) }}。
+      {{ stageEntry.status === 'approved' ? (activeStage === 'effects' ? '最终画面已确认，可检查文字与整页导出。' : '可进入下一制作阶段；中间稿也可在整页预览中查看。') : stageEntry.status === 'stale' ? '输入或上游已变化，请重新生成并审阅。' : '选用图片后，请点击确认本阶段。' }}
+    </p>
 
     <div class="comic-stage-workbench__capabilities" aria-label="当前模型能力">
       <span
@@ -460,12 +513,14 @@ function readImageDimensions(data) {
 
     <div class="comic-stage-workbench__candidates">
       <button
-        v-for="artifact in artifactPreviews"
+        v-for="(artifact, index) in artifactPreviews"
         :key="artifact.id"
         type="button"
         :class="{ active: stageEntry.selectedArtifactId === artifact.id }"
+        :aria-pressed="stageEntry.selectedArtifactId === artifact.id"
+        :aria-label="`选择${COMIC_STAGE_LABELS[activeStage]}候选 ${index + 1}`"
         :title="`${artifactOrigin(artifact.id)}候选 ${artifact.id}`"
-        @click="selectArtifact(artifact.id)"
+        @click="reviewInitialId = artifact.id; reviewOpen = true"
       >
         <img v-if="artifact.data" :src="artifact.data" alt="" />
         <span v-else>{{ artifactOrigin(artifact.id) }}</span>
@@ -478,13 +533,19 @@ function readImageDimensions(data) {
     </div>
 
     <figure v-if="selectedArtifact?.data" class="comic-stage-workbench__selected">
-      <img :src="selectedArtifact.data" :alt="`${COMIC_STAGE_LABELS[activeStage]}当前候选`" />
+      <button type="button" aria-label="查看阶段大图" @click="reviewInitialId = selectedArtifact.id; reviewOpen = true"><img :src="selectedArtifact.data" :alt="`${COMIC_STAGE_LABELS[activeStage]}当前候选`" /></button>
       <figcaption>
         <span>{{ artifactOrigin(selectedArtifact.id) }}</span>
         <span v-if="selectedLineage?.parentAssetId">上游 {{ selectedLineage.parentAssetId.slice(-8) }}</span>
         <span>{{ selectedArtifact.id.slice(-8) }}</span>
       </figcaption>
     </figure>
+
+    <div v-if="waiting" class="comic-stage-workbench__unknown" role="status">
+      <span>正在等待{{ COMIC_STAGE_LABELS[activeStage] }} · {{ waitSeconds }} 秒</span>
+      <button type="button" @click="imageWait.stop">停止等待</button>
+      <small>已发出的请求可能仍在渠道运行。</small>
+    </div>
 
     <div v-if="stageUnknown" class="comic-stage-workbench__unknown" role="alert" data-test="comic-stage-unknown">
       <span>上次{{ COMIC_STAGE_LABELS[activeStage] }}请求结果未知（可能在刷新前已发出）。</span>
@@ -495,15 +556,15 @@ function readImageDimensions(data) {
     </div>
 
     <div class="comic-stage-workbench__actions">
-      <button type="button" :disabled="busy || stageUnknown || !generateGate.allowed" :title="stageUnknown ? '上一请求结果未知，请先核查或明确再生成' : generateGate.reason" @click="generateStage()">
+      <button type="button" :disabled="working || persistRetryId || stageUnknown || !generateGate.allowed" :title="stageUnknown ? '上一请求结果未知，请先核查或明确再生成' : generateGate.reason" @click="generateStage()">
         <RefreshCw :size="13" aria-hidden="true" />
         {{ activeStage === 'rough' ? '生成草稿' : `生成${COMIC_STAGE_LABELS[activeStage]}` }}
       </button>
-      <button type="button" :disabled="busy" @click="uploadInput?.click()">
+      <button type="button" :disabled="working" @click="uploadInput?.click()">
         <Upload :size="13" aria-hidden="true" />
         上传替换
       </button>
-      <button type="button" :disabled="stageEntry.status !== 'review' || !selectedArtifact" @click="approveStage">
+      <button class="comic-stage-workbench__approve" type="button" :disabled="working || stageEntry.status !== 'review' || !selectedArtifact" @click="approveStage">
         <Check :size="13" aria-hidden="true" />
         确认采用
       </button>
@@ -531,7 +592,7 @@ function readImageDimensions(data) {
         <span v-if="maskImage">遮罩已就绪</span>
       </div>
       <textarea v-model="revisionPrompt" rows="2" placeholder="只描述遮罩区域要修正的内容" aria-label="局部修正提示"></textarea>
-      <button type="button" :disabled="busy || !maskImage || !inpaintGate.allowed" @click="generateStage('inpaint')">
+      <button type="button" :disabled="working || persistRetryId || !maskImage || !inpaintGate.allowed" @click="generateStage('inpaint')">
         <Sparkles :size="13" aria-hidden="true" />
         生成修订候选
       </button>
@@ -569,7 +630,7 @@ function readImageDimensions(data) {
     </details>
 
     <div v-if="persistRetryId" class="comic-stage-workbench__unknown" data-test="comic-persist-retry">
-      <span>图片保存失败，结果已暂存在本会话内存中。</span>
+      <span>图片保存失败，结果暂存在本会话内存中。请先重试保存，刷新会丢失未保存的图片。</span>
       <button type="button" :disabled="busy" @click="retryPersist">只重试保存</button>
     </div>
 
@@ -579,6 +640,7 @@ function readImageDimensions(data) {
 </template>
 
 <style scoped>
+.comic-stage-workbench__selected > button { width: 100%; padding: 0; border: 0; background: transparent; cursor: zoom-in; }
 .comic-stage-workbench {
   display: grid;
   gap: 7px;
@@ -904,4 +966,31 @@ function readImageDimensions(data) {
   font-size: 10px;
 }
 .comic-stage-workbench__unknown button:disabled { opacity: 0.45; cursor: not-allowed; }
+
+@media (max-width: 980px) {
+  .comic-stage-workbench { gap: 10px; font-size: 14px; }
+  .comic-stage-workbench :is(button, select, summary) { min-height: 44px; }
+  .comic-stage-workbench :is(select, textarea) { font-size: 16px; }
+  .comic-stage-workbench__tabs { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; }
+  .comic-stage-workbench__tabs button { border: 1px solid var(--border); border-radius: 10px; min-height: 52px; }
+  .comic-stage-workbench__tabs button.active { color: var(--accent); border-color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, var(--archive-paper-soft)); }
+  .comic-stage-workbench__tabs strong { font-size: 14px; }
+  .comic-stage-workbench__capabilities { gap: 8px; flex-wrap: wrap; }
+  .comic-stage-workbench__candidates > button, .comic-stage-workbench__selected { border-radius: 12px; overflow: hidden; }
+  .comic-stage-workbench__tabs small,
+  .comic-stage-workbench__capabilities span { font-size: 11px; }
+  .comic-stage-workbench__candidates > button { flex-basis: 80px; width: 80px; height: 64px; }
+  .comic-stage-workbench__actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .comic-stage-workbench__actions button { font-size: 14px; border-radius: 12px; }
+  .comic-stage-workbench__actions button svg { width: 16px; height: 16px; }
+  .comic-stage-workbench__actions .comic-stage-workbench__approve:last-of-type { grid-column: 1 / -1; }
+  .comic-stage-workbench__actions .comic-stage-workbench__approve:enabled {
+    color: var(--accent-text); background: var(--accent); border-color: var(--accent); font-weight: 600;
+  }
+  .comic-stage-workbench__binding { grid-template-columns: 44px minmax(0, 1fr) 44px; }
+  .comic-stage-workbench__binding-add { grid-template-columns: 84px minmax(0, 1fr) 44px; }
+  .comic-stage-workbench__binding button,
+  .comic-stage-workbench__binding-add button { width: 44px; height: 44px; }
+  .comic-stage-workbench__unknown { font-size: 13px; }
+}
 </style>

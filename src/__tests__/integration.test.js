@@ -15,6 +15,7 @@ import ComicPageEditor from '../components/media/ComicPageEditor.vue'
 import ComicPagePreview from '../components/media/ComicPagePreview.vue'
 import ComicStageWorkbench from '../components/media/ComicStageWorkbench.vue'
 import ImageGenerationWorkbench from '../components/media/ImageGenerationWorkbench.vue'
+import ImageModelPicker from '../components/media/ImageModelPicker.vue'
 import WorkspacePaneSwitch from '../components/workbench/WorkspacePaneSwitch.vue'
 import ContourField from '../components/workbench/ContourField.vue'
 import WorkbenchIcon from '../components/workbench/WorkbenchIcon.vue'
@@ -3136,6 +3137,15 @@ describe('Media services', () => {
       generationContext: { sessionId: 'workbench-session' }
     })
     expect(workbench.find('.image-gen-current-preview').exists()).toBe(true)
+    const imagePicker = workbench.getComponent(ImageModelPicker)
+    await imagePicker.get('.image-model-picker__trigger').trigger('click')
+    await flushPromises()
+    expect(document.querySelector('.image-model-overlay').style.getPropertyValue('--image-model-ui-zoom')).toBe('0.85')
+    const nativeModelBack = new CustomEvent('pinax:mobile-back', { cancelable: true })
+    window.dispatchEvent(nativeModelBack)
+    await nextTick()
+    expect(nativeModelBack.defaultPrevented).toBe(true)
+    expect(document.querySelector('.image-model-overlay')).toBeNull()
 
     const originalFetch = globalThis.fetch
     let resolveLateWorkbenchFetch
@@ -4194,7 +4204,105 @@ describe('Media services', () => {
       expect.objectContaining({ refType: 'narrative-asset', refId: 'asset-panel-2' })
     ])
     expect(reboundPage.panels[0].visual).toBe('')
+    expect(standaloneEditor.get('.comic-panel__generation-hint').text()).toContain('填写画面描述后即可生成')
+    const visualInput = standaloneEditor.get('textarea[placeholder="主体、动作、环境、光线与构图"]')
+    await visualInput.setValue('旅人在柜台前展开密信。')
+    expect(standaloneEditor.get('.comic-panel__generation-hint').text()).toContain('选择可用模型')
+    expect(standaloneEditor.get('.comic-panel__generate-btn').attributes('disabled')).toBeDefined()
+    await standaloneEditor.setProps({ modelConfigs: [{ id: 'mobile-fixture', name: '本地测试', type: 'http' }], selectedModelId: 'mobile-fixture' })
+    expect(standaloneEditor.find('.comic-panel__generation-hint').exists()).toBe(false)
+    expect(standaloneEditor.get('.comic-panel__generate-btn').attributes('disabled')).toBeUndefined()
+    await visualInput.setValue('')
+    expect(standaloneEditor.get('.comic-panel__generation-hint').text()).toContain('填写画面描述后即可生成')
+    expect(standaloneEditor.findAll('.comic-editor__panel-strip button')).toHaveLength(comicPage.panels.length)
+    await standaloneEditor.get('.comic-editor__mobile-sections button:nth-child(2)').trigger('click')
+    expect(standaloneEditor.attributes('data-section')).toBe('production')
+    await standaloneEditor.get('.comic-editor__mobile-sections button:first-child').trigger('click')
+    expect(standaloneEditor.attributes('data-section')).toBe('panels')
+    expect(standaloneEditor.get('textarea[placeholder="主体、动作、环境、光线与构图"]').element.value).toBe('')
+    const saveWrite = Storage.prototype.setItem
+    const failDraftSave = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (key, value) {
+      if (key === STORAGE_KEYS.COMIC_PAGES) throw new DOMException('fixture quota', 'QuotaExceededError')
+      return saveWrite.call(this, key, value)
+    })
+    await visualInput.setValue('保存失败仍保留这段画面描述')
+    expect(standaloneEditor.vm.flushPendingEdits()).toBe(false)
+    expect(standaloneEditor.get('.comic-editor__save-state').text()).toContain('尚未保存')
+    expect(visualInput.element.value).toBe('保存失败仍保留这段画面描述')
+    failDraftSave.mockRestore()
+    await standaloneEditor.get('.comic-editor__save-state button').trigger('click')
+    await flushPromises()
+    expect(standaloneEditor.vm.flushPendingEdits()).toBe(true)
+    expect(listComicPages({ projectId: 'book-1' }).find(page => page.id === comicPage.id).panels[0].visual).toBe('保存失败仍保留这段画面描述')
     standaloneEditor.unmount()
+
+    const { resolveCaptureRange } = await import('../services/agents/authoring/writingSelectionCapture')
+    const chapter = '雨夜。\n\n清晨。\n'
+    const all = { start: chapter.length, end: chapter.length + 7, text: '雨夜。\n清晨。' }
+    expect(resolveCaptureRange(chapter, all, { beforeText: '', afterText: '' })).toEqual({ start: 0, end: 8 })
+    expect(resolveCaptureRange('甲\n\n乙\n\n甲\n\n乙', { text: '甲\n乙' }, { beforeText: '甲\n乙\n' })).toEqual({ start: 6, end: 10 })
+    expect(resolveCaptureRange(chapter, { text: '无对应选段' }, { beforeText: '旧稿' })).toBeNull()
+    const { createBlankComicPage, duplicateComicPage, groupStandaloneComicPages, moveComicSequencePage, renameComicPage } = await import('../services/media/comicPageManagement')
+    const source = { id: 'scope-1', projectId: 'sheet-book', content: '测试' }
+    expect(() => createBlankComicPage('another', 2, source)).toThrow('本书')
+    const double = createBlankComicPage('sheet-book', 2, source)
+    const { readComicPosition, saveComicPosition } = await import('../services/media/comicPositions')
+    saveComicPosition(double, double.panels[1].id, 'panel', 'lettering')
+    expect(readComicPosition('sheet-book', [double])).toMatchObject({ pageId: double.id, panelId: double.panels[1].id, pane: 'panel', section: 'lettering' })
+    expect(readComicPosition('other', [double])).toBeNull()
+    expect(readComicPosition('sheet-book', [double], 'deleted')).toBeNull()
+    expect(readComicPosition('sheet-book', [{ ...double, panels: double.panels.slice(0, 1) }])).toEqual({ pageId: double.id, pane: 'page', section: 'panels' })
+    const { recoverComicImages, isComicCacheOnly } = await import('../services/media/mediaAssetStore')
+    const cached = new Blob(['from cache'])
+    const currentAsset = { id: 'recovered', projectId: 'sheet-book', generationParams: { comicImageSha256: 'digest' } }
+    const cache = { read: vi.fn(async () => cached), forget: vi.fn() }
+    const port = { get: vi.fn(async () => null), restoreMissing: vi.fn(async () => null), delete: vi.fn() }
+    const recovered = recoverComicImages(port, cache, () => currentAsset)
+    expect(await Promise.all([recovered.get('recovered'), recovered.get('recovered')])).toEqual([cached, cached])
+    expect(port.restoreMissing).toHaveBeenCalledTimes(1)
+    const newer = new Blob(['primary'])
+    port.restoreMissing.mockResolvedValueOnce(newer)
+    expect(await recovered.get('recovered')).toBe(newer)
+    port.restoreMissing.mockRejectedValueOnce(new Error('quota'))
+    expect(await recovered.get('recovered')).toBe(cached)
+    expect(isComicCacheOnly('recovered')).toBe(true)
+    let completeRead
+    cache.read.mockImplementationOnce(() => new Promise(resolve => { completeRead = resolve }))
+    const stale = recovered.get('recovered')
+    await flushPromises()
+    await recovered.delete('recovered')
+    completeRead(cached)
+    expect(await stale).toBeNull()
+    expect(port.restoreMissing).toHaveBeenCalledTimes(3)
+    expect(isComicCacheOnly('recovered')).toBe(false)
+    expect(double.panels[0].frame.points[1].x).toBeGreaterThan(0.9)
+    expect(double.panels[1].frame.points[0].y).toBeGreaterThan(0.49)
+    expect(double.panels.every(item => item.continuityRefs[0]?.refId === source.id)).toBe(true)
+    for (const n of [1, 4, 6]) expect(createBlankComicPage('sheet-book', n).panels).toHaveLength(n)
+    const managed = saveComicPage(createComicPage({
+      projectId: 'management-book', title: '原页',
+      panels: [{ id: 'original-panel', visual: '保留画面', imageTakeIds: ['shared-picture'], selectedTakeId: 'shared-picture',
+        pendingGeneration: { requestId: 'never-copy-request', intentHash: 'fixture', sentAt: 10 },
+        letteringObjects: [{ id: 'original-lettering', type: 'caption', text: '旁白' }],
+        production: { rough: { status: 'working', pendingRequest: { requestId: 'never-copy-stage', sentAt: 10 } } }
+      }]
+    }))
+    const copy = duplicateComicPage('management-book', managed.id)
+    expect(copy.id).not.toBe(managed.id)
+    expect(copy.panels[0].id).not.toBe('original-panel')
+    expect(copy.panels[0].letteringObjects[0].id).not.toBe('original-lettering')
+    expect(copy.panels[0].imageTakeIds).toEqual(['shared-picture'])
+    expect(copy.panels[0].pendingGeneration).toBeNull()
+    expect(copy.panels[0].production.rough.pendingRequest).toBeNull()
+    expect(copy.panels[0].production.rough.status).toBe('empty')
+    expect(() => duplicateComicPage('other-book', managed.id)).toThrow('页面已不存在')
+    expect(renameComicPage('management-book', copy.id, '第二页').title).toBe('第二页')
+    expect(() => moveComicSequencePage('management-book', copy.id, -1)).toThrow('先组成序列')
+    groupStandaloneComicPages('management-book', '测试序列')
+    moveComicSequencePage('management-book', copy.id, -1)
+    expect(listComicSequencePages(listComicPages({ projectId: 'management-book' })[0].sequenceId).map(page => page.id)).toEqual([copy.id, managed.id])
+    const sequenceCopy = duplicateComicPage('management-book', copy.id)
+    expect(listComicSequencePages(sequenceCopy.sequenceId).map(page => page.id)).toEqual([copy.id, sequenceCopy.id, managed.id])
 
     const blankEditor = mount(ComicPageEditor, {
       props: {

@@ -1,5 +1,5 @@
 <script setup>
-import { getComicPanelDisplayImage } from '../../services/media/comicPanelDisplay'
+import { getComicPanelDisplayImage, resolveComicPanelDisplay } from '../../services/media/comicPanelDisplay'
 import { reactive } from 'vue'
 import { getComicCanvasSize, getComicImageStyle, getComicPanelRect } from '../../services/media/comicLayout'
 
@@ -273,7 +273,7 @@ function roundUnit(value) {
       />
       <span v-else class="comic-page-preview__placeholder">
         <strong>{{ panel.order }}</strong>
-        <span>等待画面</span>
+        <span>{{ resolveComicPanelDisplay(panel, page) ? '图片未读到 · 点格检查' : '等待画面' }}</span>
       </span>
 
       <component
@@ -317,7 +317,7 @@ function roundUnit(value) {
           aria-hidden="true"
         ></i>
       </component>
-      <span class="comic-page-preview__index" aria-hidden="true">{{ panel.order }}</span>
+      <span v-if="selectedTake(panel)" class="comic-page-preview__index" aria-hidden="true">{{ panel.order }}</span>
     </component>
   </section>
 </template>

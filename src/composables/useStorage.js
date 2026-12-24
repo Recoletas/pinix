@@ -64,6 +64,7 @@ export const STORAGE_KEYS = {
   MEDIA_ASSETS: 'media_assets_v1',
   IMAGE_GENERATION_RUNS: 'image_generation_runs_v1',
   COMIC_PAGES: 'comic_pages_v1',
+  COMIC_POSITIONS: 'comic_positions_v1',
 
   // 文本模型配置 (配置列表 + 新增模式, 同图片/视频)
   TEXT_MODEL_CONFIGS: 'text_model_configs',

@@ -41,6 +41,14 @@ npm run mobile:android:debug
 
 ## 真机最小矩阵
 
+### 漫画的重复虚拟测试
+
+`scripts/comics-browser-repeat-check.mjs` 复用漫画浏览器 Gate，每轮创建隔离浏览器和合成书稿，默认连续三轮；设置 `BASE` 指向开发服务，已安装系统Chrome时可显式设置 `PLAYWRIGHT_CHANNEL=chrome`。结果写入 `OUT_DIR` 中的分轮目录和 `repeat-results.json`。其中 S1 至 S9 用合成响应覆盖单页分镜失败、停止等待、选择确认、两格连续生成、编辑位置恢复与窄屏操作。A8 检查缺图写回与并发写入。它只证明浏览器及手机视口合同，不计为 Android 模拟器或设备通过。
+
+`scripts/comics-android-emulator-check.mjs` 连接已安装当前debug APK的独立Android虚拟设备。需显式设置 `COMIC_ANDROID_SERIAL`（`emulator-*`）、`COMIC_ANDROID_AVD`（实际测试AVD名），以及 `ANDROID_HOME` 或 `ADB`；脚本核对虚拟设备身份后，才清空该设备内 `dev.pinax.mobile` 的测试数据。不可对日常使用的数据实例运行。
+
+Android脚本分三轮检查两格归属/后台/强停恢复/系统返回，失败及停止等待/未知结果，WebView媒体保存重试/键盘/横屏/暗色。测试从预置的一页两格开始，书稿、模型配置及图片均为合成夹具；网络只拦截测试域名，不调用真实模型。重开校验两格完整图片、解码尺寸、顺序和引用。额外只移除两张合成图的 IndexedDB 内容，强停重开检查 Android 缓存回读和主库字节，注入写回事务中断并重试，再模拟第一格缺少缓存索引，核对界面提示、重新读取、第二格内容和渠道请求计数。此测试不能证明 A 组原生媒体文件保存回执。截图等待WebView布局与原生绘制稳定后采集；每次建议使用新的输出目录。正文选段收素材、系统文件选择器、中文输入法组合态及真实设备另验。
+
 | 场景 | 通过条件 |
 |---|---|
 | 无 Key/断网 | 作品、正文、资料、保存、备份/导出可用；AI 错误不拖垮输入 |

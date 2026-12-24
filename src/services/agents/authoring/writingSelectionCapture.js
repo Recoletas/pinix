@@ -187,3 +187,37 @@ export function spliceTextAt(content, insertText, offset) {
     insertEnd: clamped + ins.length
   }
 }
+
+// ProseMirror joins paragraphs with one newline. The persisted Markdown
+// uses blank lines. Keep UTF-16 offsets into that original Markdown.
+export function resolveCaptureRange(markdown, snapshot, selection) {
+  const text = String(markdown || '')
+  const selected = String(snapshot?.text || '')
+  if (!selected.trim()) return null
+  if (snapshot.start >= 0 && snapshot.end > snapshot.start && snapshot.end <= text.length &&
+      (selection?.markdownFrom != null && selection?.markdownTo != null ||
+        text.slice(snapshot.start, snapshot.end) === selected)) {
+    return { start: snapshot.start, end: snapshot.end }
+  }
+  if (selection?.beforeText === '' && selection?.afterText === '' && text.trim()) {
+    return { start: 0, end: text.trimEnd().length }
+  }
+  const fold = value => value.replace(/(?:\r?\n)+/g, '\n')
+  const needle = fold(selected)
+  const prefix = fold(String(selection?.beforeText || ''))
+  const source = fold(text)
+  let offset = source.indexOf(needle)
+  if (offset < 0) return null
+  if (source.startsWith(prefix + needle)) offset = prefix.length
+  else if (source.indexOf(needle, offset + 1) !== -1) return null
+  let start = 0
+  let cursor = 0
+  for (let i = 0; i < offset + needle.length; i++) {
+    if (i === offset) start = cursor
+    if (text[cursor] === '\r' && text[cursor + 1] === '\n') cursor++
+    if (text[cursor++] === '\n') {
+      while (text[cursor] === '\n' || text.slice(cursor, cursor + 2) === '\r\n') cursor += text[cursor] === '\r' ? 2 : 1
+    }
+  }
+  return { start, end: cursor }
+}

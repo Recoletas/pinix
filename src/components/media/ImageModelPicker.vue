@@ -1,6 +1,7 @@
 <script setup>
 import { tr } from '../../i18n/index.js'
-import { computed, reactive, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { useThemeStore } from '../../stores/themeStore'
 import {
   createImageModelConfigDraft,
   IMAGE_MODEL_TYPES,
@@ -20,6 +21,7 @@ const props = defineProps({
 })
 
 const emit = defineEmits(['update:modelValue', 'configs-updated'])
+const themeStore = useThemeStore()
 const showPicker = ref(false)
 const showConfig = ref(false)
 const triggerRef = ref(null)
@@ -156,6 +158,15 @@ function closeLayer() {
   showPicker.value = false
 }
 
+function handleNativeBack(event) {
+  if (layerOpen.value && !event.defaultPrevented) {
+    event.preventDefault()
+    closeLayer()
+  }
+}
+onMounted(() => window.addEventListener('pinax:mobile-back', handleNativeBack))
+onBeforeUnmount(() => window.removeEventListener('pinax:mobile-back', handleNativeBack))
+
 useTransientLayer({
   id: 'image-model-picker',
   isOpen: layerOpen,
@@ -178,7 +189,7 @@ useTransientLayer({
     </button>
 
     <Teleport to="body">
-      <div v-if="showPicker" class="image-model-overlay" @click.self="showPicker = false">
+      <div v-if="showPicker" class="image-model-overlay" :style="{ '--image-model-ui-zoom': themeStore.uiZoom }" @click.self="showPicker = false">
         <section class="image-model-dialog" role="dialog" aria-modal="true" :aria-label="tr('选择图片模型')">
           <header class="image-model-dialog__header">
             <div>
@@ -222,7 +233,7 @@ useTransientLayer({
         </section>
       </div>
 
-      <div v-if="showConfig && editingConfig" class="image-model-overlay" @click.self="closeConfig">
+      <div v-if="showConfig && editingConfig" class="image-model-overlay" :style="{ '--image-model-ui-zoom': themeStore.uiZoom }" @click.self="closeConfig">
         <section class="image-model-dialog image-model-dialog--config" role="dialog" aria-modal="true" :aria-label="tr('图片模型配置')">
           <header class="image-model-dialog__header">
             <div>
@@ -390,4 +401,17 @@ useTransientLayer({
 .image-model-connection { margin: 0; font-size: 11px; line-height: 1.5; }
 .image-model-connection.is-success { color: var(--success, #34805a); }
 .image-model-connection.is-error { color: var(--danger); }
+@media (max-width: 980px) {
+  .image-model-overlay { zoom: calc(1 / var(--image-model-ui-zoom, 1)); padding: 12px; }
+  .image-model-dialog { max-height: calc(100dvh - 24px); }
+  .image-model-dialog__header, .image-model-dialog__footer { flex-shrink: 0; padding: 12px; }
+  .image-model-dialog__header strong { font-size: 16px; }
+  .image-model-list, .image-model-form { min-height: 0; overscroll-behavior: contain; }
+  .image-model-option { grid-template-columns: 10px minmax(0, 1fr) 44px; min-height: 64px; }
+  .image-model-option__copy strong { font-size: 14px; }
+  .image-model-option__copy span, .image-model-option__copy small { font-size: 12px; }
+  .image-model-option__edit, .image-model-icon-btn { width: 44px; height: 44px; }
+  .image-model-dialog__footer button { min-height: 44px; padding: 8px 12px; font-size: 14px; }
+  .image-model-form input, .image-model-form select, .image-model-form textarea { min-height: 44px; font-size: 16px; }
+}
 </style>

@@ -48,7 +48,9 @@ function buildFixtureStorage() {
     createdAt: now - 7200_000,
     updatedAt: now - 7200_000
   }
-  storage.narrative_assets_v1 = JSON.stringify([assetA])
+  storage.narrative_assets_v1 = JSON.stringify([assetA, {
+    ...assetA, id: 'assetB1', projectId: 'bookB', title: '另一作品的车站', content: '站台空无一人。', contentHash: 'hash-asset-b1'
+  }])
 
   const panelBase = (order, extra = {}) => ({
     id: `pa-${order}`,
@@ -354,6 +356,20 @@ async function runServiceContracts(browser) {
     const lostStage = store.listComicPages({ projectId: 'bookA' }).find(item => item.id === lostPage.id).panels[0].production.rough
     assert(lostStage.pendingRequest && lostStage.error.code === 'outcome-unknown', 'unknown outcome identity lost')
 
+    const media = await import('/src/services/media/mediaAssetStore.js')
+    const port = media.createIndexedDbBinaryStore()
+    const metadata = { projectId: 'bookA', id: 'gate-repair', generationParams: { comicImageSha256: 'test-only' } }
+    const copy = new Blob(['cached'])
+    const recovering = media.recoverComicImages(port, { read: async () => copy }, () => metadata)
+    assert(await (await recovering.get(metadata.id)).text() === 'cached', 'missing cache fallback')
+    assert(await (await port.get(metadata.id)).text() === 'cached', 'primary repair did not commit')
+    await port.put(metadata.id, new Blob(['newer']))
+    const winner = await port.restoreMissing(metadata.id, copy, () => true)
+    assert(await winner.text() === 'newer' && await (await port.get(metadata.id)).text() === 'newer', 'racing newer data overwritten')
+    await port.delete(metadata.id)
+    await port.restoreMissing(metadata.id, copy, () => false)
+    assert(await port.get(metadata.id) === null, 'stale reference resurrected')
+    out.repaired = true
     return out
   }, P1X).catch((error) => ({ fatalError: error.message }))
 
@@ -364,6 +380,7 @@ async function runServiceContracts(browser) {
   check('A5 晚返回/内容修改 stale 围栏（G-B13）', outcomes.lateArrivalFence === true, outcomes.fatalError || '')
   check('A6 媒资保存失败只重试保存（G-B20）', outcomes.persistRetry === true, outcomes.fatalError || '')
   check('A7 未知结果分类与 requestId 保护（G-B17）', outcomes.unknownClassification === true, outcomes.fatalError || '')
+  check('A8 真实 IndexedDB 仅补空缺，保留新数据并拒绝失效引用', outcomes.repaired === true, outcomes.fatalError || '')
   await context.close()
 }
 
@@ -545,6 +562,418 @@ async function runBrowserJourneys(browser) {
     await dark.page.screenshot({ path: path.join(OUT_DIR, 'bookA-dark-1440.png') })
     check('J9c 暗色渲染', true)
     await dark.context.close()
+    await context.close()
+  }
+
+  // Run Core's single-page script path against deterministic provider responses.
+  {
+    const { page, context, pageErrors } = await seedPage(browser, { width: 390, height: 844 }, { pathUrl: '/comics?bookId=bookA&assetId=assetA1' })
+    const script = {
+      title: '雨夜分镜', styleBible: '暖色灯光',
+      panels: ['雨夜城门', '来客脱下斗篷', '掌柜抬头', '信封特写'].map((visual, i) => ({
+        visual, caption: i === 0 ? '夜雨' : '', dialogue: i === 2 ? [{ speaker: '掌柜', text: '请坐' }] : []
+      }))
+    }
+    let textCalls = 0
+    let images = 0
+    let release
+    await page.route('**/api/generate', async route => {
+      textCalls++
+      const call = textCalls
+      if (call === 1) return route.abort('internetdisconnected')
+      if (call === 2) await new Promise(resolve => { release = resolve })
+      await route.fulfill({ json: { content: JSON.stringify(script) } }).catch(() => {})
+    })
+    await page.route('**/api/media/images', async route => {
+      images++
+      await route.fulfill({ json: { ok: true, image: P1X } })
+    })
+    const pages = () => page.evaluate(() => JSON.parse(localStorage.getItem('comic_pages_v1')))
+    const initial = (await pages()).length
+    await page.getByRole('button', { name: '新建一页漫画' }).click()
+    const sheet = page.getByRole('dialog', { name: '新建漫画页' })
+    const suggest = sheet.getByRole('button', { name: '生成分镜', exact: true })
+    await suggest.click()
+    await sheet.getByText('未收到可用的分镜', { exact: false }).waitFor({ timeout: 12000 })
+    check('S1 分镜断网不建页、不自动重发', textCalls === 1 && (await pages()).length === initial)
+    const sent = page.waitForRequest('**/api/generate')
+    await suggest.click()
+    await sent
+    await sheet.getByRole('button', { name: '停止等待' }).click()
+    release?.()
+    check('S2 停止分镜等待不采用迟到结果', textCalls === 2 && (await pages()).length === initial && await suggest.isVisible())
+    await suggest.click()
+    const picks = sheet.locator('.shot input')
+    await picks.first().waitFor({ timeout: 12000 })
+    check('S3 四个镜头仅预览，尚未建页或生图', await picks.count() === 4 && (await pages()).length === initial && images === 0)
+    await picks.nth(2).check()
+    await picks.first().check()
+    await sheet.getByRole('textbox', { name: '镜头 1 画面描述' }).fill('雨夜城门外，旅人打伞')
+    await page.screenshot({ path: path.join(OUT_DIR, 'shot-review.png') })
+    await sheet.getByRole('button', { name: '采用并创建 2 格' }).click()
+    const trigger = page.locator('.comic-panel__generate-btn')
+    await trigger.waitFor()
+    const original = (await pages()).find(p => p.title === script.title)
+    const [upper, lower] = original?.panels.map(p => p.frame?.points || []) || []
+    check('S4 上下两格无重叠，来源、对白与编辑内容按故事顺序保留', original?.panels.length === 2 &&
+      upper.length === 4 && lower.length === 4 &&
+      Math.max(...upper.map(p => p.y)) <= Math.min(...lower.map(p => p.y)) &&
+      original.panels[0].visual === '雨夜城门外，旅人打伞' && original.panels[1].visual === '掌柜抬头' &&
+      original.panels[1].dialogue[0]?.text === '请坐' && original.panels.every(p => p.continuityRefs[0]?.refId === 'assetA1'))
+    await trigger.evaluate(el => { el.click(); el.click(); el.click() })
+    await page.locator('.comic-editor__mobile-result img').waitFor()
+    const hero = page.locator('.comic-editor__mobile-result')
+    await hero.evaluate(el => {
+      const finger = clientX => new Touch({ identifier: 2, target: el, clientX, clientY: 140 })
+      el.dispatchEvent(new TouchEvent('touchstart', { touches: [finger(250)] }))
+      el.dispatchEvent(new TouchEvent('touchend', { changedTouches: [finger(60)] }))
+    })
+    const second = page.getByRole('button', { name: '编辑第 2 格', exact: true })
+    await page.waitForFunction(() => document.querySelector('.comic-editor__panel-strip button:nth-child(2)')?.getAttribute('aria-pressed') === 'true')
+    check('S5 三连点只发送一次，横滑切到第二格', images === 1 && await second.getAttribute('aria-pressed') === 'true')
+    await trigger.click()
+    await page.locator('.comic-editor__mobile-result img').waitFor()
+    const sections = page.locator('.comic-editor__mobile-sections')
+    await sections.getByRole('button', { name: '文字', exact: true }).click()
+    await page.reload()
+    await page.locator('.comic-panel__text-layer').waitFor({ state: 'visible', timeout: 10000 })
+    const latest = (await pages()).find(p => p.id === original.id)
+    check('S6 刷新回到第二格文字，两图各归各格', await second.getAttribute('aria-pressed') === 'true' && images === 2 &&
+      latest.panels.every(p => !!p.selectedTakeId) && latest.panels[0].selectedTakeId !== latest.panels[1].selectedTakeId)
+    await sections.getByRole('button', { name: '画面', exact: true }).click()
+    await page.locator('.comic-editor__panel-strip img').nth(1).waitFor()
+    check('S7 两格都能重新读取，分镜请求与生图请求次数正确', textCalls === 3 && images === 2 && !pageErrors.length, pageErrors.join(', '))
+    await page.screenshot({ path: path.join(OUT_DIR, 'shot-reopen.png') })
+    const description = page.getByPlaceholder('主体、动作、环境、光线与构图')
+    await description.fill('掌柜抬眼，望向门口')
+    await page.evaluate(() => window.dispatchEvent(new Event('pagehide')))
+    check('S8 输入未失焦时离开页面也会保存分镜', (await pages()).find(p => p.id === original.id).panels[1].visual === '掌柜抬眼，望向门口')
+    await page.setViewportSize({ width: 320, height: 640 })
+    await description.blur()
+    const bounds = await trigger.boundingBox()
+    const footer = await page.locator('.comic-studio__mobile-nav').boundingBox()
+    check('S9 小屏生成按钮不被底栏遮挡且命中正确', bounds.y >= 0 && bounds.y + bounds.height <= footer.y + 1 && await trigger.evaluate(el => {
+      const box = el.getBoundingClientRect()
+      return el.contains(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2))
+    }))
+    await page.screenshot({ path: path.join(OUT_DIR, 'shot-narrow.png') })
+    await context.close()
+  }
+
+  // Direct mobile entry with two books, including a shared worldbook.
+  {
+    const { page, context } = await seedPage(browser, { width: 390, height: 844 }, { pathUrl: '/comics?bookId=bookA&assetId=assetA1' })
+    await page.getByRole('button', { name: '新建一页漫画' }).click()
+    const sheet = page.getByRole('dialog', { name: '新建漫画页' })
+    check('手机分格模板与本书素材来源', await sheet.getByRole('button', { pressed: true }).innerText() === '2 格'
+      && await sheet.getByRole('checkbox').isChecked())
+    await page.screenshot({ path: path.join(OUT_DIR, 'comic-new-sheet.png') })
+    await sheet.getByRole('button', { name: '创建 2 格漫画页' }).click()
+    const source = page.locator('.comic-panel__source-select select')
+    await source.waitFor()
+    check('本格素材排除共用世界书的其他作品', await source.inputValue() === 'assetA1'
+      && await source.locator('option[value="assetB1"]').count() === 0)
+    await page.getByRole('button', { name: '编辑第 2 格' }).click()
+    check('直接创建上下两格，两格继承选定素材', await source.inputValue() === 'assetA1'
+      && await page.locator('.comic-editor__panel-strip button').count() === 2)
+    await page.evaluate(() => localStorage.setItem('image_model_configs', JSON.stringify([{
+      id: 'comic-test-model', type: 'http', name: '本地测试模型', baseUrl: 'https://pinix-fixture.invalid/generate'
+    }])))
+    await page.reload()
+    await page.getByRole('radio', { name: '分格编辑' }).click()
+    await source.waitFor()
+    check('从改编新建的漫画页重开仍在此页', await page.locator('.comic-editor__panel-strip button').count() === 2)
+    const modelPicker = page.locator('.image-model-picker__trigger').filter({ visible: true }).first()
+    await modelPicker.click()
+    await page.locator('.image-model-option').filter({ hasText: '本地测试模型' }).click()
+    await page.reload()
+    await page.getByRole('radio', { name: '分格编辑' }).click()
+    check('重开后沿用已选择的图片模型', (await modelPicker.innerText()).includes('本地测试模型'))
+    await context.close()
+  }
+
+  // J12 手机面板：桌面收起后缩屏、触控、编辑、候选和刷新恢复。
+  {
+    const { context, page, pageErrors } = await seedPage(browser, { width: 1440, height: 900 }, { pathUrl: '/comics?bookId=bookA' })
+    await page.locator('.comic-studio__collapse').click()
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.getByRole('radio', { name: '分格编辑', exact: true }).click()
+    check('J12a 桌面收起后手机当前格仍可打开', await page.locator('.comic-studio__inspector').isVisible())
+    const next = page.getByRole('button', { name: '编辑第 2 格', exact: true })
+    const nextBox = await next.boundingBox()
+    check('J12b 手机切格触控区域至少44px', nextBox?.width >= 44 && nextBox?.height >= 44, JSON.stringify(nextBox))
+    await next.click()
+    const visual = page.getByPlaceholder('主体、动作、环境、光线与构图', { exact: true })
+    await visual.fill('')
+    await visual.press('Tab')
+    check('J12c 空画面说明生成禁用原因', await page.locator('.comic-panel__generation-hint').isVisible()
+      && await page.locator('.comic-panel__generate-btn').isDisabled())
+    await visual.fill('手机第二格：旅人在雨中打开城门。')
+    await visual.press('Tab')
+    await page.locator('.comic-panel__source-select select').selectOption('assetA1')
+    await page.route('**/api/media/images', (route) => route.fulfill({
+      status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, image: P1X })
+    }))
+    const generate = page.locator('.comic-panel__generate-btn')
+    await generate.click()
+    await page.waitForFunction(() => document.querySelector('.comic-panel__generate-btn')?.textContent.includes('重新生成')
+      && !document.querySelector('.comic-panel__generate-btn')?.disabled)
+    await generate.click()
+    const candidates = page.locator('.comic-panel__takes button')
+    await candidates.first().waitFor()
+    await candidates.first().click()
+    const review = page.getByRole('dialog', { name: '漫画大图比较' })
+    await review.getByRole('button', { name: '放大', exact: true }).click()
+    check('放大后可还原，不更换已选候选', await review.getByRole('button', { name: '还原' }).isVisible()
+      && await candidates.first().getAttribute('aria-pressed') === 'false')
+    await review.getByRole('button', { name: '还原' }).click()
+    const pinchResult = await review.locator('.comic-review__picture').evaluate(element => {
+      const pinch = (type, distance) => element.dispatchEvent(new TouchEvent(type, {
+        touches: distance ? [-1, 1].map((d, identifier) => new Touch({
+          identifier, target: element, clientX: 160 + d * distance, clientY: 180
+        })) : []
+      }))
+      pinch('touchstart', 32)
+      pinch('touchmove', 96)
+      pinch('touchend', 0)
+      return Promise.resolve().then(() => element.querySelector('img')?.style.transform)
+    })
+    check('双指放大三倍仍在同一张图', pinchResult?.includes('scale(3)') && (await review.innerText()).includes('候选 1 / 2'))
+    await review.getByRole('button', { name: '还原' }).click()
+    await page.getByRole('button', { name: '使用这张', exact: true }).click()
+    const candidateBox = await candidates.first().boundingBox()
+    check('J12d 手机候选可选且触控区域至少44px', await candidates.first().getAttribute('aria-pressed') === 'true'
+      && candidateBox?.width >= 44 && candidateBox?.height >= 44, JSON.stringify(candidateBox))
+    await page.getByRole('radio', { name: '整页预览', exact: true }).click()
+    await page.getByRole('radio', { name: '分格编辑', exact: true }).click()
+    check('J12e 切换工作区保留当前格与描述', await visual.inputValue() === '手机第二格：旅人在雨中打开城门。')
+    await page.locator('.comic-studio__inspector-body').evaluate((element) => { element.scrollTop = 0 })
+    const fieldBox = await visual.boundingBox()
+    const generateBox = await generate.boundingBox()
+    const navBox = await page.locator('.comic-studio__mobile-nav').boundingBox()
+    check('J13a 手机首屏可写画面和生成，主导航在底部', fieldBox?.y >= 0
+      && generateBox?.y + generateBox?.height <= navBox?.y && navBox?.y >= 740)
+    await page.locator('.comic-editor__mobile-sections').getByRole('button', { name: '制作', exact: true }).click()
+    check('J13b 制作区直达上传，画面表单收起', await page.getByRole('button', { name: '上传替换', exact: true }).isVisible()
+      && !await visual.isVisible())
+    await page.locator('.comic-editor__mobile-sections').getByRole('button', { name: '文字', exact: true }).click()
+    check('J13c 文字区独立可编辑', await page.locator('.comic-panel__text-layer').isVisible()
+      && !await page.locator('.comic-stage-workbench').isVisible())
+    await page.locator('.comic-editor__mobile-sections').getByRole('button', { name: '页面设置', exact: true }).click()
+    check('J13d 页面设置中可找到导出', await page.getByRole('button', { name: 'PNG', exact: true }).isVisible())
+    await page.locator('.comic-editor__mobile-sections').getByRole('button', { name: '画面', exact: true }).click()
+    await page.getByRole('radio', { name: '整页预览', exact: true }).click()
+    check('J13e 整页默认隐藏复杂构图工具', !await page.locator('.comic-composition__toolbar').isVisible())
+    await page.getByRole('button', { name: '调整版式', exact: true }).click()
+    check('J13f 显式调整才展开构图工具', await page.locator('.comic-composition__toolbar').isVisible())
+    await page.getByRole('button', { name: '完成调整', exact: true }).click()
+    await page.getByRole('button', { name: '打开第 2 格编辑', exact: true }).click()
+    check('J13g 整页一击进入对应格且描述保留', await page.getByRole('radio', { name: '分格编辑', exact: true }).getAttribute('aria-checked') === 'true'
+      && await visual.inputValue() === '手机第二格：旅人在雨中打开城门。')
+    await page.setViewportSize({ width: 390, height: 430 })
+    await page.evaluate(() => document.documentElement.classList.add('pinax-keyboard-open'))
+    await visual.focus()
+    await visual.scrollIntoViewIfNeeded()
+    const keyboardBox = await visual.boundingBox()
+    check('J13h 键盘模式隐藏底栏且输入可滚入视区', !await page.locator('.comic-studio__mobile-nav').isVisible()
+      && keyboardBox?.y >= 0 && keyboardBox?.y + keyboardBox?.height <= 430)
+    await page.evaluate(() => document.documentElement.classList.remove('pinax-keyboard-open'))
+    let zoomTargetsValid = true
+    for (const zoom of [0.85, 0.9, 0.95, 1]) {
+      await page.evaluate(async (value) => {
+        const { useThemeStore } = await import('/src/stores/themeStore.js')
+        useThemeStore().setUiZoom(value)
+      }, zoom)
+      await page.waitForTimeout(100)
+      const target = await generate.boundingBox()
+      const frame = await page.locator('.comic-studio').boundingBox()
+      zoomTargetsValid &&= target?.height >= 43.5 && Math.abs(frame?.width - 390) < 1
+    }
+    check('J13i 四档缩放下手机实际触控仍至少44px', zoomTargetsValid)
+    await page.setViewportSize({ width: 390, height: 844 })
+    const menu = page.locator('.comic-studio__mobile-menu')
+    await menu.locator('summary').click()
+    await menu.locator('summary').press('Escape')
+    check('J13j 手机简化应用导航且菜单可关闭', await page.getByRole('link', { name: '返回写作', exact: true }).isVisible()
+      && !await page.locator('.ws-tabs').isVisible() && (await menu.getAttribute('open')) === null)
+
+
+    for (const [width, height, theme] of [[390, 844, 'light'], [390, 844, 'dark'], [844, 390, 'dark']]) {
+      await page.setViewportSize({ width, height })
+      await page.evaluate((value) => {
+        document.documentElement.classList.remove('theme-light', 'theme-dark')
+        document.documentElement.classList.add(`theme-${value}`)
+      }, theme)
+      await visual.scrollIntoViewIfNeeded()
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1)
+      check(`J12f ${width}x${height} ${theme} 编辑无横向溢出`, !overflow)
+      await page.screenshot({ path: path.join(OUT_DIR, `comic-mobile-${width}-${theme}.png`) })
+    }
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.reload()
+    await page.getByRole('radio', { name: '分格编辑', exact: true }).click()
+    await page.getByRole('button', { name: '编辑第 2 格', exact: true }).click()
+    check('J12g 手机刷新恢复第二格描述与两张候选', await visual.inputValue() === '手机第二格：旅人在雨中打开城门。'
+      && await page.locator('.comic-panel__takes button').count() === 2)
+    check('J12h 手机旅程无页面错误', pageErrors.length === 0, pageErrors.join('; '))
+    await context.close()
+  }
+
+  // J14 手机优化：大图显式采用、保存恢复、停止等待和页面管理。全部为隔离夹具。
+  {
+    const { context, page, pageErrors } = await seedPage(browser, { width: 390, height: 844 }, { pathUrl: '/comics?bookId=bookA' })
+    await page.getByRole('radio', { name: '分格编辑', exact: true }).click()
+    let requests = 0
+    let responseMode = 'success'
+    let releaseResponse
+    await page.route('**/api/media/images', async route => {
+      requests += 1
+      if (responseMode === 'hold') await new Promise(resolve => { releaseResponse = resolve })
+      if (responseMode === 'save-failure') await page.evaluate(() => { window.__comicSaveFail = true })
+      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, image: P1X }) }).catch(() => {})
+    })
+    const generate = page.locator('.comic-panel__generate-btn')
+    const waitForReady = () => page.waitForFunction(() => !document.querySelector('.comic-panel__generate-btn')?.disabled)
+    await generate.click()
+    await waitForReady()
+    await generate.click()
+    await waitForReady()
+    const candidates = page.locator('.comic-panel__takes button')
+    await candidates.first().click()
+    const review = page.getByRole('dialog', { name: '漫画大图比较', exact: true })
+    await review.getByRole('button', { name: '使用这张', exact: true }).waitFor()
+    check('J14a 大图预览不自动更换选用图', await candidates.first().getAttribute('aria-pressed') === 'false')
+    await review.getByRole('button', { name: '下一张', exact: true }).click()
+    await review.locator('.comic-review__picture').evaluate(element => {
+      const touch = (clientX, clientY) => new Touch({ identifier: 1, target: element, clientX, clientY })
+      element.dispatchEvent(new TouchEvent('touchstart', { touches: [touch(80, 150)] }))
+      element.dispatchEvent(new TouchEvent('touchend', { changedTouches: [touch(230, 152)] }))
+    })
+    check('J14b 滑动比较候选', (await review.innerText()).includes('候选 1 / 2'))
+    const reviewBox = await review.boundingBox()
+    const useBox = await review.getByRole('button', { name: '使用这张', exact: true }).boundingBox()
+    check('J14c 大图占满手机且采用按钮44px', Math.round(reviewBox.width) === 390 && Math.round(reviewBox.height) === 844 && useBox.height >= 44, JSON.stringify({ reviewBox, useBox }))
+    await page.screenshot({ path: path.join(OUT_DIR, 'mobile-candidate-review.png') })
+    await review.getByRole('button', { name: '使用这张', exact: true }).click()
+    check('J14d 明确采用才更换候选并保存', await candidates.first().getAttribute('aria-pressed') === 'true' && !await review.isVisible())
+
+    await page.evaluate(() => {
+      const original = Storage.prototype.setItem
+      Storage.prototype.setItem = function (key, value) {
+        if (key === 'comic_pages_v1' && window.__comicSaveFail) throw new DOMException('fixture quota', 'QuotaExceededError')
+        return original.call(this, key, value)
+      }
+    })
+    responseMode = 'save-failure'
+    await generate.click()
+    await page.locator('[data-test="comic-quick-persist-retry"]').waitFor()
+    const beforeRetry = requests
+    await page.evaluate(() => { window.__comicSaveFail = false })
+    await page.getByRole('button', { name: '只重试保存', exact: true }).filter({ visible: true }).click()
+    await waitForReady()
+    check('J14e 快速生图保存失败可恢复且不再调用模型', requests === beforeRetry && await candidates.count() === 3)
+
+    const visual = page.getByPlaceholder('主体、动作、环境、光线与构图', { exact: true })
+    await page.evaluate(() => { window.__comicSaveFail = true })
+    await visual.fill('故障恢复后保留的分镜描述')
+    await visual.press('Tab')
+    await page.getByRole('button', { name: '编辑当前页面名称与顺序', exact: true }).click()
+    check('J14f 保存失败保留编辑并阻止离开当前页', await page.locator('.comic-editor__save-state.is-error').isVisible() && !await page.getByRole('dialog', { name: '漫画页面管理' }).isVisible() && await visual.inputValue() === '故障恢复后保留的分镜描述')
+    await page.evaluate(() => { window.__comicSaveFail = false })
+    await page.locator('.comic-editor__save-state').getByRole('button', { name: '重试保存', exact: true }).click()
+    await page.getByRole('button', { name: '编辑当前页面名称与顺序', exact: true }).click()
+    const manager = page.getByRole('dialog', { name: '漫画页面管理', exact: true })
+    await manager.getByRole('textbox', { name: '页面名称', exact: true }).fill('手机命名页')
+    await manager.getByRole('button', { name: '保存名称', exact: true }).click()
+    await page.waitForFunction(() => document.querySelector('.comic-studio__mobile-heading')?.textContent.includes('手机命名页'))
+    await page.getByRole('button', { name: '编辑当前页面名称与顺序', exact: true }).click()
+    await page.screenshot({ path: path.join(OUT_DIR, 'mobile-page-manager.png') })
+    await manager.getByRole('button', { name: '复制这一页', exact: true }).click()
+    await page.waitForFunction(() => document.querySelector('.comic-studio__mobile-heading')?.textContent.includes('副本'))
+    const copy = await page.evaluate(() => JSON.parse(localStorage.getItem('comic_pages_v1')).find(item => item.title === '手机命名页（副本）'))
+    check('J14g 页面复制有新归属、沿用图片且不携带请求', copy && copy.id !== 'page-A-1' && copy.panels[0].id !== 'pa-1' && copy.panels[0].imageTakeIds.length === 3 && !copy.panels[0].pendingGeneration && copy.pageNumber === 2)
+    await page.getByRole('button', { name: '编辑当前页面名称与顺序', exact: true }).click()
+    await manager.getByRole('button', { name: '前移一页', exact: true }).click()
+    check('J14h 序列排序写回原有页号', await page.evaluate(id => JSON.parse(localStorage.getItem('comic_pages_v1')).find(item => item.id === id).pageNumber === 1, copy.id))
+    await manager.getByRole('button', { name: '关闭', exact: true }).click()
+
+    responseMode = 'hold'
+    await generate.click()
+    await page.locator('.comic-editor__wait').waitFor()
+    await page.waitForTimeout(1100)
+    check('J14i 生成期间显示等待时长', /[1-9]\d* 秒/.test(await page.locator('.comic-editor__wait').innerText()))
+    await page.getByRole('button', { name: '停止等待', exact: true }).filter({ visible: true }).click()
+    await page.locator('[data-test="comic-unknown-1"]').waitFor()
+    releaseResponse?.()
+    const beforeReload = requests
+    await page.reload()
+    await page.getByRole('radio', { name: '分格编辑', exact: true }).click()
+    // Reload selects the first sequence page, which is the copied target after reordering.
+    await page.locator('[data-test="comic-unknown-1"]').waitFor()
+    check('J14j 停止等待保留未知记录，刷新不自动重发', requests === beforeReload)
+    await page.getByRole('button', { name: '清除未知记录', exact: true }).click()
+    await waitForReady()
+    responseMode = 'success'
+    await generate.click()
+    await waitForReady()
+    check('J14k 作者清理未知记录后可继续生成', requests === beforeReload + 1)
+
+    const sections = page.locator('.comic-editor__mobile-sections')
+    await sections.getByRole('button', { name: '制作', exact: true }).click()
+    const stage = page.getByRole('region', { name: '当前格制作阶段', exact: true })
+    responseMode = 'hold'
+    await stage.getByRole('button', { name: '生成草稿', exact: true }).click()
+    await stage.getByRole('button', { name: '停止等待', exact: true }).waitFor()
+    await page.getByRole('button', { name: '编辑第 2 格', exact: true }).click()
+    await page.getByRole('button', { name: '编辑第 1 格', exact: true }).click()
+    check('J15a 切格再回来仍可看到等待并停止', await stage.getByRole('button', { name: '停止等待', exact: true }).isVisible())
+    await stage.getByRole('button', { name: '停止等待', exact: true }).click()
+    await stage.locator('[data-test="comic-stage-unknown"]').waitFor()
+    releaseResponse?.()
+    responseMode = 'success'
+    await stage.getByRole('button', { name: '明确再生成', exact: true }).click()
+    await stage.getByRole('button', { name: '选择草稿候选 1', exact: true }).waitFor()
+    await stage.getByRole('button', { name: '选择草稿候选 1', exact: true }).click()
+    await review.getByRole('button', { name: '使用这张', exact: true }).click()
+    await stage.getByRole('button', { name: '确认采用', exact: true }).click()
+    await stage.getByRole('tab', { name: /草稿.*已确认/ }).waitFor()
+    await stage.getByRole('button', { name: '选择草稿候选 1', exact: true }).click()
+    await review.getByRole('button', { name: '使用这张', exact: true }).click()
+    check('J15e 再次选用同一阶段画面保留原确认', await stage.getByRole('tab', { name: /草稿.*已确认/ }).isVisible())
+    await sections.getByRole('button', { name: '画面', exact: true }).click()
+    check('J15b 制作大图选用后单独确认，画面区状态一致', (await page.locator('.comic-panel__header').innerText()).includes('草稿已确认'))
+    await candidates.first().click()
+    await review.getByRole('button', { name: '使用这张', exact: true }).click()
+    check('J15f 从阶段图切回画面候选确实更新展示选择', (await page.locator('.comic-panel__header').innerText()).includes('已选用画面'))
+    await sections.getByRole('button', { name: '制作', exact: true }).click()
+    await page.evaluate(() => {
+      const original = Storage.prototype.setItem
+      Storage.prototype.setItem = function (key, value) {
+        if (key === 'comic_pages_v1' && window.__comicSaveFail) throw new DOMException('fixture quota', 'QuotaExceededError')
+        return original.call(this, key, value)
+      }
+    })
+    responseMode = 'save-failure'
+    await stage.getByRole('button', { name: '生成草稿', exact: true }).click()
+    await stage.locator('[data-test="comic-persist-retry"]').waitFor()
+    const stageRetryCalls = requests
+    await page.evaluate(() => { window.__comicSaveFail = false })
+    await stage.getByRole('button', { name: '只重试保存', exact: true }).click()
+    await page.waitForFunction(() => document.querySelectorAll('.comic-stage-workbench__candidates button').length === 2)
+    check('J15c 制作阶段保存失败只补保存', requests === stageRetryCalls)
+
+    await sections.getByRole('button', { name: '画面', exact: true }).click()
+    responseMode = 'hold'
+    await generate.click()
+    await page.locator('.comic-editor__wait').waitFor()
+    await page.getByRole('button', { name: '编辑第 2 格', exact: true }).click()
+    const secondVisual = await visual.inputValue()
+    releaseResponse?.()
+    await page.waitForFunction(id => !JSON.parse(localStorage.getItem('comic_pages_v1')).find(item => item.id === id).panels[0].pendingGeneration, copy.id)
+    check('J15d 晚返回进入原格，不更换当前格或覆盖第二格', await visual.inputValue() === secondVisual
+      && await page.getByRole('button', { name: '编辑第 2 格', exact: true }).getAttribute('aria-pressed') === 'true'
+      && await page.evaluate(id => JSON.parse(localStorage.getItem('comic_pages_v1')).find(item => item.id === id).panels[1].imageTakeIds.length === 0, copy.id))
+    check('J14l 手机优化旅程无页面错误', pageErrors.length === 0, pageErrors.join('; '))
     await context.close()
   }
 

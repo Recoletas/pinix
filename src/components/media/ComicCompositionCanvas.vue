@@ -35,8 +35,9 @@ const props = defineProps({
   activePanelId: { type: String, default: '' }
 })
 
-const emit = defineEmits(['select-panel', 'update-page', 'update-lettering-box', 'update-lettering-tail'])
+const emit = defineEmits(['select-panel', 'edit-panel', 'update-page', 'update-lettering-box', 'update-lettering-tail'])
 const mode = ref('layout')
+const mobileEditing = ref(false)
 const transientFrames = reactive({})
 const transientControls = reactive({})
 const handles = Object.freeze(['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'])
@@ -62,7 +63,7 @@ const mergeAllowed = computed(() => canMergeComicPanelWithNext(props.page, activ
 function pageStyle() {
   const width = Number(props.page.canvas?.width) || 1200
   const height = Number(props.page.canvas?.height) || 1600
-  return { aspectRatio: `${width} / ${height}` }
+  return { aspectRatio: `${width} / ${height}`, '--comic-ratio': width / height }
 }
 
 function panelStyle(panel) {
@@ -361,7 +362,13 @@ function clamp(value, min, max) {
 </script>
 
 <template>
-  <section class="comic-composition" aria-label="漫画分镜与构图画布">
+  <section class="comic-composition" :class="{ 'is-mobile-editing': mobileEditing }" aria-label="漫画分镜与构图画布">
+    <div class="comic-composition__mobile-tools">
+      <span>{{ mobileEditing ? '选择格子，调整大小与顺序' : '点击画面即可编辑对应分格' }}</span>
+      <button type="button" :aria-pressed="mobileEditing" @click="mobileEditing = !mobileEditing">
+        {{ mobileEditing ? '完成调整' : '调整版式' }}
+      </button>
+    </div>
     <header class="comic-composition__toolbar">
       <div class="comic-composition__modes" role="radiogroup" aria-label="构图模式">
         <button
@@ -589,6 +596,15 @@ function clamp(value, min, max) {
             </template>
           </div>
         </div>
+        <button
+          v-for="panel in page.panels"
+          :key="`open-${panel.id}`"
+          type="button"
+          class="comic-composition__mobile-open"
+          :style="panelStyle(panel)"
+          :aria-label="`打开第 ${panel.order} 格编辑`"
+          @click="$emit('edit-panel', panel.id)"
+        ></button>
       </div>
     </div>
   </section>
@@ -606,6 +622,9 @@ function clamp(value, min, max) {
 .comic-composition *,
 .comic-composition *::before,
 .comic-composition *::after { box-sizing: border-box; }
+
+.comic-composition__mobile-tools,
+.comic-composition__mobile-open { display: none; }
 
 .comic-composition__toolbar {
   flex: 0 0 auto;
@@ -881,7 +900,14 @@ function clamp(value, min, max) {
   pointer-events: auto;
 }
 
-@media (max-width: 760px) {
+@media (max-width: 980px) {
+  .comic-composition__mobile-tools { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 12px; }
+  .comic-composition__mobile-tools span { color: var(--archive-ink-soft); font-size: 11px; }
+  .comic-composition__mobile-tools button { min-height: 44px; flex-shrink: 0; border: 0; background: transparent; color: var(--accent); font: inherit; font-size: 13px; font-weight: 600; }
+  .comic-composition:not(.is-mobile-editing) .comic-composition__toolbar,
+  .comic-composition:not(.is-mobile-editing) .comic-composition__overlay { display: none; }
+  .comic-composition:not(.is-mobile-editing) .comic-composition__mobile-open { position: absolute; z-index: 10; display: block; border: 0; background: transparent; cursor: pointer; }
+  .comic-composition.is-mobile-editing .comic-composition__mobile-open { display: none; }
   .comic-composition__toolbar {
     align-items: stretch;
     flex-direction: column;
@@ -894,7 +920,17 @@ function clamp(value, min, max) {
   }
 
   .comic-composition__modes button { flex: 0 0 auto; }
-  .comic-composition__commands { min-height: 34px; }
-  .comic-composition__stage { padding: 8px 4px 16px; }
+  .comic-composition__modes button,
+  .comic-composition__commands > button { min-width: 44px; min-height: 44px; font-size: 13px; }
+  .comic-composition__commands { min-height: 44px; }
+  .comic-composition__format select { min-height: 44px; font-size: 16px; }
+  .comic-composition__mobile-tools { order: 2; flex-shrink: 0; padding: 5px 12px; border-top: 1px solid var(--border); background: var(--archive-paper-soft); }
+  .comic-composition__mobile-tools button { padding: 0 14px; font-size: 14px; border-radius: 12px; background: color-mix(in srgb, var(--accent) 8%, transparent); }
+  .comic-composition__mobile-tools span { font-size: 13px; }
+  .comic-composition__stage { container-type: size; padding: 16px; background: var(--archive-paper-strong); }
+  .comic-composition:not(.is-mobile-editing) .comic-composition__stage { align-items: safe center; }
+  .comic-composition:not(.is-mobile-editing) .comic-composition__page:not(.is-webtoon) { width: min(100%, 100cqh * var(--comic-ratio)); }
+  .comic-composition__page :deep(.comic-page-preview) { box-shadow: 0 3px 14px color-mix(in srgb, var(--archive-ink) 12%, transparent); }
+  .comic-composition__page :deep(.comic-page-preview__placeholder span) { font-size: 13px; }
 }
 </style>

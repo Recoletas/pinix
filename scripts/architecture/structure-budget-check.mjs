@@ -1,5 +1,5 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs'
-import { dirname, extname, join, relative, resolve } from 'node:path'
+import { dirname, extname, join, relative, resolve, sep } from 'node:path'
 import process from 'node:process'
 
 const root = resolve(import.meta.dirname, '../..')
@@ -39,7 +39,7 @@ function resolveRelative(from, specifier) {
   return ''
 }
 
-const productionFiles = filesUnder(srcRoot).filter((path) => ['.js', '.vue'].includes(extname(path)) && !path.includes('/__tests__/'))
+const productionFiles = filesUnder(srcRoot).filter((path) => ['.js', '.vue'].includes(extname(path)) && !path.split(sep).includes('__tests__'))
 const graph = new Map(productionFiles.map((path) => [path, moduleEdges(readFileSync(path, 'utf8'))
   .map((edge) => resolveRelative(path, edge)).filter(Boolean)]))
 const cycles = []
@@ -66,7 +66,7 @@ const rows = [...limits].map(([path, [lineLimit, importLimit]]) => {
 const serviceRootCount = readdirSync(join(srcRoot, 'services')).filter((name) => name.endsWith('.js')).length
 const experimentalEdges = productionFiles.flatMap((path) => moduleEdges(readFileSync(path, 'utf8'))
   .filter((edge) => edge.includes('experimental/')).map((edge) => `${relative(root, path)} -> ${edge}`))
-const repositoryEdges = productionFiles.filter((path) => path.includes('/pages/')).flatMap((path) => moduleEdges(readFileSync(path, 'utf8'))
+const repositoryEdges = productionFiles.filter((path) => path.startsWith(join(srcRoot, 'pages') + sep)).flatMap((path) => moduleEdges(readFileSync(path, 'utf8'))
   .filter((edge) => /Repository|Storage|Store/.test(edge)).map((edge) => `${relative(root, path)} -> ${edge}`))
 
 console.log('file/root\tlines/imports\tlimit')

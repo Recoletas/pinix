@@ -6,7 +6,7 @@
 
 - 2026-12-24 · [写作与随文助手](src/community.md#和助手讨论)　停笔句、同列章题、选段查书、出处往返、采纳与撤销已接通。个人模型由「自定义 API」配置。见[验证记录](LOG.md)。
 
-- 2026-12-24 · [世界、插画与漫画计划](PLAN.md#comic-world)　已对照 [PR #1](https://github.com/Recoletas/pinix/pull/1) 的 `34cb29a` 与本机 `feat/fandom-community`。当前能按成图投稿和阅读。可编辑画格、档案出场格与话页接读仍在计划中。隔离核对了选镜、位置恢复和请求格式。原 PR 尚未合入，运行代码与固定依赖未变。
+- 2026-12-24 · [世界、插画与漫画计划](PLAN.md#comic-world)　隔离分支保留 [PR #1](https://github.com/Recoletas/pinix/pull/1) 的 `34cb29a` 及[原验证记录](agent-runs/2026-12-24-comic-052.md)。沿用 `src/community/main.js` 入口和当前固定的 Core 包。两格画稿的手机接入与原 PR 分开验证。
 
 - `feat/fandom-community` · [手机预览](http://127.0.0.1:5182/phone.html#/worlds)　[世界与随手写](screenshots/pinix-world-20261224.pdf)　读写四个入口共用纸墨界面。作品按章节查看档案、地图、图册和讨论。圈子复用原帖与回复，按阅读身份记住回访位置。本机 5182 已执行迁移 013，支持作者撤回。电脑预览和普通网页使用同站点的账号、书架和私稿。
 

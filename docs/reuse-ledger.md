@@ -4,6 +4,7 @@
 
 | 来源 | 复用方式 |
 | --- | --- |
+| `bookWorld`、`DeviceShelf` | 沿用 `7f0883e` 的首处原句、已读区间和定位行为。书籍面板在书架主层使用已有的 Sheet，沿用底栏和顶栏的层级。 |
 | `Bookshelf` | 在本机复用书架区分版本时收集的书名集合，过滤试读区。书名不传给推荐接口。 |
 | `worldGraph`、`RelationGraph`、`SourceLines` | 从移动仓 `a597caa` 复用世界的人物图、视野与已读书签，按已验证的引文取局部关系或按原稿位置排列。无新图引擎或模型调用。 |
 | `readingTaste`、`arrangeIssue`、`useTrialSession`、`readingStudy` | 从移动仓 `2e4f771` 沿用可见版本、偏好记录与试读开关。只在定制时调用原有模型接口。成品复用本机书导入和阅读，不额外记录书名。 |

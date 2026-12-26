@@ -4,6 +4,8 @@
 
 ## 当前基线
 
+- 2026-12-26 · [第一章的世界](plan/pinix-reading-world-plan-20261224.md#private-reading-result)　从 `7f0883e` 继续，人物还未同段出现时可直接回看已读原句。Android 16 模拟器验证书架改名、打开原文和返回线索。
+
 - 2026-12-26 · 书架　沿用 `e97f5dd` 的在架书名集合，本机导入和在线读过的同名作品不再重复出现在「试读」。两个版本仍可各自留在架上。
 
 - 2026-12-26 · [问书构图](plan/pinix-reading-world-plan-20261224.md#question-views)　`feat/reading-private-world` 基于 `a597caa`。在「世界 → 问书」确认发送后，本机按核实到的原句排经过或显示同段人物。问答不写入世界档案。两种协议用固定工具回执验证，实际模型是否恰当选图仍需试读。[实屏第 6、7 页](screenshots/pinix-study-20261226.pdf)

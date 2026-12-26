@@ -181,7 +181,8 @@ onMounted(issueVisit)
 .feature-main:has(
   img:is([data-print='tomorrow.webp'], [data-print='ascension.webp'], [data-print='table.webp'])
 ) {
-  padding-top: calc(clamp(196px, 57vw, 262px) + var(--safe-top));
+  /* Keep the cover focal point and leave the first row of actions clear of the dock. */
+  padding-top: calc(clamp(164px, min(57vw, 30svh - var(--safe-top) - var(--safe-bottom)), 262px) + var(--safe-top));
 }
 .feature-main:has(img[data-print='tomorrow.webp'])::after {
   background: linear-gradient(#0d1c319c, transparent 24% 43%, #0b2035ba 74%, #0b1b29fa);

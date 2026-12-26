@@ -58,6 +58,9 @@ const comparison = computed(() =>
 )
 const graphFirst = computed(() => !options.pure && data.value?.plan.primary === '关系')
 const latest = shallowRef()
+const excerpt = computed(() =>
+  latest.value || (!graphFirst.value && data.value?.objects.find((o) => o.count > 1 && o.kind !== 'concept')?.first)
+)
 watch([data, () => props.study.state], async ([world, state], _, cleanup) => {
   latest.value = null
   if (!world || !state) return
@@ -357,9 +360,9 @@ async function decide(kind, as = '', name = term.value) {
               @pick="open"
               @origin="showPair"
             />
-            <button v-if="latest" class="recent" @click="showSource(latest)">
-              <small>AI 选句 · {{ latest.title }}<InkIcon name="arrow-up-right" /></small>
-              {{ latest.before }}{{ latest.word }}{{ latest.after }}
+            <button v-if="excerpt" class="recent" @click="showSource(excerpt)">
+              <small>{{ latest ? 'AI 选句' : excerpt.word }} · {{ excerpt.title }}<InkIcon name="arrow-up-right" /></small>
+              {{ excerpt.before }}{{ excerpt.word }}{{ excerpt.after }}
             </button>
             <div v-if="data.spans.length" class="range-row">
               <h3 class="subtitle">书中线索</h3>
@@ -476,6 +479,7 @@ form .row + .row {
   width: 100%;
   text-align: left;
   font: 460 17px/1.75 var(--prose);
+  text-wrap: pretty;
   border-bottom: 1px solid var(--hairline-soft);
 }
 .recent small {
@@ -483,6 +487,7 @@ form .row + .row {
   justify-content: space-between;
   align-items: center;
   color: var(--text-secondary);
+  margin-bottom: 4px;
   font: 13px/2 var(--font-interface);
 }
 .recent svg {

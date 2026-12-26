@@ -156,7 +156,6 @@ watch([local, query, () => props.tab, () => options.shelfByTitle], () => {
           <InkIcon :name="searching ? 'x' : 'magnifying-glass'" />
         </button>
       </template>
-      <DeviceShelf v-if="!temporary" ref="localShelf" @items="localBooks" />
       <InkMenu v-if="!searching && !managing" label="书架选项">
         <router-link v-if="!temporary" :to="saved ? '/shelf' : '/shelf?tab=收藏'">
           <InkIcon name="book-open" v-if="saved" /><InkIcon name="bookmark" v-else />{{ saved ? '回到书架' : '收藏' }}
@@ -184,6 +183,7 @@ watch([local, query, () => props.tab, () => options.shelfByTitle], () => {
         <router-link to="/settings"><InkIcon name="gear-six" />偏好与账号</router-link>
       </InkMenu>
     </header>
+    <DeviceShelf v-if="!temporary" ref="localShelf" @items="localBooks" />
     <nav v-if="local || saved || temporary || ui.problem" class="active">
       <router-link v-if="saved" to="/shelf"><InkIcon name="x" />收藏</router-link>
       <button v-if="local" @click="local = false">仅本机<InkIcon name="x" /></button>

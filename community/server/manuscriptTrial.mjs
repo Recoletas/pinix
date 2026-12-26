@@ -19,6 +19,7 @@ export const trialFields = {
 export const storyTrial = z.strictObject({
   kind: z.literal('story'),
   mode: z.literal('story'),
+  keepOpening: z.boolean().optional(),
   instruction: trialFields.instruction,
   panelId: trialFields.panelId,
   modelId: trialFields.modelId,

@@ -13,9 +13,14 @@ export function fillMessages(input) {
     return [
       {
         role: 'system',
-        content: '你是微型小说专栏的作者。写一个120到220字的中文故事，要有结局。只写一个场景，围绕一个物件展开，最后一个动作揭开谜底。直接输出《标题》换行接正文。不要提纲、解释或点评。',
+        content: '你是微型小说专栏的作者。写一个120到220字的中文故事。沿用原来的叙述者、人物关系、地点和数字。只写一场戏，让人物有一个意外的发现，用最后一个动作收尾。第一行写《标题》，换行分段写正文。不要提纲、解释或点评。',
       },
-      { role: 'user', content: '根据以下构思创作一篇有结局的微小说，第一行写标题。\n' + input.instruction },
+      {
+        role: 'user',
+        content: (input.keepOpening
+          ? '第一行是已经写好的开头，其余是写法要求。标题后直接续写到结局，开头由我保留，不要复述。\n'
+          : '请按以下要求创作完整的微小说。\n') + input.instruction,
+      },
     ]
   }
   if (input.mode === 'shots') {
@@ -79,7 +84,7 @@ function selectedLines(text) {
 // Only format a completed standalone story, after verification of the raw stream.
 // A model sometimes returns the whole body as one long line. Keep authored
 // paragraphs and punctuation intact and split only at Chinese sentence boundaries.
-export function storyContent(value) {
+export function storyContent(value, opening) {
   const body = value.trim().split(/\n+/u)
     .map(line => line.trim().replace(/^#{1,6}\s*/u, '').replace(/\*\*([^*]+)\*\*/gu, '$1').trim())
     .filter(Boolean)
@@ -87,7 +92,7 @@ export function storyContent(value) {
   if (body[0] && !body[0].replace(label, '')) body.shift()
   const first = body[0] || ''
   const name = first.replace(label, '').replace(/^《(.+)》$/u, '$1').trim()
-  const named = name && name.length <= 28 && (!/[。；！？，]$/u.test(first) || label.test(first))
+  const named = name && name !== opening && name.length <= 28 && (!/[。；！？，]$/u.test(first) || label.test(first))
   if (named) body.shift()
   const lines = body.map((line, index) => {
     const text = index ? line : line.replace(/^正文(?:[：:]|$)\s*/u, '')
@@ -107,7 +112,9 @@ export function storyContent(value) {
       if (paragraph) paragraphs.push(paragraph)
     }
   }
-  return { title: named ? name : '无题', paragraphs }
+  if (opening && paragraphs.length && !paragraphs[0].startsWith(opening)) paragraphs.unshift(opening)
+  const fallback = opening?.split(/[，。！？]/u, 1)[0]
+  return { title: named ? name : fallback && fallback.length <= 16 ? fallback : '无题', paragraphs }
 }
 
 export function reviewMessages(input) {

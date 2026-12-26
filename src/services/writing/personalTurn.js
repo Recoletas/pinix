@@ -27,6 +27,7 @@ export async function personalTurn(item, owner, input, signal, delta, runTools) 
         )
       : await providerTurn(config, messages, {
           signal: limit,
+          maxOutput: input.mode === 'story' ? Math.min(config.maxOutputTokens || 1200, 1200) : undefined,
           picture: input.picture,
           delta: chunk ? (text) => {
             chunk(text)

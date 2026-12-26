@@ -3,6 +3,7 @@ import { imageUrl, myPreferences, temporary, readingScope, card } from '../shell
 import { options } from '../shell/runtime/theme'
 import { changeTaste } from '../shell/runtime/actions'
 import { reportPosition, latestPosition } from '../shell/runtime/positions'
+import { observe } from './public/readingStudy'
 
 export function useReaderPictures(row, end, complete, peek, covered) {
   const once = ref(false)
@@ -100,7 +101,10 @@ export function useReaderPictures(row, end, complete, peek, covered) {
   watch([finished, qualified], ([done, read]) => {
     if (!done || !read || !learning()) return
     const { id, version } = row.value
-    if (card(id)?.version !== version || myPreferences.value.trail?.some((e) => e.version === version)) return
+    const work = card(id)
+    if (work?.version !== version) return
+    if (work.chapters[0]?.id === row.value.chapter) observe({ firstChapter: 1 })
+    if (myPreferences.value.trail?.some((e) => e.version === version)) return
     void changeTaste({ taste: { id, version, choice: 'read' } })
   })
   watch(

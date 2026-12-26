@@ -7,6 +7,7 @@ import { readWorkPackage } from '@pinax/core/contracts/communityPublication'
 import { exportCard, exportLorebook, importTavern } from '@pinax/core/contracts/communityTavern'
 import { readCommunityCard } from '../../shared/readCommunityCard.js'
 import { arrangeIssue, turnIssue } from '../readingPicks.mjs'
+import { storyIdeas } from '../storyIdeas.mjs'
 import { sampler } from '../sampler.mjs'
 import { sample as stories } from '../sample.mjs'
 import { readingMoments } from '../../src/services/community/readingMoments.js'
@@ -752,6 +753,23 @@ async function readerDiscovery(api, reader, owner, writer) {
   await read()
   await api(reader, 'preferences', { clear: true })
   assert.equal(horse(await home()).score, 0)
+  const familyStory = { id: 'table', version: 'table-1' }
+  const adjustFamily = (choice) => api(reader, 'preferences', { taste: { ...familyStory, choice } })
+  const serials = (view) =>
+    arrangeIssue(view.feed.filter((w) => ['tomorrow', 'ascension', 'table'].includes(w.id)))
+  const firstBatch = serials(await home()).map((w) => w.id)
+  await adjustFamily('more')
+  const personal = await home()
+  const ranked = serials(personal)
+  assert.equal(ranked[0].id, 'ascension')
+  assert.match(ranked[0].reason, /我爸回了条差评.+第一人称/u)
+  assert(storyIdeas(personal.feed, personal.preferences).cues.some((c) => c.name === '第一人称'))
+  await adjustFamily('less')
+  const fewer = serials(await home())
+  assert.deepEqual(fewer.map((w) => w.id), firstBatch.filter((id) => id !== familyStory.id))
+  assert(fewer.every((w) => w.score >= 0))
+  await adjustFamily('undo')
+  assert.deepEqual(serials(await home()).map((w) => w.id), firstBatch)
   const feed = (await home()).feed
   assert.equal(coins(feed).plot.paragraph, 3)
   assert.match(coins(feed).quotation, /多比付了三个纳特/u)

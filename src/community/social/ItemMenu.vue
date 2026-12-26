@@ -7,6 +7,7 @@ import { ui, notice } from '../shell/runtime/navigation'
 import { changeTaste, follow, react, send, write, signedIn } from '../shell/runtime/actions'
 import { preview, temporary, data, card, me, following, reacted } from '../shell/runtime/scope'
 import { api } from '../shell/runtime/session'
+import { observe } from '../reading/public/readingStudy'
 const { item } = defineProps({ item: Object, tasteOnly: Boolean })
 const router = useRouter()
 const mode = ref(''),
@@ -20,7 +21,10 @@ async function block(type, id) {
 }
 async function adjust(choice) {
   const { id, version } = item
-  if (await changeTaste({ taste: { id, version, choice } }, '已调整推荐，可在偏好里撤销')) close()
+  if (await changeTaste({ taste: { id, version, choice } }, '已调整推荐，可在偏好里撤销')) {
+    observe({ [choice]: 1 })
+    close()
+  }
 }
 async function report() {
   if (await send('/report', { id: item.id, reason: reason.value }, '已提交举报')) close()

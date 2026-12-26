@@ -14,35 +14,32 @@ import { storyIdeas } from '../../../community/storyIdeas.mjs'
 
 const Tonight = defineAsyncComponent(() => import('./Tonight.vue'))
 const composing = ref(false)
-const ideas = computed(() => storyIdeas(data.value.feed, myPreferences.value))
+const suggestions = computed(() => storyIdeas(data.value.feed, myPreferences.value))
 
 const props = defineProps({ items: Array, current: Object, limit: Number })
 const offset = ref(0)
 const front = computed(() => {
   const pool = props.items.length ? props.items : props.current ? [props.current] : []
-  return turnIssue(pool, offset.value, props.limit)
-    .map((work, i) => {
-      const pick = selection(work)
-      const { link, action } = startReading(work)
-      const origin = work.fandoms.join(' × ') || (work.id !== work.world ? work.worldTitle : '')
-      const credit = work.ai !== 'human' ? authorship[work.ai] : ''
-      const category =
-        pick?.category || (work.kind === 'world' ? (work.complete ? '完结' : '连载') : kinds[work.kind])
-      return {
-        work,
-        action,
-        link: { ...link, state: { issueLead: i === 0 && work !== props.current } },
-        image:
-          i === 0
-            ? work.cover || pick?.image || work.thumbnail
-            : work.thumbnail || work.cover || pick?.image,
-        byline: i
-          ? origin || (work.sample && work.ai === 'human' ? work.author : category)
-          : [!pick?.premiere && work.author, origin || category, credit].filter(Boolean).join(' · '),
-        credit,
-        quote: pick?.quote || work.excerpt,
-      }
-    })
+  return turnIssue(pool, offset.value, props.limit).map((work, i) => {
+    const pick = selection(work)
+    const { link, action } = startReading(work)
+    const origin = work.fandoms.join(' × ') || (work.id !== work.world ? work.worldTitle : '')
+    const credit = work.ai !== 'human' ? authorship[work.ai] : ''
+    const category =
+      pick?.category || (work.kind === 'world' ? (work.complete ? '完结' : '连载') : kinds[work.kind])
+    return {
+      work,
+      action,
+      link: { ...link, state: { issueLead: i === 0 && work !== props.current } },
+      image:
+        i === 0 ? work.cover || pick?.image || work.thumbnail : work.thumbnail || work.cover || pick?.image,
+      byline: i
+        ? origin || (work.sample && work.ai === 'human' ? work.author : category)
+        : [!pick?.premiere && work.author, origin || category, credit].filter(Boolean).join(' · '),
+      credit,
+      quote: pick?.quote || work.excerpt,
+    }
+  })
 })
 const lead = computed(() => front.value[0])
 const resume = computed(
@@ -96,9 +93,9 @@ onMounted(issueVisit)
       ><InkIcon name="caret-right" />
     </router-link>
     <template v-if="!temporary && !myPreferences.hideGenerated">
-      <Tonight v-if="composing" :ideas="ideas" :key="sessionScope()" @close="composing = false" />
+      <Tonight v-if="composing" v-bind="suggestions" :key="sessionScope()" @close="composing = false" />
       <button v-else class="tonight" @click="composing = true">
-        <b>{{ ideas[0]?.text || '今晚想读什么？' }}</b>
+        <b>{{ suggestions.ideas[0]?.text || '今晚想读什么？' }}</b>
         <span>定制短篇</span>
         <InkIcon name="arrow-up-right" />
       </button>
@@ -108,22 +105,26 @@ onMounted(issueVisit)
         <h2>
           {{ rest.slice(0, 3).every(({ work }) => work.chapters.length === 1) ? '短篇精选' : '选读作品' }}
         </h2>
-        <button @click="rotate"><InkIcon name="arrows-clockwise" />{{ rest.length > 3 ? '换一批' : '换一篇' }}</button>
+        <button @click="rotate">
+          <InkIcon name="arrows-clockwise" />{{ rest.length > 3 ? '换一批' : '换一篇' }}
+        </button>
       </header>
       <div class="picks">
-        <router-link
-          v-for="{ work, image, link, byline, credit } of rest.slice(0, 3)"
-          :key="work.id"
-          :to="link"
-          :aria-label="'读《' + work.title + '》'"
-        >
-          <BookCover :source="image" :title="work.title" />
-          <b>{{ work.title }}</b>
-          <small>
-            <span>{{ byline }}</span>
-            <span v-if="credit">{{ credit }}</span>
-          </small>
-        </router-link>
+        <div v-for="{ work, image, link, byline, credit } of rest.slice(0, 3)" :key="work.id" class="pick">
+          <router-link :to="link" :aria-label="'读《' + work.title + '》'">
+            <BookCover :source="image" :title="work.title" />
+            <b>{{ work.title }}</b>
+          </router-link>
+          <div class="signature">
+            <small>
+              <span>{{ byline }}</span>
+              <span v-if="credit">{{ credit }}</span>
+            </small>
+            <button v-if="!temporary" :aria-label="'更多关于《' + work.title + '》'" @click="menu(work)">
+              <InkIcon name="dots-three" />
+            </button>
+          </div>
+        </div>
       </div>
     </template>
     <header v-if="rest.length > 3">
@@ -152,7 +153,7 @@ onMounted(issueVisit)
   background: var(--bg-secondary);
 }
 .feature-main {
-  overflow:hidden;
+  overflow: hidden;
   display: flex;
   align-items: flex-end;
   position: relative;
@@ -175,9 +176,11 @@ onMounted(issueVisit)
   object-position: center 97%;
 }
 .feature-main:has(img[data-print^='classic-'])::after {
-  background:linear-gradient(180deg,#111218c0,transparent 34%,#1d191762 50%,#141211dc 88%, #121212eb);
+  background: linear-gradient(180deg, #111218c0, transparent 34%, #1d191762 50%, #141211dc 88%, #121212eb);
 }
-.feature-main:has(img:is([data-print='tomorrow.webp'], [data-print='ascension.webp'], [data-print='table.webp'])) {
+.feature-main:has(
+  img:is([data-print='tomorrow.webp'], [data-print='ascension.webp'], [data-print='table.webp'])
+) {
   padding-top: calc(clamp(196px, 57vw, 262px) + var(--safe-top));
 }
 .feature-main:has(img[data-print='tomorrow.webp'])::after {
@@ -187,7 +190,9 @@ onMounted(issueVisit)
   background: linear-gradient(#260d068f, transparent 22% 45%, #341608bb 73%, #210d04ed);
 }
 .feature-main:has(img[data-print='ascension.webp'])::after {
-  background: linear-gradient(#25160795, transparent 24% 42%, #1a191cba 72%, #19191aea);
+  background:
+    linear-gradient(#251607b5, transparent 24% 42%, #1a191cba 72%, #19191aea),
+    radial-gradient(ellipse 82% 29% at left 61%, #211a1694, transparent);
 }
 .feature-main img[src$='/winter.webp'] {
   object-position: 14% 50%;
@@ -211,6 +216,9 @@ onMounted(issueVisit)
 }
 .intro {
   min-width: 0;
+}
+.feature-main:has(img) .intro :is(h1, p, small) {
+  text-shadow: 0 1px 4px #1116;
 }
 .intro small {
   font-size: 12px;
@@ -338,6 +346,11 @@ header svg {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.why span {
+  white-space: normal;
+  text-wrap: pretty;
+  padding-block: 8px;
+}
 .resume b {
   font-size: 15px;
   font-weight: 550;
@@ -380,38 +393,51 @@ header svg {
   width: 15px;
   height: 15px;
 }
+.pick {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+}
 .picks a {
   display: grid;
-  grid-template-rows: auto 1fr auto;
+  grid-template-rows: auto auto;
   align-items: start;
   min-width: 0;
 }
 .picks b {
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
   margin-top: 9px;
   text-wrap: balance;
   overflow-wrap: anywhere;
-  font-size: 14px;
+  font-size: clamp(13px, 3.34vw, 14px);
   line-height: 1.5;
   font-weight: 560;
 }
-.picks small span:first-child {
+.signature {
+  display: flex;
+  margin-top: auto;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2px;
+  min-height: 42px;
+}
+.signature button {
+  width: 40px;
+  min-height: 42px;
+  flex: none;
+  margin-right: -9px;
+  color: var(--text-secondary);
+}
+.signature span {
+  display: block;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.picks small {
-  display: flex;
-  column-gap: 4px;
+.signature small {
+  align-self: flex-start;
+  padding-top: 4px;
   min-width: 0;
-  margin-top: 3px;
-  font-size: 12px;
-}
-.picks small span + span {
-  white-space: nowrap;
+  font: 12px/1.45 var(--font-interface);
 }
 .passage {
   position: relative;

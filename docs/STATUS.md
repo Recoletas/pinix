@@ -4,6 +4,8 @@
 
 ## 当前基线
 
+- 2026-12-26 · [选读与定制](plan/pinix-reading-world-plan-20261224.md#reading-choice-result)　`feat/reading-private-world` 基于 `2e4f771`。同一组七篇作品对照了读完、多看、少看、暂停和撤销。定制只发送确认的文字，结果可私存。[手机实屏](screenshots/pinix-reading-choice-20261226.pdf)　首次读者试用、次日回访和两款 Flash 对读尚未实测。
+
 - 2026-12-26 · [模型分工与按书确认](plan/pinix-reading-world-plan-20261224.md#personal-api-result)　`feat/reading-private-world` 基于 `05531ab`。设置管理个人连接与任务。阅读器只发送核对过的选段，回执与纪事在本机书库按身份保存。[验收路径](community-development.md#study-checks)
 
 - 2026-12-26 · [本机书与随文对读](plan/pinix-reading-world-plan-20261224.md#private-reading-result)　`feat/reading-private-world` 从 `5552a797fd83` 开出。阅读、世界、写作共用原句回读，新增作者开场与三篇当代试读。已读范围与整理记录留在原书库。[验收路径](community-development.md#private-checks)　[手机实屏](screenshots/pinix-private-world-20261226.pdf)

@@ -12,6 +12,7 @@ import {
 } from 'vue'
 import { useRoute } from 'vue-router'
 import { showConfirmDialog } from 'vant'
+import { observe } from './public/readingStudy'
 import { applyTheme, options } from '../shell/runtime/theme'
 import { back, notice } from '../shell/runtime/navigation'
 import { useAssistantBack } from '../shell/runtime/usePageViewport'
@@ -301,7 +302,10 @@ onMounted(async () => {
     if (fromWorld) {
       window.history.replaceState({ ...window.history.state, bookWorld: null }, '')
       await showWorld()
-    } else if (!located) reading.dwell()
+    } else if (!located) {
+      if (opened.info.generatedBy && opened.info.ranges?.length) observe({ reopened: 1 })
+      reading.dwell()
+    }
   } catch (e) {
     problem.value = e.message
   }

@@ -37,8 +37,7 @@ export function editorialOrder(work) {
 
 // Retain links, saves and explicit searches for fixtures. Reader publications
 // keep the preference of the person browsing, independent of their AI labels.
-export const inCatalogue = (work) =>
-  !work.sample || work.ai !== 'generated' || !!selection(work)?.premiere
+export const inCatalogue = (work) => !work.sample || work.ai !== 'generated' || !!selection(work)?.premiere
 
 // Separate discovery, other entries from the same world and rereads.
 // Within discovery, give another author a chance before repeating one.
@@ -82,7 +81,13 @@ export function arrangeIssue(feed, temporary = false) {
     const head = first.slice(0, 4)
     const allFamiliar = head.every((w) => score(w) > 0)
     const allSamples = head.every((w) => w.sample)
-    const index = first.findIndex((w) => (!allFamiliar || score(w) === 0) && (!allSamples || !w.sample))
+    // A small library may have only editorial works, or only familiar
+    // subjects. Do not lose the other kind of discovery in that case.
+    let index = first.findIndex((w) => (!allFamiliar || score(w) === 0) && (!allSamples || !w.sample))
+    if (index < 0 && allFamiliar && allSamples) {
+      index = first.findIndex((w) => score(w) === 0)
+      if (index < 0) index = first.findIndex((w) => !w.sample)
+    }
     if (index >= 4) first.splice(3, 0, ...first.splice(index, 1))
   }
   return first.concat(related, reread, lowered)

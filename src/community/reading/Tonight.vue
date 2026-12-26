@@ -9,19 +9,34 @@ import { useAssistantBack } from '../shell/runtime/usePageViewport'
 import InkIcon from '../shell/ui/InkIcon.vue'
 import Sheet from '../shell/ui/Sheet.vue'
 import AssistantModels from '../studio/public/AssistantModels.vue'
+import { observe } from './public/readingStudy'
 
-const props = defineProps({ ideas: Array })
+const props = defineProps({ ideas: Array, cues: Array })
 const emit = defineEmits(['close'])
 // Snapshot on opening so a feed refresh cannot overwrite the reader's edits.
-const choices = props.ideas.length ? props.ideas : [
-  { text: '末班船开走后，有人从售票窗下递进两枚湿硬币。' },
-  { text: '奶奶上山采茶，把我托付给一只从来不肯进屋的猫。' },
-  { text: '这次同学聚会，全班唯独没请当年的老师。地点却定在了她家。' },
-]
+const choices = props.ideas.length
+  ? props.ideas
+  : [
+      { text: '末班船开走后，有人从售票窗下递进两枚湿硬币。' },
+      { text: '奶奶上山采茶，把我托付给一只从来不肯进屋的猫。' },
+      { text: '这次同学聚会，全班唯独没请当年的老师。地点却定在了她家。' },
+    ]
 const hint = ref(choices[0].text)
-const idea = computed(() => choices.find(choice => choice.text === hint.value))
+// The field is the entire request. Removing a line also unchecks its cue.
+const lines = computed(() => hint.value.split('\n'))
+const idea = computed(() => {
+  if (lines.value.slice(1).some((line) => !props.cues.some((cue) => cue.text === line))) return
+  return choices.find((choice) => choice.text === lines.value[0])
+})
+const opening = computed(() => (idea.value?.prompt ? undefined : idea.value?.text))
+function toggle(text) {
+  const index = lines.value.indexOf(text)
+  if (index < 0) hint.value += (hint.value ? '\n' : '') + text
+  else hint.value = lines.value.filter((_, i) => i !== index).join('\n')
+}
 function another() {
-  hint.value = choices[(choices.indexOf(idea.value) + 1) % choices.length].text
+  const start = choices[(choices.indexOf(idea.value) + 1) % choices.length].text
+  hint.value = [start, ...lines.value.slice(1)].join('\n')
 }
 const form = ref()
 const menu = ref(false)
@@ -54,13 +69,22 @@ function stopLoop(text) {
   session.error = '同一句话连续出现多次，已停止生成。换个开头试试。'
   return true
 }
-watch(() => session.partial, (text) => stopLoop(text.slice(-320)))
+watch(
+  () => session.partial,
+  (text) => stopLoop(text.slice(-320)),
+)
 
 async function generate() {
   if (login.value) return session.prepare()
-  const result = await session.exchange({ kind: 'story', mode: 'story', instruction: hint.value.trim() })
+  const start = opening.value
+  const result = await session.exchange({
+    kind: 'story',
+    mode: 'story',
+    instruction: hint.value.trim(),
+    ...(start && { keepOpening: true }),
+  })
   if (!result || storage.signal.aborted || stopLoop(result.text)) return
-  const { title, paragraphs } = storyContent(result.text)
+  const { title, paragraphs } = storyContent(result.text, start)
   if (!paragraphs.length || hint.value.includes(paragraphs.join(''))) {
     session.error = '没有写出新的正文。试试加一句你想看的情节。'
     return
@@ -71,6 +95,7 @@ async function generate() {
     model: result.model,
     tokens: result.tokens,
   }
+  observe({ generated: 1 })
   saved.value = ''
 }
 
@@ -83,6 +108,8 @@ async function keep() {
     const content = [title, 'AI 创作 · ' + model, ...paragraphs].join('\n')
     const file = new File([content], title + '.txt', { type: 'text/plain' })
     const book = await importDeviceBook(file, 'utf-8', { signal: storage.signal, generatedBy: model })
+    if (storage.signal.aborted) return
+    observe({ kept: 1 })
     saved.value = devicePath(book.id)
   } catch (error) {
     if (!storage.signal.aborted) session.error = error.message
@@ -96,22 +123,34 @@ async function keep() {
   <section ref="form" class="tonight-form" aria-label="定制短篇">
     <header>
       <h2>今晚想读什么？</h2>
-      <button v-if="!session.sending && idea && !story" class="another" @click="another">
-        换个开头
-      </button>
+      <button v-if="!session.sending && idea && !story" class="another" @click="another">换个开头</button>
       <button aria-label="关闭定制短篇" :disabled="saving" @click="emit('close')">
         <InkIcon name="x" />
       </button>
     </header>
     <form @submit.prevent="generate">
-      <small v-if="idea?.topic">灵感来自《{{idea.title}}》 · {{idea.topic}}</small>
+      <small v-if="idea?.topic">灵感来自《{{ idea.title }}》 · {{ idea.topic }}</small>
       <textarea
-        rows="3"
+        :rows="Math.min(6, 2 + lines.length)"
         aria-label="故事要求"
         v-model="hint"
         maxlength="500"
         :disabled="session.sending || saving"
       />
+      <div v-if="cues.length && !story" class="cues">
+        <button
+          v-for="cue in cues"
+          :key="cue.name"
+          type="button"
+          :aria-pressed="lines.includes(cue.text)"
+          :disabled="
+            session.sending || (!lines.includes(cue.text) && hint.length + cue.text.length + 1 > 500)
+          "
+          @click="toggle(cue.text)"
+        >
+          <InkIcon :name="lines.includes(cue.text) ? 'check' : 'plus'" />{{ cue.name }}
+        </button>
+      </div>
       <div class="row">
         <div class="model">
           <button type="button" aria-label="选择模型" :disabled="session.sending" @click="menu = true">
@@ -145,7 +184,9 @@ async function keep() {
         autocomplete="off"
       />
       <small v-if="!model && !session.preparing">选择模型或添加个人 API</small>
-      <small v-else-if="!session.sending">仅发送上面的要求，不会发布。</small>
+      <small v-else-if="!session.sending">{{
+        opening ? '保留第一行，只发送上面的内容。' : '仅发送上面的要求，不会发布。'
+      }}</small>
       <p role="alert" v-if="session.error">{{ session.error }}</p>
     </form>
     <article
@@ -205,6 +246,8 @@ header button:last-child {
 }
 .tonight-form textarea {
   min-height: 90px;
+  field-sizing: content;
+  max-height: 32dvh;
   margin-top: 7px;
   resize: none;
   padding: 12px 14px;
@@ -213,6 +256,26 @@ header button:last-child {
   background: var(--surface-workbench-input);
   border: 1px solid var(--hairline-soft);
   color: var(--text-primary);
+}
+.cues {
+  display: flex;
+  gap: 2px 14px;
+  flex-wrap: wrap;
+  margin-bottom: 4px;
+}
+.cues button {
+  color: var(--text-secondary);
+  font-size: 13px;
+  min-height: 42px;
+  gap: 4px;
+}
+.cues button[aria-pressed='true'] {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+.cues svg {
+  width: 14px;
+  height: 14px;
 }
 .row {
   margin-bottom: 8px;

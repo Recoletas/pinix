@@ -5,7 +5,7 @@ import { record, study, observing } from './readingStudy'
   <section class="section stack" v-if="record || $route.query.study === '1'">
     <h3>试读记录</h3>
     <small
-      >仅在这台设备汇总选读、接读和章节阅读次数，不记录书名或正文，不上传。临时阅读或暂停学习时停止统计。</small
+      >本机汇总阅读、偏好操作和定制短篇次数，不记录书名或正文，不上传。临时阅读或暂停学习时停止统计。</small
     >
     <button v-if="!record" class="subtle" @click="study(true)">开始本机试读记录</button>
     <template v-else>
@@ -17,6 +17,10 @@ import { record, study, observing } from './readingStudy'
         <dd>{{ record.first == null ? '—' : record.first + ' 秒' }}</dd>
         <dt>到达章末 / 打开</dt>
         <dd>{{ record.ends || 0 }} / {{ record.opens || 0 }}</dd>
+        <dt>读完首章且读过中段</dt>
+        <dd>{{ record.firstChapter || 0 }} 次</dd>
+        <dt>主动多看 / 少看</dt>
+        <dd>{{ record.more || 0 }} / {{ record.less || 0 }}</dd>
         <dt>读至章末的前台时间</dt>
         <dd>{{ record.seconds || 0 }} 秒</dd>
         <dt>章末有接读 / 接读打开</dt>
@@ -27,6 +31,10 @@ import { record, study, observing } from './readingStudy'
         <dd>{{ record.liked || 0 }} / {{ record.rated || 0 }}</dd>
         <dt>重读收藏 / 追更</dt>
         <dd>{{ record.saved || 0 }} / {{ record.updated || 0 }}</dd>
+        <dt>生成短篇 / 保留</dt>
+        <dd>{{ record.generated || 0 }} / {{ record.kept || 0 }}</dd>
+        <dt>再次打开已读短篇</dt>
+        <dd>{{ record.reopened || 0 }} 次</dd>
         <dt>次日回访</dt>
         <dd>{{ record.returned ? '有' : '—' }}</dd>
       </dl>

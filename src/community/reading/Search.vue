@@ -9,7 +9,7 @@ import { isCentral } from '../../../community/discovery.mjs'
 import { matchesFandom, isVisual } from '../../../community/fandoms.mjs'
 import { kinds, tagList } from '../../../community/content.mjs'
 import { directory, circleTerms, inCircles, fandomFeed } from '../world/public/fandomDirectory'
-import { searchTabs, libraryTabs, searchTab } from './public/readingChannels'
+import { searchTabs, libraryTabs, searchTab, classicalSelection } from './public/readingChannels'
 import FandomDirectory from '../world/public/FandomDirectory.vue'
 import ReaderTopics from './ReaderTopics.vue'
 import Feature from './public/Feature.vue'
@@ -112,6 +112,8 @@ const results = computed(() => {
   const rows = all.value.filter(matches)
   if (worldsOnly) return rows.filter((w) => w.kind === 'world')
   switch (tab.value) {
+    case '古典选读':
+      return rows.filter(classicalSelection)
     case '原创':
       return rows.filter((w) => w.kind === 'world' && !w.fandoms?.length)
     case '完结':

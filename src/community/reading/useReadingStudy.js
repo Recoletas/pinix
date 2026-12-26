@@ -1,6 +1,8 @@
 import { computed, onScopeDispose, ref, shallowRef, watch } from 'vue'
 import { deviceShelf } from '../../services/reading/deviceBooks'
 import {
+  checkPlan,
+  checkOriginals,
   crossedChapter,
   destination,
   reserve,
@@ -8,7 +10,9 @@ import {
   studyPlan,
   studyRequest,
 } from '../../services/reading/readingStudy'
+import { deltaVersion } from '../../services/reading/worldDelta'
 import { useWritingModels, readingSession } from '../studio/public/useWritingModels'
+import { activeIn } from '../../platform/network/personalProvider'
 import { sessionScope } from '../shell/runtime/scope'
 
 // Only the current reading session may exercise a grant. Receipts and evidence
@@ -22,7 +26,12 @@ export function useReadingStudy(info, text) {
   const reply = shallowRef()
   const consent = computed(() => {
     const auth = state.value?.auto
-    if (auth && auth.target === target.value && auth.session === readingSession.value) return auth
+    if (
+      auth?.version === deltaVersion &&
+      auth.target === target.value &&
+      auth.session === readingSession.value
+    )
+      return auth
     return null
   })
   let active, closed
@@ -34,7 +43,7 @@ export function useReadingStudy(info, text) {
     () => {
       if (busy.value === 'auto') stop()
     },
-    { flush: 'sync' }
+    { flush: 'sync' },
   )
   async function update(change) {
     const book = info.value
@@ -60,7 +69,7 @@ export function useReadingStudy(info, text) {
           warning.value = e.message
         })
     },
-    { flush: 'sync' }
+    { flush: 'sync' },
   )
   watch(
     [target, () => destination(models.current('reading'))],
@@ -68,14 +77,14 @@ export function useReadingStudy(info, text) {
       stop()
       reply.value = null
     },
-    { flush: 'sync' }
+    { flush: 'sync' },
   )
   onScopeDispose(() => {
     closed = true
     stop()
   })
 
-  async function authorize(chapters, tokens) {
+  async function authorize(chapters, tokens, roster = false) {
     if (!chapters) stop()
     warning.value = ''
     try {
@@ -84,7 +93,15 @@ export function useReadingStudy(info, text) {
       const session = readingSession.value
       await update((s) => {
         if (chapters && selected && selected === target.value && session === readingSession.value)
-          s.auto = { id: crypto.randomUUID(), session, target: selected, chapters, tokens }
+          s.auto = {
+            id: crypto.randomUUID(),
+            session,
+            target: selected,
+            chapters,
+            tokens,
+            roster,
+            version: deltaVersion,
+          }
         else delete s.auto
       })
     } catch (e) {
@@ -103,12 +120,14 @@ export function useReadingStudy(info, text) {
     busy.value = plan.automatic ? 'auto' : 'manual'
     warning.value = ''
     reply.value = null
-    let reserved = false,
+    let result,
+      reserved = false,
       sent = false
     try {
       if (plan.target !== destination(item) || owner !== plan.owner)
         throw Error('模型或账号已变更，请重新确认。')
       if (!navigator.onLine) throw Error('设备离线，本次没有发送。')
+      await checkOriginals(text.value, plan, signal)
       const request = await studyRequest(owner, item, plan, signal)
       await deviceShelf.study(book, owner, (s, b) => {
         signal.throwIfAborted()
@@ -116,11 +135,16 @@ export function useReadingStudy(info, text) {
       })
       reserved = true
       signal.throwIfAborted()
+      if (!activeIn(owner, item.personal)) throw Error('连接已变更，请重新预览。')
       sent = true
-      const result = await request()
+      result = await request()
       signal.throwIfAborted()
-      const saved = await deviceShelf.study(book, owner, (s) => {
+      await checkOriginals(text.value, plan, signal)
+      signal.throwIfAborted()
+      if (!activeIn(owner, item.personal)) throw Error('连接已变更，本次结果未写入。')
+      const saved = await deviceShelf.study(book, owner, (s, b) => {
         signal.throwIfAborted()
+        checkPlan(s, b, plan)
         if (s.pending?.id !== id) throw Error('本次整理已停止。')
         settle(s, id, plan, result)
       })
@@ -128,16 +152,20 @@ export function useReadingStudy(info, text) {
       if (closed || owner !== sessionScope() || signal.aborted) return
       state.value = saved
       if (!plan.automatic) reply.value = { ...result, end: plan.end, question: plan.question }
-      if (!result.items.length)
+      if (plan.delta) {
+        if (result.rejected) warning.value = '部分原句或对象未通过核对，相应片段可以重新整理。'
+        else if (!result.changes.length) warning.value = '已核对，没有新变化。'
+      } else if (!result.items.length)
         warning.value = plan.question ? '没有找到可核对的原句。' : '没有核对到原句，未写入世界。'
       if (result.usage?.totalTokens == null) warning.value += ' 供应商未报告用量。'
+      if (plan.delta && saved.world?.changes.some((c) => c.id.startsWith(id + '/'))) return id
     } catch (e) {
       if (!closed && owner === sessionScope()) warning.value = signal.aborted ? '已停止。' : e.message
       try {
         if (reserved || plan.automatic) {
           const saved = await deviceShelf.study(book, owner, (s) => {
             if (s.pending?.id === id) {
-              if (sent) settle(s, id, plan)
+              if (sent) settle(s, id, plan, { usage: result?.usage || e.usage, reported: result?.reported })
               else delete s.pending
             }
             if (s.auto && s.auto.id === plan.automatic) delete s.auto

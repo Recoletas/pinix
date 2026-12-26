@@ -6,16 +6,23 @@ import {
   modelConfig,
   providerUrls,
   readKey,
-  memoryOnly,
+  browserKeys,
 } from '../../../platform/network/personalProvider'
-import { listProviderModels, testProvider } from '../../../services/writing/providerClient'
+import {
+  worldMode,
+  deltaVersion,
+  deltaPrompt,
+  probeLine,
+  verifyProbe,
+} from '../../../services/reading/worldDelta'
+import { listProviderModels, testProvider, providerTurn } from '../../../services/writing/providerClient'
 import { sessionScope } from '../../shell/runtime/scope'
 import InkIcon from '../../shell/ui/InkIcon.vue'
 
 const props = defineProps({ models: Object, provider: Object, task: String, focus: String })
 const emit = defineEmits(['saved', 'removed'])
 const owner = sessionScope()
-const existing = props.provider?.id ? props.provider : null
+let existing = props.provider?.id ? props.provider : null
 const blank = (model = '') => ({ id: crypto.randomUUID(), model, name: '', favorite: true })
 const form = reactive(
   existing
@@ -26,13 +33,13 @@ const form = reactive(
         baseUrl: '',
         api: chatApi,
         models: [blank()],
-      }
+      },
 )
 const selected = ref(
   Math.max(
     0,
-    form.models.findIndex((m) => (props.focus || props.models.selected?.id)?.endsWith(':' + m.id))
-  )
+    form.models.findIndex((m) => (props.focus || props.models.selected?.id)?.endsWith(':' + m.id)),
+  ),
 )
 const active = computed(() => form.models[selected.value])
 const key = ref(''),
@@ -44,7 +51,7 @@ const confirm = ref(''),
   catalog = ref([]),
   search = ref('')
 const matches = computed(() =>
-  catalog.value.filter((id) => id.toLowerCase().includes(search.value.trim().toLowerCase()))
+  catalog.value.filter((id) => id.toLowerCase().includes(search.value.trim().toLowerCase())),
 )
 const endpoints = computed(() => {
   try {
@@ -62,6 +69,30 @@ const added = computed(() => new Map(form.models.map((m, i) => [m.model, i])))
 const selectedModel = computed(() => active.value.name || active.value.model)
 const verified = ref(new Set(form.models.filter((m) => m.tools).map((m) => m.model)))
 
+const trust = ref(!!existing?.remember)
+const promptTrust = ref(!existing?.remember)
+const worlds = ref(
+  new Map(form.models.filter((m) => m.world?.version === deltaVersion).map((m) => [m.model, { ...m.world }])),
+)
+const world = computed(() => worlds.value.get(active.value.model))
+const worldLabel = computed(
+  () => ({ tools: '工具', schema: '严格 JSON', quotes: '摘录原句' })[worldMode({ world: world.value })],
+)
+function invalidate() {
+  verified.value.clear()
+  worlds.value.clear()
+}
+watch(key, invalidate, { flush: 'sync' })
+watch(
+  () => form.remember,
+  (on) => {
+    if (!on) {
+      trust.value = false
+      promptTrust.value = true
+    }
+  },
+  { flush: 'sync' },
+)
 let controller,
   hadKey = false
 function preset(minimax) {
@@ -76,14 +107,16 @@ function preset(minimax) {
 watch(
   [() => form.api, () => form.baseUrl, () => form.exact],
   () => {
-    verified.value.clear()
+    invalidate()
+    trust.value = false
+    form.remember = false
     if (['MiniMax', 'DeepSeek'].includes(form.name)) form.name = ''
     key.value = ''
     search.value = ''
     catalog.value = []
     retained.value = !!existing && !changed.value && hadKey
   },
-  { flush: 'sync' }
+  { flush: 'sync' },
 )
 watch([form, selected, key], () => {
   result.value = issue.value = confirm.value = ''
@@ -138,8 +171,10 @@ async function run(action) {
   const timeout = AbortSignal.any([signal, AbortSignal.timeout(45000)])
   try {
     if (action === 'forget') {
-      await props.models.forgetKey(owner, existing)
-      verified.value.clear()
+      existing = await props.models.forgetKey(owner, existing)
+      form.authorization = existing.authorization
+      form.remember = false
+      invalidate()
       hadKey = retained.value = false
       key.value = ''
       confirm.value = ''
@@ -164,8 +199,38 @@ async function run(action) {
     if (action === 'save' || action === 'use') {
       if (action === 'use' && props.task === 'vision' && !active.value.vision)
         throw Error('请先确认此模型支持看图。')
-      const item = await props.models.saveProvider(owner, form, secret, selected.value, verified.value)
-      if (!signal.aborted && owner === sessionScope()) emit('saved', action === 'use' ? item : null)
+      if (browserKeys && form.remember && !trust.value) throw Error('请确认这是个人设备，或关闭记住密钥。')
+      const item = await props.models.saveProvider(
+        owner,
+        form,
+        key.value,
+        selected.value,
+        verified.value,
+        worlds.value,
+      )
+      if (!signal.aborted && owner === sessionScope())
+        emit('saved', action === 'use' ? item : null, item.personal.remember)
+    } else if (['tools', 'schema'].includes(action)) {
+      const { messages, tools, schema } = deltaPrompt([{ raw: probeLine }], [], action)
+      const reply = await providerTurn(config, messages, {
+        tools,
+        schema,
+        signal: timeout,
+        maxOutput: Math.min(2048, config.maxOutputTokens || 2048),
+      })
+      verifyProbe(reply, action)
+      worlds.value.set(config.model, {
+        ...world.value,
+        [action]: true,
+        version: deltaVersion,
+        mode: action,
+        reported: reply.model,
+      })
+      result.value =
+        worldLabel.value +
+        '已验证 · ' +
+        (reply.usage?.totalTokens != null ? reply.usage.totalTokens + ' tokens' : '用量未知') +
+        ' · 保存后生效'
     } else {
       if (action === 'tool') verified.value.delete(config.model)
       result.value = await testProvider(config, timeout, action === 'tool')
@@ -238,9 +303,23 @@ async function run(action) {
             :placeholder="retained ? '已保存，填入新密钥可更换' : '粘贴你的密钥'"
           />
         </label>
-        <small class="key-note">{{
-          memoryOnly ? '仅本页可用，刷新后需重新输入。' : '密钥仅保存在本机安全存储。'
-        }}</small>
+        <template v-if="browserKeys">
+          <label class="check"><input type="checkbox" v-model="form.remember" />在此浏览器记住密钥</label>
+          <label v-if="form.remember && promptTrust" class="check trust"
+            ><input
+              type="checkbox"
+              v-model="trust"
+            />这是我的个人设备，其他能使用此浏览器的人也可能调用此连接。</label
+          >
+          <small class="key-note">{{
+            form.remember
+              ? existing?.remember && retained
+                ? '已在此浏览器保存'
+                : '保存后仅在当前站点与账号可用'
+              : '仅本页可用，刷新后需重新输入。'
+          }}</small>
+        </template>
+        <small v-else class="key-note">密钥仅保存在本机安全存储。</small>
         <div class="model-label">
           <span>模型目录 · 常用 {{ count }}</span>
           <button type="button" v-if="!url || endpoints.models" @click="run('catalog')">
@@ -329,6 +408,40 @@ async function run(action) {
             {{ verified.has(active.model) ? '工具已验证 · 重测' : '测试工具调用' }}
           </button>
         </details>
+        <details :open="task === 'world'">
+          <summary>
+            世界整理<small>{{ worldLabel }}</small
+            ><InkIcon name="caret-down" />
+          </summary>
+          <small>只发送一句交票示例，核对原句和方向。每次验证请求一次，可能计费。</small>
+          <div class="world-probe">
+            <button type="button" @click="run('tools')">
+              {{ world?.tools ? '重测整理工具' : '验证整理工具' }}
+            </button>
+            <button v-if="form.api === chatApi" type="button" @click="run('schema')">
+              {{ world?.schema ? '重测严格 JSON' : '验证严格 JSON' }}
+            </button>
+          </div>
+          <div v-if="world" class="protocol">
+            <template
+              v-for="[mode, title] in [
+                ['tools', '工具'],
+                ['schema', '严格 JSON'],
+                ['quotes', '摘录原句'],
+              ]"
+              :key="mode"
+            >
+              <button
+                v-if="world[mode] || mode === 'quotes'"
+                type="button"
+                :aria-pressed="world.mode === mode"
+                @click="world.mode = mode"
+              >
+                {{ title }}
+              </button>
+            </template>
+          </div>
+        </details>
         <div v-if="existing" class="manage">
           <button v-if="retained" type="button" @click="confirm = 'forget'">忘记密钥</button>
           <button type="button" @click="confirm = 'delete'">删除供应商</button>
@@ -363,6 +476,26 @@ async function run(action) {
   </form>
 </template>
 <style scoped>
+.provider-form .trust {
+  align-items: flex-start;
+  line-height: 1.6;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+.trust input {
+  flex: none;
+  margin-top: 3px;
+}
+.world-probe {
+  display: flex;
+  gap: 12px;
+}
+.world-probe button {
+  flex: 1;
+  min-height: 44px;
+  padding: 0;
+  font-size: 14px;
+}
 .provider-form {
   display: flex;
   flex-direction: column;

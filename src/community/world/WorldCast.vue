@@ -1,6 +1,9 @@
 <script setup>
+import { ref } from 'vue'
 import InkIcon from '../shell/ui/InkIcon.vue'
+import { options } from '../shell/runtime/theme'
 defineProps({ cast: Array, graph: Boolean, brief: Boolean })
+const all = ref(false)
 defineEmits(['pick', 'chart'])
 </script>
 
@@ -13,9 +16,9 @@ defineEmits(['pick', 'chart'])
       </button>
     </div>
     <slot />
-    <div class="cast" :class="{ brief, solo: cast.length === 1 }">
+    <div class="cast" :class="{ brief, solo: cast.length === 1 || options.font >= 22 }">
       <button
-        v-for="{ entry, alias, names, bond } in cast"
+        v-for="{ entry, alias, names, bond } in brief && !all ? cast.slice(0, 2) : cast"
         :key="entry.id"
         class="role"
         @click="$emit('pick', entry.id)"
@@ -32,6 +35,9 @@ defineEmits(['pick', 'chart'])
         </small>
       </button>
     </div>
+    <button v-if="brief && cast.length > 2" class="all" :aria-expanded="all" @click="all = !all">
+      {{ all ? '收起' : '查看全部群像' }}<InkIcon :name="all ? 'caret-up' : 'caret-down'" />
+    </button>
   </section>
 </template>
 
@@ -69,22 +75,21 @@ h3 {
   gap: 10px 20px;
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
-.cast.brief:not(.solo) {
-  display: flex;
-  overflow-x: auto;
-  scrollbar-width: none;
-  scroll-snap-type: x proximity;
-  margin: 0 calc(-1 * var(--gutter));
-  padding-inline: var(--gutter);
-  scroll-padding-inline: var(--gutter);
+.all {
+  padding: 0;
+  min-height: 44px;
+  color: var(--text-secondary);
+  font-size: 14px;
+  gap: 6px;
+}
+.all svg {
+  width: 15px;
+  height: 15px;
 }
 .solo {
   grid-template-columns: minmax(0, 1fr);
 }
-.brief:not(.solo) .role {
-  flex: 0 0 clamp(160px, 52vw, 245px);
-  scroll-snap-align: start;
-}
+
 .role {
   flex-direction: column;
   justify-content: flex-start;
@@ -101,6 +106,7 @@ h3 {
   justify-content: space-between;
 }
 .role strong {
+  min-width: 0;
   font: 700 19px/1.45 var(--book-type);
 }
 .role strong span {
@@ -124,6 +130,7 @@ h3 {
 }
 @media (max-width: 350px) {
   .cast {
+    grid-template-columns: minmax(0, 1fr);
     gap: 9px;
   }
 }

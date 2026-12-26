@@ -7,6 +7,7 @@ export const options = reactive({
   leading: 1.85,
   bubbles: true,
   pure: false,
+  nameHints:false,
   ...JSON.parse(localStorage.getItem('pinix.reading') || '{}'),
 })
 export function saveOptions() {

@@ -21,7 +21,7 @@ import { atOffset, encodings } from '../../services/reading/textIndex'
 import { useBookWindow } from './useBookWindow'
 import { useReadingSpans, visibleSpan } from './useReadingSpans'
 import { useReadingStudy } from './useReadingStudy'
-import { markNames, tappedName, showSource } from './readingMarks'
+import { markNames, tappedName, showSource, clearNames } from './readingMarks'
 import BookNavigation from './BookNavigation.vue'
 import ReadingType from './public/ReadingType.vue'
 import Sheet from '../shell/ui/Sheet.vue'
@@ -90,6 +90,7 @@ const prefs = reactive({
   leading: options.leading,
   theme: '',
   headings: true,
+  nameHints:options.nameHints,
 })
 const offset = computed(() => position.value?.offset || 0)
 const progress = computed(() => percent(seek.value ?? offset.value, text.value?.length || 1))
@@ -173,7 +174,7 @@ function closedWorld() {
 }
 async function source(hit) {
   proof.value = hit
-  CSS.highlights?.delete('pinix-name')
+  clearNames()
   panel.value = ''
   await jump(hit.offset, true)
   showSource(plane.value, proof.value)
@@ -324,7 +325,7 @@ onBeforeUnmount(() => {
 })
 </script>
 <template>
-  <main class="reader game-page device-reader">
+  <main class="reader game-page device-reader" :class="{hinted:prefs.nameHints}">
     <header v-if="tools || problem" class="bar">
       <button aria-label="返回" @click="exit"><InkIcon name="caret-left" /></button>
       <button v-if="segmented" class="book-title spacer" aria-label="打开目录" @click="choose('chapters')">
@@ -479,6 +480,7 @@ onBeforeUnmount(() => {
           {{ name }}
         </button>
       </div>
+      <label v-if="!options.pure" class="row">提示人名<input type="checkbox" v-model="prefs.nameHints" /></label>
       <label v-if="text.chapters.length" class="row"
         >按章节阅读<input type="checkbox" v-model="prefs.headings"
       /></label>
@@ -511,7 +513,7 @@ onBeforeUnmount(() => {
   background-color: color-mix(in srgb, var(--text-primary) 15%, transparent);
   text-decoration: underline;
 }
-::highlight(pinix-name) {
+.hinted ::highlight(pinix-person) {
   text-decoration: underline dotted color-mix(in srgb, var(--text-secondary) 45%, transparent);
 }
 .book-encoding {

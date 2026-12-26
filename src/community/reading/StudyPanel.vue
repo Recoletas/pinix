@@ -11,6 +11,7 @@ import {
 } from 'vue'
 import { showConfirmDialog } from 'vant'
 import { studyPlan, destination, settle } from '../../services/reading/readingStudy'
+import { worldMode } from '../../services/reading/worldDelta'
 import { citedPeople, readNotes, visibleNotes } from '../../services/reading/studyEvidence'
 import { sessionScope } from '../shell/runtime/scope'
 import { options } from '../shell/runtime/theme'
@@ -31,7 +32,7 @@ const props = defineProps({
   ask: Boolean,
   focus: String,
 })
-const emit = defineEmits(['source'])
+const emit = defineEmits(['source', 'updated'])
 function showLine(line) {
   active.value = line.id
   emit('source', line)
@@ -49,6 +50,16 @@ const question = ref(props.ask && props.focus ? '「' + props.focus + '」在前
   tokens = ref(24000),
   issue = ref('')
 const plan = shallowRef()
+const roster = ref(false)
+const label = computed(
+  () => ({ tools: '工具整理', schema: '严格 JSON 整理', quotes: '摘录原句' })[worldMode(model.value)],
+)
+async function configure() {
+  const item = model.value
+  choosing.value = true
+  await nextTick()
+  picker.value?.configure(item.personal, item)
+}
 const input = ref()
 const lifetime = new AbortController()
 function askAgain() {
@@ -61,14 +72,15 @@ function askAgain() {
   nextTick(() => input.value?.focus())
 }
 const reply = computed(() =>
-  study.reply?.end === props.through && !!study.reply.question === props.ask ? study.reply : null
+  study.reply?.end === props.through && !!study.reply.question === props.ask ? study.reply : null,
 )
 const lines = shallowRef([])
 const graph = ref()
 const list = ref(false)
 let view = graphView()
 const cast = computed(
-  () => props.ask && !options.pure && reply.value?.layout === 'people' && citedPeople(lines.value, props.data)
+  () =>
+    props.ask && !options.pure && reply.value?.layout === 'people' && citedPeople(lines.value, props.data),
 )
 const sequence = computed(() => reply.value?.layout === 'timeline' && lines.value.length > 1)
 const caption = computed(() => {
@@ -84,7 +96,7 @@ function readPerson(id) {
 }
 const expanded = ref(false)
 const long = computed(
-  () => reply.value?.answer && (reply.value.answer.length > 48 || reply.value.answer.split('\n').length > 2)
+  () => reply.value?.answer && (reply.value.answer.length > 48 || reply.value.answer.split('\n').length > 2),
 )
 const active = ref('')
 const receipt = computed(() => study.state?.receipts.findLast((r) => r.end <= props.through))
@@ -92,7 +104,7 @@ const scope = computed(() => props.data.chapters.at(-1))
 const complete = computed(
   () =>
     scope.value &&
-    (props.text.chapters[Number(scope.value.id) + 1]?.offset ?? props.text.length) <= props.through
+    (props.text.chapters[Number(scope.value.id) + 1]?.offset ?? props.text.length) <= props.through,
 )
 const title = computed(() =>
   choosing.value
@@ -101,13 +113,13 @@ const title = computed(() =>
       ? '随读自动更新'
       : plan.value
         ? '确认发送'
-        : ''
+        : '',
 )
 const message = computed(() => issue.value || session.error || study.warning)
 const descriptions = computed(() => [...new Set(plan.value.sources.map((s) => s.title))])
 const count = ref(6)
 const notes = computed(() =>
-  visibleNotes((props.ask ? reply.value?.items : study.state?.notes) || [], props.through, props.data)
+  visibleNotes((props.ask ? reply.value?.items : study.state?.notes) || [], props.through, props.data),
 )
 const results = computed(() => notes.value.slice(-count.value))
 watch(
@@ -125,11 +137,11 @@ watch(
       if (current) issue.value = e.message
     }
   },
-  { immediate: true }
+  { immediate: true },
 )
 watch([sessionScope, () => destination(model.value)], () => {
   plan.value = null
-  setting.value = false
+  setting.value = roster.value = false
   issue.value = ''
 })
 watch(sessionScope, () => {
@@ -151,7 +163,7 @@ function back() {
   issue.value = ''
   return true
 }
-async function preview(redo = false) {
+async function preview(redo = false, excluded = []) {
   if (!model.value) {
     choosing.value = true
     return
@@ -168,15 +180,18 @@ async function preview(redo = false) {
       question: props.ask ? question.value.trim() : '',
       signal: lifetime.signal,
       redo,
+      excluded,
     })
     if (owner !== sessionScope() || destination(item) !== destination(model.value)) return
     if (!proposal) {
+      plan.value = null
       if (props.ask || redo) throw Error('选定范围没有可发送的原文。')
       issue.value = '已整理过这些片段'
       return
     }
-    plan.value = { ...proposal, owner }
+    plan.value = { ...proposal, owner, excluded }
   } catch (e) {
+    plan.value = null
     issue.value = e.message
   } finally {
     preparing.value = false
@@ -186,7 +201,8 @@ async function send() {
   const confirmed = plan.value
   plan.value = null
   expanded.value = false
-  await study.run(confirmed)
+  const batch = await study.run(confirmed)
+  if (batch) emit('updated', batch)
 }
 async function resume() {
   const id = study.state.pending.id
@@ -196,7 +212,7 @@ async function resume() {
     confirmButtonText: '结束记录',
   }).then(
     () => true,
-    () => false
+    () => false,
   )
   if (yes) await study.update((s) => settle(s, id, {}))
 }
@@ -211,7 +227,7 @@ async function authorize() {
     return
   }
   issue.value = ''
-  await study.authorize(chapters.value, tokens.value)
+  await study.authorize(chapters.value, tokens.value, roster.value)
   setting.value = false
 }
 defineExpose({ back, title })
@@ -227,6 +243,38 @@ defineExpose({ back, title })
         {{ plan.input.toLocaleString() }} tokens · 最多输出 {{ plan.output.toLocaleString() }}</small
       >
       <p v-if="plan.question">{{ plan.question }}</p>
+      <p v-else>{{ label }}{{ plan.delta ? ' · 核对身份、来往、地点与规则' : ' · 只保存逐字核对的原句' }}</p>
+      <details v-if="plan.cards?.length || plan.excluded.length">
+        <summary>
+          附上已确认名册 · {{ plan.cards.length }} 人 · 约 {{ plan.rosterCost }} tokens<InkIcon
+            name="caret-down"
+          />
+        </summary>
+        <small>只发下列姓名、称呼和身份。移除时会一并略去有同名的条目。</small>
+        <div class="row" v-for="card in plan.cards" :key="card.id">
+          <details class="spacer">
+            <summary>
+              {{ [card.name, ...card.aliases, card.identity].filter(Boolean).join(' · ')
+              }}<InkIcon name="caret-down" />
+            </summary>
+            <small>本机依据 · 不随名册发送</small>
+            <blockquote v-for="(source, i) in card.sources" :key="i">{{ source.quote }}</blockquote>
+          </details>
+          <button :disabled="preparing" @click="preview(plan.redo, [...plan.excluded, card.name])">
+            移除
+          </button>
+        </div>
+        <button
+          v-if="plan.cards.length > 1"
+          :disabled="preparing"
+          @click="preview(plan.redo, [...plan.excluded, ...plan.cards.map((c) => c.name)])"
+        >
+          本次不附名册
+        </button>
+        <button v-if="plan.excluded.length" :disabled="preparing" @click="preview(plan.redo)">
+          恢复名册
+        </button>
+      </details>
       <details>
         <summary>查看将发送的原文<InkIcon name="caret-down" /></summary>
         <blockquote v-for="s in plan.sources" :key="s.from">
@@ -236,7 +284,8 @@ defineExpose({ back, title })
       </details>
       <small class="to">{{ model.provider }} · {{ model.model }}<br />{{ model.personal.baseUrl }}</small>
       <div class="buttons">
-        <button @click="back">取消</button><button class="action" @click="send">确认发送</button>
+        <button @click="back">取消</button
+        ><button class="action" :disabled="preparing" @click="send">确认发送</button>
       </div>
     </template>
     <form v-else-if="setting" @submit.prevent="authorize">
@@ -245,6 +294,9 @@ defineExpose({ back, title })
       <p>
         仅本书。连续读到下一章时，自动发送上一章读过且未整理的原文，每次最多 5,000 字符。跳章和重读会跳过。
       </p>
+      <label v-if="worldMode(model) !== 'quotes'"
+        ><input type="checkbox" v-model="roster" />附已确认姓名、别名与身份（约 300 tokens 内）</label
+      >
       <label
         >每日最多几章<input type="number" inputmode="numeric" v-model.number="chapters" required min="1"
       /></label>
@@ -272,6 +324,10 @@ defineExpose({ back, title })
         <button class="model" @click="choosing = true">
           <span>{{ modelLabel(model) || '选择模型' }}</span
           ><small>{{ model?.provider || '个人 API' }}</small
+          ><InkIcon name="caret-right" />
+        </button>
+        <button v-if="!ask && model" class="mode" @click="configure">
+          {{ label }}<span>{{ worldMode(model) === 'quotes' ? '验证模型以整理关系' : '调整整理方式' }}</span
           ><InkIcon name="caret-right" />
         </button>
         <template v-if="ask">
@@ -476,7 +532,19 @@ summary {
 summary::-webkit-details-marker {
   display: none;
 }
-.study form input {
+.study .mode {
+  display: flex;
+  min-height: 44px;
+  font-size: 13px;
+  padding: 0;
+  gap: 6px;
+  width: 100%;
+  color: var(--text-secondary);
+}
+.mode span {
+  margin-left: auto;
+}
+.study form input[type='number'] {
   margin-left: auto;
   width: 36%;
   min-width: 80px;

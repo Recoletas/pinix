@@ -1,5 +1,5 @@
 import { arrangeIssue, selection } from '../../../../community/readingPicks.mjs'
-export { selection, editorialOrder, inCatalogue } from '../../../../community/readingPicks.mjs'
+export { selection, classicalSelection, editorialOrder, inCatalogue } from '../../../../community/readingPicks.mjs'
 import { isCentral } from '../../../../community/discovery.mjs'
 import { readKey } from '../../../../community/content.mjs'
 import { data, following, readLink, temporary } from '../../shell/runtime/scope'
@@ -7,7 +7,7 @@ import { fromProgress, latestPosition } from '../../shell/runtime/positions'
 
 export const channels = { '/': ['推荐', '关注'] }
 export const searchTabs = ['作品', '世界', '同人圈', '人物', '关系', '主题']
-export const libraryTabs = ['全部', '原创', '同人', '完结', '图画', '命题']
+export const libraryTabs = ['全部', '原创', '同人', '完结', '古典选读', '图画', '命题']
 export const searchTab = (tab) => (searchTabs.includes(tab) ? tab : '作品')
 export const channelOf = (route) => (route.query.tab === '关注' ? '关注' : '推荐')
 

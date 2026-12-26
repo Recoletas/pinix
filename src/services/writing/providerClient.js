@@ -20,9 +20,21 @@ export async function listProviderModels(provider, key, signal) {
   return [...new Set(ids)]
 }
 
-export async function providerTurn(config, messages, { signal, delta, picture, tools, maxOutput, answerOnly } = {}) {
+export async function providerTurn(
+  config,
+  messages,
+  { signal, delta, picture, tools, schema, maxOutput, answerOnly } = {},
+) {
   const anthropic = config.api === messagesApi
-  const body = requestBody(config, messages, { anthropic, stream: Boolean(delta), picture, tools, maxOutput, answerOnly })
+  const body = requestBody(config, messages, {
+    anthropic,
+    stream: Boolean(delta),
+    picture,
+    tools,
+    schema,
+    maxOutput,
+    answerOnly,
+  })
   const response = collect(anthropic, delta)
   const parser = createParser({
     maxBufferSize: 1048576,

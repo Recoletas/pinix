@@ -1,3 +1,5 @@
+import { worldMode, groundedDelta, withRoster, deltaVersion } from './worldDelta'
+import { worldProgress, knownPeople, commitChanges, checkedSources } from './worldRecords'
 import { studyPrompt, grounded, queryTerms } from './studyEvidence'
 import { atOffset } from './textIndex'
 import { readThrough, joinRanges } from './deviceBooks'
@@ -21,7 +23,15 @@ function remaining(ranges, done) {
 
 export const destination = (item) =>
   item?.personal &&
-  JSON.stringify([item.id, item.model, item.personal.api, item.personal.baseUrl, item.personal.authorization])
+  JSON.stringify([
+    item.id,
+    item.model,
+    item.personal.api,
+    item.personal.baseUrl,
+    item.personal.authorization,
+    worldMode(item),
+    item.maxOutputTokens,
+  ])
 
 export function crossedChapter(text, previous, span) {
   if (!previous || span[0] > previous[1] || span[0] < previous[0] || span[1] <= previous[1]) return
@@ -72,17 +82,24 @@ export async function studyPlan(
   state,
   item,
   end,
-  { question = '', earlier, automatic, redo, signal } = {}
+  { question = '', earlier, automatic, redo, signal, excluded = [], roster = true } = {},
 ) {
   if (!item?.personal) throw Error('请先选择个人 API。')
   const index = atOffset(text.chapters, end - 1)
   const start = text.chapters[Math.max(-1, index - (earlier ? 2 : 0))]?.offset || 0
   const seen = readThrough(book.ranges, end)
   const ranges = seen.filter(([, b]) => b > start).map(([a, b]) => [Math.max(a, start), b])
-  if (!ranges.length) throw Error('这里还没有已读片段。')
+  if (!ranges.length) throw Error('这里还没有已读片段。回到正文，停留两秒后再试。')
   if (automatic && (ranges.length !== 1 || ranges[0][0] !== start || ranges[0][1] !== end)) return
   const parts = sections(text, seen)
-  const pending = question || redo ? ranges : remaining(ranges, state.done)
+  const mode = question ? 'ask' : worldMode(item)
+  const delta = mode === 'schema' || mode === 'tools'
+  const history = automatic
+    ? joinRanges([...state.done, ...worldProgress(state)])
+    : delta
+      ? worldProgress(state)
+      : state.done
+  const pending = question || redo ? ranges : remaining(ranges, history)
   if (!pending.length) return
   const sources = []
   let left = 5000
@@ -109,16 +126,24 @@ export async function studyPlan(
   }
   if (!sources.length) return
   sources.sort((a, b) => a.from - b.from)
-  const { messages, tools } = studyPrompt(sources, question, item.tools)
-  const bytes = new TextEncoder().encode(JSON.stringify({ messages, tools })).length
+  const includeRoster = delta && roster && (!automatic || !!state.auto?.roster)
+  const people = includeRoster ? await knownPeople(text, book, state, sources[0].from, signal, end) : []
+  const prompt = delta
+    ? withRoster(sources, mode, people, excluded)
+    : studyPrompt(sources, question, !!question && item.tools)
+  const { messages, tools, schema } = prompt
+  const bytes = new TextEncoder().encode(JSON.stringify({ messages, tools, schema })).length
   const input = Math.ceil(bytes / 2) + 128
-  const output = Math.min(1200, item.maxOutputTokens || 1200)
+  const output = item.maxOutputTokens || (mode === 'quotes' ? 1200 : 4096)
   if (item.contextWindow && item.contextWindow < input + output)
     throw Error('预计超过模型上下文，请缩小阅读范围或更换模型。')
   return {
-    messages,
+    ...prompt,
+    mode,
+    delta,
+    revision: scopeRevision(state, book),
+    seen,
     sources,
-    tools,
     question,
     redo,
     automatic,
@@ -133,6 +158,40 @@ export async function studyPlan(
   }
 }
 
+const scopeRevision = (state, book) => JSON.stringify([state.world?.revision || 0, book.clues || []])
+
+export function checkPlan(state, book, plan) {
+  if (!plan.question && plan.revision !== scopeRevision(state, book))
+    throw Error('线索或名册有变化，请重新预览。')
+  const spans = [
+    ...plan.sources.map((s) => [s.from, s.to]),
+    ...(plan.cards || []).flatMap((card) => card.sources.map((s) => [s.offset, s.end])),
+  ]
+  if (remaining(joinRanges(spans), readThrough(book.ranges, plan.end)).length)
+    throw Error('已读范围已变化，请重新选择。')
+  if (plan.automatic) {
+    const auth = state.auto
+    if (
+      !auth ||
+      auth.id !== plan.automatic ||
+      auth.target !== plan.target ||
+      auth.version !== deltaVersion ||
+      (!auth.roster && plan.cards?.length)
+    )
+      throw Error('随读更新已关闭。')
+  }
+}
+
+export async function checkOriginals(text, plan, signal) {
+  const proof = (plan.cards || []).flatMap((c) => c.sources)
+  const good = await checkedSources(text, proof, plan.seen, signal)
+  if (proof.some((s) => !good.has(s))) throw Error('名册依据已变更，请重新预览。')
+  for (const source of plan.sources) {
+    signal.throwIfAborted()
+    if ((await text.slice(source.from, source.to)) !== source.raw) throw Error('原文已更改，请重新选择。')
+  }
+}
+
 export async function studyRequest(owner, item, plan, signal) {
   const { providerTurn } = await import('../writing/providerClient')
   const key = await readKey(owner, item.personal)
@@ -144,8 +203,15 @@ export async function studyRequest(owner, item, plan, signal) {
       signal: AbortSignal.any([signal, AbortSignal.timeout(60000)]),
       maxOutput: plan.output,
       tools: plan.tools,
+      schema: plan.schema,
     })
-    return { ...grounded(result, plan), usage: result.usage }
+    try {
+      const data = plan.delta ? groundedDelta(result, plan) : grounded(result, plan)
+      return { ...data, usage: result.usage, reported: result.model }
+    } catch (error) {
+      error.usage = result.usage
+      throw error
+    }
   }
 }
 
@@ -153,12 +219,12 @@ const day = () => new Date().toDateString()
 export function reserve(state, book, plan, id) {
   if (state.pending) throw Error('本书已有请求，请先核对用量。')
   const spans = plan.sources.map((s) => [s.from, s.to])
-  if (remaining(spans, book.ranges || []).length) throw Error('已读范围已变化，请重新选择。')
-  if (!plan.question && !plan.redo && spans.some(([a, b]) => state.done.some(([c, d]) => c < b && a < d)))
+  checkPlan(state, book, plan)
+  const done = plan.delta ? worldProgress(state) : state.done
+  if (!plan.question && !plan.redo && spans.some(([a, b]) => done.some(([c, d]) => c < b && a < d)))
     throw Error('部分原文已经整理，请刷新后查看。')
   if (plan.automatic) {
     const auth = state.auto
-    if (!auth || auth.id !== plan.automatic || auth.target !== plan.target) throw Error('随读更新已关闭。')
     const used = state.receipts.filter((r) => r.auto && r.day === day())
     if (
       used.length >= auth.chapters ||
@@ -172,6 +238,8 @@ export function reserve(state, book, plan, id) {
     day: day(),
     auto: !!plan.automatic,
     model: plan.model,
+    mode: plan.mode,
+    roster: plan.cards?.length || 0,
     length: plan.length,
     end: plan.end,
   }
@@ -182,16 +250,36 @@ export function settle(state, id, plan, result) {
   const n = result?.usage?.totalTokens
   const total = Number.isSafeInteger(n) && n >= 0 ? n : null
   state.receipts = state.receipts.filter((r) => r.day === day())
-  state.receipts.push({ ...state.pending, total, usage: result?.usage })
+  state.receipts.push({
+    ...state.pending,
+    total,
+    usage: result?.usage,
+    reported: result?.reported,
+    failed: !result?.items || !!result.rejected,
+  })
   delete state.pending
-  if (total == null || (plan.automatic && !result?.items.length)) delete state.auto
-  if (!plan.question && result?.items.length) {
-    state.done = joinRanges([...state.done, ...plan.sources.map((s) => [s.from, s.to])])
+  if (
+    total == null ||
+    (plan.automatic && (!result?.items || result.rejected || (!plan.delta && !result.items.length)))
+  )
+    delete state.auto
+  if (plan.delta && result?.changes) commitChanges(state, result, id)
+  if (!plan.question && result?.items?.length) {
+    if (!plan.delta) state.done = joinRanges([...state.done, ...plan.sources.map((s) => [s.from, s.to])])
+    // Keep standalone quotations; claims have their own evidence and edit history.
+    const items = plan.delta
+      ? result.items.filter(
+          (s) =>
+            !result.changes.some((c) =>
+              c.sources.some((hit) => hit.offset === s.offset && hit.end === s.end),
+            ),
+        )
+      : result.items
     const held = state.notes.filter(
-      (n) => !result.items.some((m) => m.offset === n.offset && m.word === n.word && n.revealed === plan.end)
+      (n) => !items.some((m) => m.offset === n.offset && m.word === n.word && n.revealed === plan.end),
     )
-    state.notes = [...held, ...result.items.map((row) => ({ ...row, revealed: plan.end }))].sort(
-      (a, b) => a.offset - b.offset
+    state.notes = [...held, ...items.map((row) => ({ ...row, revealed: plan.end }))].sort(
+      (a, b) => a.offset - b.offset,
     )
   }
 }

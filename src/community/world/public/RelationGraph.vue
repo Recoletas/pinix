@@ -13,6 +13,7 @@ const props = defineProps({
   compact: Boolean,
   direct: Boolean,
   mentions: Boolean,
+  quoted: Number,
 })
 const emit = defineEmits(['pick', 'origin', 'focus'])
 const sheet = ref()
@@ -37,8 +38,9 @@ const line = computed(() => {
   const direct = area.value.lines.filter((e) => e.a === focus.value || e.b === focus.value)
   return direct.find((e) => atChapter(e) >= 0) || direct[0]
 })
-const page = computed(() => matched.value?.evidence[selected.value?.page]
-  ? selected.value.page : Math.max(0, atChapter(line.value)))
+const page = computed(() =>
+  matched.value?.evidence[selected.value?.page] ? selected.value.page : Math.max(0, atChapter(line.value)),
+)
 const evidence = (edge) => edge.evidence[edge === line.value ? page.value : 0]
 const link = computed(() => line.value && evidence(line.value))
 function chooseLine(edge, index = Math.max(0, atChapter(edge))) {
@@ -52,23 +54,19 @@ const pairOnly = computed(
 )
 const icon = { place: 'map-pin', event: 'clock', group: 'users-three', concept: 'book-open' }
 const object = (id) => props.graph.byId.get(id)
-// When several people share a surname, distinguish them by their given names.
-const initials = computed(() => {
-  const people = props.graph.nodes.filter((n) => n.kind === 'person')
-  const characters = people.map((item) => [item.id, Array.from(item.name)])
-  const used = new Set(),
-    shared = new Set()
-  for (const [, [first]] of characters) {
-    if (used.has(first)) shared.add(first)
-    used.add(first)
+function legend(item) {
+  if (item.kind === 'person') {
+    const role = item.identity
+    if (role) return (role.confirmed ? '' : '建议 · ') + role.object
+    return ''
   }
-  return new Map(
-    characters.map(([id, name]) => {
-      const first = name[0]
-      return [id, shared.has(first) && /\p{Script=Han}/u.test(first) ? name.at(-1) : first]
-    }),
-  )
-})
+  if (item.kind === 'event') {
+    const index = props.chapters?.findIndex((c) => c.id === item.at)
+    const title = props.chapters?.[index]?.title
+    return title?.match(/^第\s*[^章回节 ]+\s*[章回节]/u)?.[0] || (index >= 0 ? `第${index + 1}章` : '事件')
+  }
+  return { place: '地点', concept: '物件', group: '群体' }[item.kind]
+}
 const layout = computed(() => {
   if (!frame.value) return
   const nodes = new Map()
@@ -77,17 +75,21 @@ const layout = computed(() => {
     const { directed, label, a: from, b: to } = evidence(e)
     const a = nodes.get(from),
       b = nodes.get(to)
-    const dx = b.x - a.x, dy = b.y - a.y
-    const x = (a.x + b.x) / 2, y = (a.y + b.y) / 2
+    const dx = b.x - a.x,
+      dy = b.y - a.y
+    const x = (a.x + b.x) / 2,
+      y = (a.y + b.y) / 2
     const bend = props.direct ? 0.105 : 0
     return {
       edge: e,
       path: 'M' + a.x + ' ' + a.y + 'Q' + (x - dy * bend) + ' ' + (y + dx * bend) + ' ' + b.x + ' ' + b.y,
       directed,
       label,
-      x: x - dy * bend / 2,
-      y: y + dx * bend / 2,
+      mention: evidence(e).mention,
+      x: x - (dy * bend) / 2,
+      y: y + (dx * bend) / 2,
       angle: Math.atan2(dy, dx),
+      steep: Math.abs(dy) > Math.abs(dx) * 1.5,
     }
   })
   return { nodes: [...nodes.values()], lines }
@@ -97,6 +99,11 @@ function focusOn(id) {
   emit('focus', id)
   list.value = false
   selected.value = null
+  const chart = sheet.value?.parentElement
+  if (chart && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    chart.classList.add('moving')
+    setTimeout(() => chart.classList.remove('moving'), 220)
+  }
   centerId.value = id
   props.memory?.focus(id)
   center()
@@ -125,7 +132,7 @@ onMounted(() => attach(sheet.value, null, props.memory?.camera))
   <section class="connections" aria-label="人物关系图">
     <div
       class="chart"
-      :class="{ 'two-nodes': area.positions.size === 2, compact }"
+      :class="{ 'two-nodes': area.positions.size === 2, dense: area.positions.size > 3, compact }"
       tabindex="0"
       aria-label="关系图，点选人物查看关联，双指缩放"
     >
@@ -133,14 +140,14 @@ onMounted(() => attach(sheet.value, null, props.memory?.camera))
       <template v-if="layout">
         <svg class="strings" fill="none" aria-hidden="true">
           <path
-            v-for="({ path, edge }, i) of layout.lines"
+            v-for="({ path, edge, mention }, i) of layout.lines"
             :key="i"
             :d="path"
-            :class="{ chosen: edge === line, direct: edge.a === focus || edge.b === focus }"
+            :class="{ chosen: edge === line, mention, direct: edge.a === focus || edge.b === focus }"
           />
         </svg>
         <button
-          v-for="({ x, y, edge, angle, directed, label }, i) of layout.lines"
+          v-for="({ x, y, edge, angle, steep, directed, label, mention }, i) of layout.lines"
           class="tie"
           :key="i"
           :aria-label="describe(edge)"
@@ -148,23 +155,29 @@ onMounted(() => attach(sheet.value, null, props.memory?.camera))
           :style="{ left: x + 'px', top: y + 'px' }"
           @click="chooseLine(edge)"
         >
-          <span v-if="label && !mentions">{{ label }}</span>
+          <span v-if="label && !mention && layout.nodes.length <= 3" :class="{ steep }">{{ label }}</span>
           <i v-if="directed" :style="{ transform: 'rotate(' + angle + 'rad)' }"></i>
         </button>
         <button
           v-for="{ item, x, y } of layout.nodes"
           :key="item.id"
           class="vertex"
-          :class="{ near: graph.nearby.get(focus).has(item.id), group: item.kind === 'group' }"
+          :class="[item.kind, { near: graph.nearby.get(focus).has(item.id), long: item.name.length > 4 }]"
           :disabled="item.kind === 'group'"
           :aria-label="item.name"
           :aria-pressed="item.id === focus"
           :style="{ left: x + 'px', top: y + 'px' }"
           @click="choose(item)"
         >
-          <b v-if="item.kind === 'person'">{{ initials.get(item.id) }}</b>
-          <b v-else class="symbol"><InkIcon :name="icon[item.kind]" /></b>
-          <span>{{ item.name }}</span>
+          <span class="nameplate">
+            <small v-if="item.kind !== 'person'" class="kind"
+              ><InkIcon :name="icon[item.kind]" />{{ legend(item) }}</small
+            >
+            <strong>{{ item.name }}</strong>
+            <small v-if="item.kind === 'person' && item.id === focus && legend(item)">{{
+              legend(item)
+            }}</small>
+          </span>
         </button>
       </template>
     </div>
@@ -193,12 +206,14 @@ onMounted(() => attach(sheet.value, null, props.memory?.camera))
     </div>
     <div v-else-if="link && !pairOnly" class="detail" aria-live="polite">
       <div class="pairing">
-        <span v-if="object(link.a).kind === 'group'">{{ object(link.a).name }}</span>
-        <button v-else @click="$emit('pick', link.a)">{{ object(link.a).name }}</button>
-        <small v-if="link.label">{{ link.label }}</small>
-        <InkIcon v-if="link.directed" name="arrow-right" />
-        <span v-else-if="!link.label" class="rule"></span>
-        <button @click="$emit('pick', link.b)">{{ object(link.b).name }}</button>
+        <div class="parties">
+          <span v-if="object(link.a).kind === 'group'">{{ object(link.a).name }}</span>
+          <button v-else @click="$emit('pick', link.a)">{{ object(link.a).name }}</button>
+          <small v-if="link.label" class="verb">{{ link.label }}</small>
+          <InkIcon v-if="link.directed" name="arrow-right" />
+          <span v-else-if="!link.label" class="rule"></span>
+          <button @click="$emit('pick', link.b)">{{ object(link.b).name }}</button>
+        </div>
         <button
           v-if="line.evidence.length > 1"
           aria-label="下一条关系"
@@ -216,7 +231,9 @@ onMounted(() => attach(sheet.value, null, props.memory?.camera))
           <InkIcon name="arrow-up-right" />
         </button>
       </div>
-      <p v-if="link.text || object(link.a).kind === 'group'">{{ link.text || object(link.a).text }}</p>
+      <p v-if="(link.text || object(link.a).kind === 'group') && !(link.change && quoted === link.paragraph)">
+        <small v-if="link.suggested" class="proposed">建议</small>{{ link.text || object(link.a).text }}
+      </p>
     </div>
   </section>
 </template>
@@ -231,9 +248,13 @@ onMounted(() => attach(sheet.value, null, props.memory?.camera))
   position: relative;
   overflow: hidden;
   isolation: isolate;
-  background: var(--paper);
-  border-radius: 7px;
+  background:
+    radial-gradient(ellipse closest-side at 50% 42%, var(--surface-workbench), transparent 158%), var(--paper);
+  border-radius: 11px;
   touch-action: none;
+}
+.chart.dense {
+  min-height: clamp(274px, 74vw, 316px);
 }
 .chart.two-nodes {
   height: clamp(164px, 48vw, 240px);
@@ -246,7 +267,7 @@ onMounted(() => attach(sheet.value, null, props.memory?.camera))
   inset: 0;
   pointer-events: none;
   color: var(--text-primary);
-  opacity: 0.12;
+  opacity: 0.07;
   mask-image: radial-gradient(ellipse, #000 26%, transparent 86%);
   background: radial-gradient(currentColor 0.6px, transparent 0.85px) center / 15px 15px;
 }
@@ -264,9 +285,29 @@ onMounted(() => attach(sheet.value, null, props.memory?.camera))
   stroke-opacity: 0.64;
 }
 .strings .chosen {
-  stroke-opacity: 0.95;
+  stroke-opacity: 0.82;
   stroke: var(--text-primary);
   stroke-width: 1.4;
+}
+.strings .mention {
+  stroke-dasharray: 3 5;
+  stroke-width: 1;
+  stroke-linecap: round;
+  stroke-opacity: 0.32;
+}
+.strings .mention.chosen {
+  stroke-opacity: 0.64;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .moving .vertex {
+    transition:
+      left 200ms ease-out,
+      top 200ms ease-out;
+  }
+  .moving .strings,
+  .moving .tie {
+    opacity: 0.25;
+  }
 }
 .chart button {
   position: absolute;
@@ -285,13 +326,21 @@ onMounted(() => attach(sheet.value, null, props.memory?.camera))
   color: var(--text-primary);
 }
 .tie span {
+  position: absolute;
+  bottom: 68%;
+  font-size: 12px;
+  font-weight: 550;
+  max-width: 66px;
+  text-overflow: ellipsis;
+  overflow: hidden;
   white-space: nowrap;
-  font-weight: 500;
-}
-.tie span,
-.vertex span {
-  padding: 3px 4px;
+  padding: 2px 4px;
   background: var(--paper);
+  border-radius: 3px;
+}
+.tie span.steep {
+  bottom: auto;
+  left: 70%;
 }
 .tie::before {
   content: '';
@@ -311,52 +360,84 @@ onMounted(() => attach(sheet.value, null, props.memory?.camera))
   border-block: 4px solid transparent;
 }
 .vertex {
-  width: min(27%, 112px);
-  height: 48px;
+  width: 28%;
+  min-height: 44px;
   color: var(--text-primary);
+  white-space: normal;
 }
 .vertex.group {
   opacity: 1;
 }
-.vertex b {
-  border: 1px solid var(--border);
-  width: 37px;
-  height: 37px;
-  border-radius: 50%;
-  background: var(--surface-workbench);
+.nameplate {
+  width: max-content;
+  max-width: 100%;
   display: grid;
   place-items: center;
-  font: 700 18px/1 var(--book-type);
+  gap: 3px;
+  background: var(--surface-workbench);
+  padding: 7px 9px;
+  border-radius: 4px;
+  box-shadow:
+    0 0 0 0.6px var(--border),
+    0 3px 9px -5px #10152136;
 }
-.vertex b.symbol {
-  border-radius: 10px;
-  width: 32px;
-  height: 32px;
-}
-.vertex .symbol svg {
-  width: 17px;
-  height: 17px;
-}
-.vertex span {
-  position: absolute;
-  top: calc(50% + 19px);
-  white-space: nowrap;
+.nameplate strong {
   max-width: 100%;
+  min-width: 0;
+  font: 650 16px/1.3 var(--book-type);
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+.nameplate small {
+  font: 11px/1.35 var(--font-interface);
+  color: var(--text-secondary);
+  max-width: 100%;
+  min-width: 0;
+  white-space: nowrap;
   text-overflow: ellipsis;
   overflow: hidden;
 }
-.vertex[aria-pressed='true'] b {
-  color: var(--surface-workbench);
+.nameplate .kind {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.nameplate svg {
+  width: 13px;
+  height: 13px;
+}
+.vertex:not(.person) .nameplate {
+  background: var(--paper);
+  box-shadow: none;
+  padding: 3px 4px;
+}
+.vertex:not(.person) strong {
+  font: 550 13px/1.4 var(--font-interface);
+}
+.vertex[aria-pressed='true'] .nameplate {
   background: var(--text-primary);
-  border-color: var(--text-primary);
+  color: var(--surface-workbench);
+  padding: 10px 12px;
   box-shadow:
     0 0 0 3px var(--paper),
-    0 0 0 4px var(--text-muted);
+    0 0 0 3.7px var(--text-muted);
 }
-.vertex[aria-pressed='true'] span {
-  top: calc(50% + 24px);
+.vertex[aria-pressed='true'] strong {
+  font: 690 18px/1.2 var(--book-type);
+}
+.vertex[aria-pressed='true'] small {
+  color: inherit;
+  opacity: 0.78;
+}
+.vertex.long strong {
+  font-size: 14px;
 }
 .chart-tools,
+.parties,
 .pairing {
   display: flex;
   gap: 8px;
@@ -399,14 +480,60 @@ onMounted(() => attach(sheet.value, null, props.memory?.camera))
   white-space: nowrap;
   min-width: 0;
 }
+.pairing:has(.parties) {
+  flex-wrap: wrap;
+  row-gap: 0;
+}
+.parties {
+  min-width: 0;
+  max-width: 100%;
+}
+.parties :is(button, span, small) {
+  text-wrap: balance;
+  white-space: normal;
+  text-align: left;
+  overflow-wrap: anywhere;
+  line-height: 1.45;
+}
+.parties svg {
+  flex: none;
+}
 .pairing .rule {
   width: 18px;
   height: 1px;
   background: var(--border);
   flex: none;
 }
-.pairing small {
+.pairing .verb {
   flex: none;
+  max-width: 25%;
+}
+.proposed {
+  display: inline-block;
+  font: 12px/1.45 var(--font-interface);
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  padding: 0 4px;
+  margin-right: 6px;
+  vertical-align: 1px;
+}
+@media (max-width: 350px) {
+  .parties,
+  .pairing {
+    column-gap: 4px;
+  }
+  .vertex .nameplate {
+    padding-inline: 6px;
+  }
+  .vertex[aria-pressed='true'] .nameplate {
+    padding-inline: 8px;
+  }
+  .vertex strong {
+    font-size: 14px;
+  }
+  .vertex[aria-pressed='true'] strong {
+    font-size: 16px;
+  }
 }
 .pairing .source {
   display: flex;

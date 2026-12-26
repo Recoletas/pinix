@@ -451,6 +451,7 @@ export async function verifyRelease({ base, api, owner, writer }) {
     await page.goto(base + '/#/')
     await page.reload()
     requests.length = 0
+    await click('不再提示导入')
     await page.locator('.tonight').click()
     await click('第一人称')
     await click('换个开头')

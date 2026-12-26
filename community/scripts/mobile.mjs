@@ -1,4 +1,5 @@
 import { chromium } from 'playwright'
+import { verifyReadingWorld } from './readingWorld.mjs'
 import { verifyOfflineReading, verifyReadingStudy } from './offlineReading.mjs'
 import { verifyOfflineWriting, verifyPrivateWorld } from './offlineWriting.mjs'
 import assert from 'node:assert/strict'
@@ -417,6 +418,8 @@ export async function checkMobile({ base, owner, writer, api }) {
     await verifyOfflineWriting({ browser, page, base, capture })
     await verifyOfflineReading({ page, base, capture })
     await verifyReadingStudy({ browser, base })
+    await verifyReadingWorld({ browser, base })
+    log('✓ 导书、双协议探针、原句回读、手动合并、跨章可见名册与保存连接重开')
     await verifyPrivateWorld({ browser, page, base, capture })
     log('✓ 离线长篇导入、冷启动、跳读回位、同文件去重与私人速记回读')
     assert.deepEqual(errors, [])

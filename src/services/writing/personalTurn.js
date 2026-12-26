@@ -6,7 +6,7 @@ import {
   reviewResult,
   trialText,
 } from '../../../community/manuscriptPrompts.mjs'
-import { modelConfig, readKey } from '../../platform/network/personalProvider'
+import { modelConfig, readKey, storyOutputLimit } from '../../platform/network/personalProvider'
 import { providerTurn } from './providerClient'
 
 export async function personalTurn(item, owner, input, signal, delta, runTools) {
@@ -27,7 +27,7 @@ export async function personalTurn(item, owner, input, signal, delta, runTools) 
         )
       : await providerTurn(config, messages, {
           signal: limit,
-          maxOutput: input.mode === 'story' ? Math.min(config.maxOutputTokens || 1200, 1200) : undefined,
+          maxOutput: input.mode === 'story' ? storyOutputLimit(config) : undefined,
           picture: input.picture,
           delta: chunk ? (text) => {
             chunk(text)

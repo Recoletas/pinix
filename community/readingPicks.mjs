@@ -29,6 +29,8 @@ const selections = [
 export const selection = (work) =>
   work.sample && work.version === work.id + '-1' && selections.find((s) => s.id === work.id)
 
+export const classicalSelection = (work) => !!selection(work) && work.id.startsWith('classic-')
+
 export function editorialOrder(work) {
   const pick = selection(work)
   if (!work.sample) return Number(!!work.cover)

@@ -3,6 +3,8 @@ import { getItem, setItem } from '../../../composables/useStorage'
 import { apiModelSource, useAssistantModelMenu } from '../../../composables/useAssistantModelMenu'
 import {
   changeKey,
+  providersKey,
+  browserKeys,
   modelConfig,
   readKey,
   providerUrls,
@@ -17,7 +19,6 @@ export function modelLabel(item) {
   return item?.model || ''
 }
 
-const providersKey = (owner) => 'pinix.providers:' + owner
 const providers = shallowRef([])
 // Never restore permission to spend from a copied tab or a page reload.
 export const readingSession = shallowRef()
@@ -50,12 +51,17 @@ watch(
     forgetPageKeys()
     reload()
   },
-  { immediate: true, flush: 'sync' }
+  { immediate: true, flush: 'sync' },
 )
 window.addEventListener('storage', (event) => {
   if (![key(), publicKey(), taskKey(), providersKey(sessionScope()), null].includes(event.key)) return
   const previous = tasks.value.world?.id
+  if (event.key === null || event.key === providersKey(sessionScope())) {
+    readingSession.value = null
+  }
   reload()
+  if (event.key === null || event.key === providersKey(sessionScope()))
+    forgetPageKeys(sessionScope(), providers.value)
   if (previous !== tasks.value.world?.id) readingSession.value = null
 })
 
@@ -84,11 +90,38 @@ function select(item, forManuscript, task) {
   if (forManuscript) choice.value = preference
   else publicChoice.value = preference
 }
-async function saveProvider(scope, profile, secret, index, verified) {
+// Credential and catalogue changes share one commit point, including pure
+// changes of persistence mode and revocations made from another tab.
+async function storeProvider(scope, previous, saved, secret, changes) {
+  const before = providers.value
+  const next = previous
+    ? before.flatMap((p) => (p === previous ? (saved ? [saved] : []) : [p]))
+    : [...before, saved]
+  const key = providersKey(scope)
+  const publish = () => {
+    if (
+      scope !== sessionScope() ||
+      providers.value !== before ||
+      JSON.stringify(getItem(key) || []) !== JSON.stringify(before)
+    )
+      throw Error('连接已变更，请重新打开。')
+    if (!setItem(key, next)) throw Error('未保存，请检查本机存储。')
+    return () => setItem(key, before)
+  }
+  if (changes) await changeKey(scope, previous, saved, secret, publish)
+  else publish()
+  if (scope === sessionScope()) {
+    if (previous && tasks.value.world?.id.startsWith('personal:' + previous.id + ':'))
+      readingSession.value = null
+    providers.value = next
+  }
+}
+async function saveProvider(scope, profile, secret, index, verified, worlds) {
   const previous = providers.value.find((p) => p.id === profile.id)
   const urls = providerUrls(profile)
   const changed = previous && (previous.api !== profile.api || providerUrls(previous).text !== urls.text)
-  const oldKey = previous && !changed ? await readKey(scope, previous) : null
+  if (previous?.authorization !== profile.authorization) throw Error('连接已更新，请重新打开。')
+  const oldKey = previous && !changed && !secret.trim() ? await readKey(scope, previous) : null
   const apiKey = secret.trim() || oldKey
   if (!apiKey) throw Error('请填写 API Key。')
   const models = profile.models.map((m) => {
@@ -105,6 +138,7 @@ async function saveProvider(scope, profile, secret, index, verified) {
       maxOutputTokens,
       vision: !!m.vision,
       tools: verified.has(model),
+      world: worlds.get(model),
       favorite: !!m.favorite,
     }
   })
@@ -116,47 +150,41 @@ async function saveProvider(scope, profile, secret, index, verified) {
     baseUrl: profile.baseUrl.trim(),
     api: profile.api,
     exact: !!profile.exact,
+    remember: browserKeys && !!profile.remember,
     models,
   }
-  const next = previous
-    ? providers.value.map((p) => (p === previous ? saved : p))
-    : [...providers.value, saved]
-  if (scope !== sessionScope()) throw Error('账号已切换，请重新打开模型设置。')
-  saved.authorization = oldKey === apiKey ? previous.authorization : crypto.randomUUID()
-  if (oldKey !== apiKey) await changeKey(scope, saved, apiKey)
-  if (scope !== sessionScope() || !setItem(providersKey(scope), next)) {
-    if (oldKey !== apiKey) await changeKey(scope, saved, oldKey)
-    throw Error('未保存，请检查账号和本机存储。')
-  }
-  providers.value = next
-  if (changed) await changeKey(scope, previous, null)
+  const replace = oldKey !== apiKey || !!previous?.remember !== saved.remember
+  saved.authorization = replace ? crypto.randomUUID() : previous.authorization
+  await storeProvider(scope, previous, saved, apiKey, replace)
   return personalItem(saved, models[index])
 }
-async function forgetKey(scope, provider) {
-  if (scope !== sessionScope()) return
-  if (tasks.value.world?.id.startsWith('personal:' + provider.id + ':')) readingSession.value = null
-  await changeKey(scope, provider, null)
+async function forgetKey(scope, provider, remove = false) {
+  const previous = providers.value.find((p) => p.id === provider.id)
+  if (!previous || previous.authorization !== provider.authorization) throw Error('请重新打开此连接。')
+  const saved = remove
+    ? null
+    : {
+        ...previous,
+        remember: false,
+        authorization: crypto.randomUUID(),
+        models: previous.models.map((m) => ({ ...m, tools: false, world: undefined })),
+      }
+  await storeProvider(scope, previous, saved, null, true)
+  return saved
 }
-async function deleteProvider(scope, provider) {
-  if (scope !== sessionScope()) return
-  const next = providers.value.filter((p) => p.id !== provider.id)
-  await forgetKey(scope, provider)
-  if (!setItem(providersKey(scope), next)) throw Error('模型目录未更新。')
-  if (scope === sessionScope()) providers.value = next
-  // Keep the missing choice until the author explicitly picks a new destination.
-}
+const deleteProvider = (scope, provider) => forgetKey(scope, provider, true)
 
 // Community drafts require the server's scope and publication checks.
 export function useWritingModels(personal = true, task = '') {
   const picture = shallowRef(false)
   const slot = computed(() =>
-    personal && picture.value && toValue(task) === 'chat' ? 'vision' : toValue(task)
+    personal && picture.value && toValue(task) === 'chat' ? 'vision' : toValue(task),
   )
   const catalog = shallowRef()
   const service = computed(() => catalog.value?.models || [])
   const vision = computed(() => catalog.value?.vision && { ...catalog.value.vision, id: 'vision' })
   const mine = computed(() =>
-    personal ? providers.value.flatMap((p) => p.models.map((m) => personalItem(p, m))) : []
+    personal ? providers.value.flatMap((p) => p.models.map((m) => personalItem(p, m))) : [],
   )
   const list = computed(() => [...mine.value, ...service.value])
   const menu = useAssistantModelMenu(apiModelSource, service, sessionScope)

@@ -16,13 +16,19 @@ export function worldComposition(archive, moment, graph, pure) {
       (o) =>
         o.kind === 'person' &&
         [...graph.nearby.get(o.id).values()].some((edge) =>
-          edge.evidence.some((e) => e.at || e.label || e.text)
-        )
+          edge.evidence.some((e) => e.at || e.label || e.text),
+        ),
     ) || []
   // A chapter can contain several exchanges. Prefer the selected passage,
   // then the central person in this chapter, regardless of who spoke first.
   const exchanged = new Set()
   if (chapter) {
+    for (const edge of archive.observations || []) {
+      if (edge.at === chapter) {
+        exchanged.add(edge.a)
+        exchanged.add(edge.b)
+      }
+    }
     for (const f of facts) {
       if (f.at !== chapter || byId.get(f.subject)?.kind !== 'person' || byId.get(f.object)?.kind !== 'person')
         continue

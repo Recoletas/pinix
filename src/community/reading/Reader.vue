@@ -274,6 +274,7 @@ function parentLink(p) {
       <section v-if="panel === 'text'" class="stack" @change="saveOptions">
         <ReadingType v-model:face="options.face" v-model:font="options.font" v-model:leading="options.leading" />
         <label class="row">段末气泡<input type="checkbox" v-model="options.bubbles" /></label>
+        <label v-if="!options.pure" class="row">提示人名<input type="checkbox" v-model="options.nameHints"/></label>
         <label class="row">纯文字<input type="checkbox" v-model="options.pure" /></label>
         <select aria-label="外观" v-model="options.theme">
           <option value="auto">跟随系统</option>

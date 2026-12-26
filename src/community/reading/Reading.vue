@@ -6,7 +6,7 @@ import { PullRefresh } from 'vant'
 import { data, temporary } from '../shell/runtime/scope'
 import { follow } from '../shell/runtime/actions'
 import { refresh } from '../shell/runtime/session'
-import { channelOf, follows, lastRead, recommendations, inCatalogue } from './public/readingChannels'
+import { channelOf, follows, lastRead, recommendations, inCatalogue, classicalSelection } from './public/readingChannels'
 import FrontIssue from './FrontIssue.vue'
 import Feature from './public/Feature.vue'
 
@@ -33,7 +33,7 @@ const current = computed(() => {
 const results = computed(() =>
   channel.value === '关注'
     ? feed.value.filter(follows).sort(newest)
-    : recommendations(feed.value.filter((w) => w !== current.value)),
+    : recommendations(feed.value.filter((w) => w !== current.value && !classicalSelection(w))),
 )
 const limit = ref(12),
   loading = ref(false)

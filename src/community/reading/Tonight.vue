@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { me, preview } from '../shell/runtime/scope'
 import { options } from '../shell/runtime/theme'
 import { storyContent } from '../../../community/manuscriptPrompts.mjs'
+import { storyOutputLimit } from '../../platform/network/personalProvider'
 import { modelLabel } from '../studio/public/useWritingModels'
 import { useTrialSession } from '../studio/public/useTrialSession'
 import { useAssistantBack } from '../shell/runtime/usePageViewport'
@@ -157,7 +158,7 @@ async function keep() {
             <span>{{ modelLabel(model) || '选择模型' }}</span
             ><InkIcon name="caret-down" />
           </button>
-          <small v-if="session.quota?.personal">个人 API</small>
+          <small v-if="session.quota?.personal">个人 API · 输出上限 {{ storyOutputLimit(model) }} tokens</small>
           <small v-else-if="session.quota?.model">今日剩余 {{ session.quota.remaining }} 次</small>
         </div>
         <button type="button" v-if="session.sending" class="quiet" @click="stop">停止生成</button>

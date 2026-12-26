@@ -80,6 +80,8 @@ export function collect(anthropic, delta) {
     usage,
     stopped = false,
     clipped = false,
+    refused = false,
+    finishReason,
     reportedModel
   function accept(value) {
     if (value.error || value.type === 'error') throw Error('供应商未完成请求，请核对账号、模型和额度。')
@@ -89,6 +91,9 @@ export function collect(anthropic, delta) {
     const choice = value.choices?.[0]
     const message = choice?.delta || choice?.message
     const reason = choice?.finish_reason || value.delta?.stop_reason || value.stop_reason
+    if (reason) finishReason = reason
+    if (message?.refusal || reason === 'refusal' || reason === 'content_filter' || value.choices?.length > 1)
+      refused = true
     if (reason === 'length' || reason === 'max_tokens') clipped = true
     if (
       value.type === 'message_stop' ||
@@ -128,11 +133,13 @@ export function collect(anthropic, delta) {
       }
     }
   }
-  function finish() {
+  function result() {
+    if (refused) throw Error('模型没有返回可用的单一结果。')
     if (clipped) throw Error('回复超过模型输出上限，请缩小选段或调整最大输出。')
     if (!stopped) throw Error('回复中断，未收到完整结果。')
     return {
       text: text.trim(),
+      finishReason,
       model: reportedModel,
       usage: usageOf(usage, anthropic),
       calls: [...calls.values()].map((c) => ({
@@ -142,10 +149,18 @@ export function collect(anthropic, delta) {
       })),
     }
   }
+  function finish() {
+    try {
+      return result()
+    } catch (error) {
+      error.usage = usageOf(usage, anthropic)
+      throw error
+    }
+  }
   return { accept, finish }
 }
 
-export function requestBody(config, messages, { anthropic, stream, picture, tools, maxOutput, answerOnly }) {
+export function requestBody(config, messages, { anthropic, stream, picture, tools, schema, maxOutput, answerOnly }) {
   const system = messages[0].role === 'system' ? messages[0].content : ''
   const body = {
     model: config.model,
@@ -154,6 +169,10 @@ export function requestBody(config, messages, { anthropic, stream, picture, tool
     stream,
   }
   if (anthropic && system) body.system = system
+  if (schema) {
+    if (anthropic || tools?.length) throw Error('严格 JSON 需要独立的 Chat Completions 请求。')
+    body.response_format = { type: 'json_schema', json_schema: schema }
+  }
   if (!anthropic && stream) body.stream_options = { include_usage: true }
   if (tools?.length)
     body.tools = tools.map(({ name, description, parameters }) =>

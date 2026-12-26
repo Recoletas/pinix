@@ -2,7 +2,10 @@ import { ties } from '../../../shared/publicConnections.js'
 
 // Only links whose endpoints survived the edition/chapter projection exist here.
 // knownBy is knowledge, never an edge. An event stays a node in its own right.
-export function worldGraph({ objects, facts = [], ties: groups = [], comic, pictures = [] }, mentions = []) {
+export function worldGraph(
+  { objects, observations = [], facts = [], ties: groups = [], comic, pictures = [] },
+  mentions = [],
+) {
   const byId = new Map(objects.map((o) => [o.id, o]))
   const nearby = new Map()
   const edges = []
@@ -26,13 +29,15 @@ export function worldGraph({ objects, facts = [], ties: groups = [], comic, pict
     if (previous) {
       if (
         (edge.text || edge.label) &&
-        !previous.evidence.some(
-          (e) =>
-            e.label === edge.label &&
-            e.text === edge.text &&
-            e.at === edge.at &&
-            (!edge.directed || e.a === a),
-        )
+        (edge.mention ||
+          !previous.evidence.some(
+            (e) =>
+              e.label === edge.label &&
+              e.text === edge.text &&
+              e.at === edge.at &&
+              e.paragraph === edge.paragraph &&
+              (!edge.directed || e.a === a),
+          ))
       )
         previous.evidence.push(edge)
       return
@@ -42,8 +47,10 @@ export function worldGraph({ objects, facts = [], ties: groups = [], comic, pict
     nearby.get(b).set(a, line)
     edges.push(line)
   }
-  // Local books have literal co-mentions, never directed facts or author-supplied ties.
-  for (const { a, b, ...evidence } of mentions) add(a, b, { ...evidence, label: '同段提及' })
+  // A reader's evidence and a literal match can coexist on the same pair.
+  // bookWorld has already grouped literal matches by pair and paragraph.
+  for (const { a, b, ...evidence } of observations) add(a, b, evidence)
+  for (const { a, b, ...evidence } of mentions) add(a, b, { ...evidence, label: '同段提及', mention: true })
   for (const { members, type, directed, at } of groups) {
     const label = ties[type]
     if (members.some((id) => !byId.has(id))) continue
@@ -82,11 +89,17 @@ export function worldGraph({ objects, facts = [], ties: groups = [], comic, pict
 export function evidenceFrom(graph, actor, entry, chapter) {
   const neighbours = graph.nearby.get(actor)
   const direct = neighbours.get(entry?.id)
-  const edge = direct || [...neighbours.values()].find((pair) =>
-    chapter && pair.evidence.some((e) => e.at === chapter))
-  if (edge) return {
-    a: edge.a, b: edge.b, page: Math.max(0, edge.evidence.findIndex((e) => e.at === chapter)),
-  }
+  const edge =
+    direct || [...neighbours.values()].find((pair) => chapter && pair.evidence.some((e) => e.at === chapter))
+  if (edge)
+    return {
+      a: edge.a,
+      b: edge.b,
+      page: Math.max(
+        0,
+        edge.evidence.findIndex((e) => e.at === chapter),
+      ),
+    }
 }
 
 // Keep a small phone neighbourhood. Include direct neighbours before filling
@@ -118,7 +131,7 @@ export function neighbourhood(graph, id, direct = false, focusLine) {
   arrange(id)
   const n = sequence.length
   const positions = new Map([
-    [id, n === 1 ? [0.22, 0.43] : n === 2 ? [0.5, 0.23] : [0.5, n === 3 ? 0.505 : 0.46]],
+    [id, n === 1 ? [0.22, 0.43] : n === 2 ? [0.5, 0.23] : [0.5, n === 3 ? 0.505 : n === 6 ? 0.5 : 0.46]],
   ])
   sequence.forEach((key, i) => {
     const theta = Math.PI * (n % 2 ? -0.5 : n === 4 ? 0.25 : 0) + (i * 2 * Math.PI) / n
@@ -127,9 +140,25 @@ export function neighbourhood(graph, id, direct = false, focusLine) {
         ? [0.78, 0.43]
         : n === 2
           ? [i ? 0.76 : 0.24, 0.73]
-          : n === 3
-            ? [[0.5, 0.13], [0.81, 0.8], [0.19, 0.8]][i]
-            : [0.5 + (n === 4 ? 0.44 : 0.36) * Math.cos(theta), 0.48 + (n === 4 ? 0.43 : 0.335) * Math.sin(theta)]
+          : n === 6
+            ? [
+                [0.84, 0.8],
+                [0.5, 0.85],
+                [0.16, 0.8],
+                [0.16, 0.17],
+                [0.5, 0.12],
+                [0.84, 0.17],
+              ][i]
+            : n === 3
+              ? [
+                  [0.5, 0.13],
+                  [0.81, 0.8],
+                  [0.19, 0.8],
+                ][i]
+              : [
+                  0.5 + (n === 4 ? 0.44 : 0.36) * Math.cos(theta),
+                  0.48 + (n === 4 ? 0.43 : 0.335) * Math.sin(theta),
+                ]
     positions.set(key, point)
   })
   // Leave out chords that would run through the focus node. Each

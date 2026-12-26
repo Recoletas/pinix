@@ -210,7 +210,7 @@ watch([local, query, () => props.tab, () => options.shelfByTitle], () => {
             @contextmenu.prevent="manage(row)"
             @click="managing && manage(row)"
           >
-            <BookCover :source="image" :title="row.title" />
+            <BookCover :compact="list" :source="image" :title="row.title" />
             <span class="caption">
               <strong>{{ row.title }}</strong>
               <small v-if="row.generatedBy">AI 创作</small>
@@ -347,6 +347,13 @@ watch([local, query, () => props.tab, () => options.shelfByTitle], () => {
   font-weight: 560;
   font-size: clamp(13px, 3.34vw, 14px);
   line-height: 1.5;
+}
+/* When the picture is missing the paper jacket is already the visible title. */
+.books:not(.list) .jacket:not(:has(img)) + .caption strong {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
 }
 .caption small {
   display: block;

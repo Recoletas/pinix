@@ -5,7 +5,7 @@ import { authorship, kinds } from '../../../community/content.mjs'
 import { menu } from '../shell/runtime/navigation'
 import { react } from '../shell/runtime/actions'
 import { reacted, temporary, preview, data, myPreferences, sessionScope } from '../shell/runtime/scope'
-import { startReading, selection } from './public/readingChannels'
+import { startReading, selection, classicalSelection } from './public/readingChannels'
 import { issueVisit } from './public/readingStudy'
 import BookCover from '../shell/ui/BookCover.vue'
 import Cover from '../shell/ui/Cover.vue'
@@ -13,13 +13,31 @@ import { turnIssue } from '../../../community/readingPicks.mjs'
 import { storyIdeas } from '../../../community/storyIdeas.mjs'
 
 const Tonight = defineAsyncComponent(() => import('./Tonight.vue'))
+const DeviceShelf = defineAsyncComponent(() => import('./DeviceShelf.vue'))
+const importKey = 'pinix.reading.importIntro'
+const device = ref()
+const dismissed = ref(!!localStorage.getItem(importKey))
+const empty = ref()
+const checkShelf = computed(() => !temporary.value && !dismissed.value)
+function dismiss() {
+  dismissed.value = true
+  localStorage.setItem(importKey, 'seen')
+}
+function books(rows) {
+  empty.value = !rows.length
+  if (!empty.value) dismiss()
+}
 const composing = ref(false)
 const suggestions = computed(() => storyIdeas(data.value.feed, myPreferences.value))
 
 const props = defineProps({ items: Array, current: Object, limit: Number })
 const offset = ref(0)
 const front = computed(() => {
-  const pool = props.items.length ? props.items : props.current ? [props.current] : []
+  const pool = props.items.length
+    ? props.items
+    : props.current && !classicalSelection(props.current)
+      ? [props.current]
+      : []
   return turnIssue(pool, offset.value, props.limit).map((work, i) => {
     const pick = selection(work)
     const { link, action } = startReading(work)
@@ -35,7 +53,7 @@ const front = computed(() => {
         i === 0 ? work.cover || pick?.image || work.thumbnail : work.thumbnail || work.cover || pick?.image,
       byline: i
         ? origin || (work.sample && work.ai === 'human' ? work.author : category)
-        : [!pick?.premiere && work.author, origin || category, credit].filter(Boolean).join(' · '),
+        : [work.author, origin || category, credit].filter(Boolean).join(' · '),
       credit,
       quote: pick?.quote || work.excerpt,
     }
@@ -46,6 +64,13 @@ const resume = computed(
   () => props.current && props.current !== lead.value?.work && startReading(props.current),
 )
 const rest = computed(() => front.value.slice(1))
+const picks = computed(() => rest.value.slice(0, 3))
+const grouped = computed(() =>
+  picks.value.length > 1 && picks.value.every((p) => p.credit === picks.value[0].credit)
+    ? picks.value[0].credit
+    : '',
+)
+const classics = computed(() => data.value.feed.some(classicalSelection))
 function rotate() {
   offset.value++
   window.scrollTo({ top: 0, behavior: 'instant' })
@@ -92,7 +117,16 @@ onMounted(issueVisit)
       <span>{{ resume.action }}</span
       ><InkIcon name="caret-right" />
     </router-link>
-    <template v-if="!temporary && !myPreferences.hideGenerated">
+    <DeviceShelf v-if="checkShelf" ref="device" @items="books" @unavailable="empty = false" />
+    <div v-if="checkShelf && empty" class="intro-import">
+      <button class="choose" @click="device.choose()">
+        <InkIcon name="file-text" /><span
+          >导入正在追的 TXT<small>点人名，回看他上次出现时说了什么</small></span
+        >
+      </button>
+      <button aria-label="不再提示导入" class="dismiss" @click="dismiss"><InkIcon name="x" /></button>
+    </div>
+    <template v-else-if="(!checkShelf || empty === false) && !temporary && !myPreferences.hideGenerated">
       <Tonight v-if="composing" v-bind="suggestions" :key="sessionScope()" @close="composing = false" />
       <button v-else class="tonight" @click="composing = true">
         <b>{{ suggestions.ideas[0]?.text || '今晚想读什么？' }}</b>
@@ -103,14 +137,15 @@ onMounted(issueVisit)
     <template v-if="rest.length">
       <header>
         <h2>
-          {{ rest.slice(0, 3).every(({ work }) => work.chapters.length === 1) ? '短篇精选' : '选读作品' }}
+          {{ picks.every(({ work }) => work.chapters.length === 1) ? '短篇精选' : '选读作品' }}
+          <small v-if="grouped">均为{{ grouped }}</small>
         </h2>
         <button @click="rotate">
           <InkIcon name="arrows-clockwise" />{{ rest.length > 3 ? '换一批' : '换一篇' }}
         </button>
       </header>
-      <div class="picks">
-        <div v-for="{ work, image, link, byline, credit } of rest.slice(0, 3)" :key="work.id" class="pick">
+      <div class="picks" :class="{ duo: picks.length === 2 }">
+        <div v-for="{ work, image, link, byline, credit } of picks" :key="work.id" class="pick">
           <router-link :to="link" :aria-label="'读《' + work.title + '》'">
             <BookCover :source="image" :title="work.title" />
             <b>{{ work.title }}</b>
@@ -118,7 +153,7 @@ onMounted(issueVisit)
           <div class="signature">
             <small>
               <span>{{ byline }}</span>
-              <span v-if="credit">{{ credit }}</span>
+              <span v-if="credit && !grouped">{{ credit }}</span>
             </small>
             <button v-if="!temporary" :aria-label="'更多关于《' + work.title + '》'" @click="menu(work)">
               <InkIcon name="dots-three" />
@@ -129,7 +164,7 @@ onMounted(issueVisit)
     </template>
     <header v-if="rest.length > 3">
       <h2>翻开一句</h2>
-      <router-link to="/search?tab=书库">找书<InkIcon name="caret-right" /></router-link>
+      <router-link to="/search?tab=作品">找书<InkIcon name="caret-right" /></router-link>
     </header>
     <article v-for="{ work, link, quote } of rest.slice(3)" :key="work.id" class="passage">
       <router-link :to="link" :aria-label="'读《' + work.title + '》'">
@@ -140,10 +175,109 @@ onMounted(issueVisit)
         <InkIcon name="dots-three" />
       </button>
     </article>
+    <router-link v-if="classics" class="classics" to="/search?tab=古典选读"
+      >古典选读<InkIcon name="caret-right"
+    /></router-link>
   </section>
 </template>
 
 <style scoped>
+.intro-import,
+.choose,
+.classics {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.intro-import {
+  border-bottom: 1px solid var(--hairline-soft);
+  min-height: 76px;
+}
+.intro-import button {
+  padding: 0;
+  text-align: left;
+}
+.intro-import .choose {
+  flex: 1;
+  justify-content: flex-start;
+  min-height: 68px;
+  font: 660 17px/1.45 var(--book-type);
+  letter-spacing: 0.01em;
+}
+.intro-import .choose svg {
+  width: 24px;
+  height: 24px;
+  flex: none;
+}
+.choose small,
+.front h2 small {
+  display: block;
+  font: 13px/1.5 var(--font-interface);
+  letter-spacing: 0;
+  color: var(--text-secondary);
+}
+.choose small {
+  margin-top: 3px;
+}
+.front h2 small {
+  display: inline-block;
+  margin-left: 9px;
+  font-size: 12px;
+}
+.intro-import .dismiss {
+  min-height: 44px;
+  width: 44px;
+  color: var(--text-secondary);
+  margin-right: -11px;
+}
+.dismiss svg,
+.classics svg {
+  height: 16px;
+  width: 16px;
+}
+.picks .jacket:not(:has(img)) + b {
+  display: none;
+}
+.picks.duo {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+}
+.picks.duo b {
+  font-size: 16px;
+}
+.picks.duo .jacket {
+  aspect-ratio: 1 / 1.1;
+  border-radius: 4px;
+}
+.choose small {
+  text-wrap: pretty;
+}
+@media (max-width: 355px) {
+  .intro-import,
+  .intro-import .choose {
+    gap: 6px;
+  }
+  .choose small {
+    font-size: 12px;
+  }
+  .intro-import .choose svg {
+    width: 21px;
+    height: 21px;
+  }
+  .picks.duo {
+    gap: 12px;
+  }
+  .picks.duo b {
+    font-size: 14px;
+  }
+}
+.classics {
+  min-height: 48px;
+  justify-content: space-between;
+  font: 650 18px/1.5 var(--book-type);
+  border-bottom: 1px solid var(--hairline-soft);
+}
+
 .front {
   padding: 0 var(--gutter) 14px;
 }
@@ -182,7 +316,9 @@ onMounted(issueVisit)
   img:is([data-print='tomorrow.webp'], [data-print='ascension.webp'], [data-print='table.webp'])
 ) {
   /* Keep the cover focal point and leave the first row of actions clear of the dock. */
-  padding-top: calc(clamp(164px, min(57vw, 30svh - var(--safe-top) - var(--safe-bottom)), 262px) + var(--safe-top));
+  padding-top: calc(
+    clamp(164px, min(57vw, 30svh - var(--safe-top) - var(--safe-bottom)), 262px) + var(--safe-top)
+  );
 }
 .feature-main:has(img[data-print='tomorrow.webp'])::after {
   background: linear-gradient(#0d1c319c, transparent 24% 43%, #0b2035ba 74%, #0b1b29fa);
@@ -228,14 +364,14 @@ onMounted(issueVisit)
   opacity: 0.9;
 }
 .intro h1 {
-  font: 760 clamp(27px, 8.7vw, 40px)/1.32 var(--book-type);
+  font: 760 clamp(27px, 8.7vw, 40px) / 1.32 var(--book-type);
   letter-spacing: 0.035em;
   margin: 5px 0;
   text-wrap: pretty;
 }
 .intro p,
 .passage p {
-  font: 500 clamp(15px, 4vw, 18px)/1.68 var(--prose);
+  font: 500 clamp(15px, 4vw, 18px) / 1.68 var(--prose);
   white-space: pre-line;
   text-wrap: pretty;
   line-break: strict;
@@ -373,7 +509,7 @@ header svg {
   min-height: 44px;
 }
 .front h2 {
-  font: 760 clamp(20px, 5.4vw, 24px)/1.4 var(--book-type);
+  font: 760 clamp(20px, 5.4vw, 24px) / 1.4 var(--book-type);
 }
 .front header a,
 .front header button {
@@ -422,8 +558,8 @@ header svg {
   min-height: 42px;
 }
 .signature button {
-  width: 40px;
-  min-height: 42px;
+  width: 44px;
+  min-height: 44px;
   flex: none;
   margin-right: -9px;
   color: var(--text-secondary);

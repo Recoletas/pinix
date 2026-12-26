@@ -15,7 +15,7 @@ import { notice } from '../shell/runtime/navigation'
 import { caretOffset } from './useBookWindow'
 import Sheet from '../shell/ui/Sheet.vue'
 
-const emit = defineEmits(['items'])
+const emit = defineEmits(['items','unavailable'])
 const router = useRouter()
 const preview = ref(),
   progressLine = ref()
@@ -61,6 +61,7 @@ async function load() {
       })),
     )
   } catch (e) {
+    emit('unavailable')
     notice('本机书架读取失败，' + e.message)
   }
 }
@@ -158,7 +159,7 @@ async function start() {
 function open() {
   mode.value = 'import'
 }
-defineExpose({ manage, open, load })
+defineExpose({ manage, open, load, choose:()=>picker.value.click() })
 onMounted(load)
 onBeforeUnmount(close)
 </script>

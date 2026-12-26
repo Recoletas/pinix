@@ -28,7 +28,7 @@ const connections = computed(() =>
     ...p,
     host: new URL(p.baseUrl).hostname,
     count: p.models.filter((m) => m.favorite).length,
-  }))
+  })),
 )
 function taskTitle(id) {
   const item = models.current(id)
@@ -60,7 +60,7 @@ const entries = computed(() => {
 const groups = computed(() => {
   const match = filter.value.trim().toLowerCase()
   const options = entries.value.filter((m) =>
-    [m.name, m.model, m.provider].join(' ').toLowerCase().includes(match)
+    [m.name, m.model, m.provider].join(' ').toLowerCase().includes(match),
   )
   return [
     { title: '我的 API', items: options.filter((m) => m.personal) },
@@ -104,10 +104,10 @@ function back() {
   filter.value = ''
   notice.value = ''
 }
-function saved(item) {
+function saved(item, remember) {
   edit.value = null
   if (item) pick(item)
-  else notice.value = '已保存连接'
+  else notice.value = remember ? '已在此浏览器保存' : '已保存连接'
 }
 watch(sessionScope, () => {
   edit.value = target.value = null
@@ -115,10 +115,11 @@ watch(sessionScope, () => {
   service.value = false
 })
 defineExpose({
+  configure,
   back: computed(() =>
     edit.value || service.value || target.value !== null || (settings.value && props.session)
       ? back
-      : undefined
+      : undefined,
   ),
   title: computed(() =>
     edit.value
@@ -133,7 +134,7 @@ defineExpose({
             ? '助手模型'
             : props.picture
               ? '看图模型'
-              : '选择模型'
+              : '选择模型',
   ),
 })
 </script>

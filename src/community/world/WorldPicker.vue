@@ -122,7 +122,7 @@ const results = computed(() => props.books.filter(w => {
       </template>
       <template v-else>
         <button v-for="w in results" :key="w.version" class="choice" @click="$emit('choose', w.id)">
-          <BookCover :title="w.title" :source="w.thumbnail || w.cover || selection(w)?.image" />
+          <BookCover compact :title="w.title" :source="w.thumbnail || w.cover || selection(w)?.image" />
           <span class="spacer">
             <strong>{{ w.title }}</strong>
             <small>{{ w.author }}</small>

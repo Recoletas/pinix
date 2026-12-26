@@ -1,4 +1,5 @@
 import { atOffset } from './textIndex'
+import { locateQuote } from './worldDelta'
 import { candidates } from './readingClues'
 import { worldGraph } from '../community/worldGraph'
 
@@ -140,11 +141,10 @@ export function grounded(result, plan) {
   }
   const items = []
   for (const row of Array.isArray(proposed.items) ? proposed.items.slice(0, 6) : []) {
-    if (!/^R[1-9]\d?$/.test(row?.ref)) continue
-    const source = plan.sources[Number(row.ref.slice(1)) - 1]
-    const { quote, term, note } = row
+    const { quote, term, note } = row || {}
+    const hit = locateQuote(plan.sources, row?.ref, quote)
     if (
-      !source ||
+      !hit ||
       typeof quote !== 'string' ||
       quote.length < 4 ||
       quote.length > 100 ||
@@ -154,9 +154,7 @@ export function grounded(result, plan) {
       !quote.includes(term)
     )
       continue
-    const at = source.raw.indexOf(quote)
-    if (at < 0 || at !== source.raw.lastIndexOf(quote)) continue
-    const offset = source.from + at
+    const offset = hit.offset
     if (!items.some((r) => r.offset === offset && r.word === term))
       items.push({
         offset,
@@ -206,7 +204,7 @@ export async function readNotes(text, parts, items) {
         before: row.before ?? raw.slice(0, i),
         after: row.after ?? raw.slice(i + row.word.length),
       }
-    })
+    }),
   )
 }
 

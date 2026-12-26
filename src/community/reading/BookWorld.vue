@@ -3,6 +3,8 @@ import { computed, defineAsyncComponent, nextTick, ref, shallowRef, watch } from
 import { showConfirmDialog } from 'vant'
 import { bookWorld } from '../../services/reading/bookWorld'
 import { readNotes, visibleNotes } from '../../services/reading/studyEvidence'
+import { decideChange } from '../../services/reading/worldRecords'
+import WorldChanges from './WorldChanges.vue'
 import { deviceShelf } from '../../services/reading/deviceBooks'
 import { options } from '../shell/runtime/theme'
 import { graphView } from '../world/public/worldView'
@@ -36,9 +38,37 @@ const field = ref()
 const through = ref(props.end)
 const data = shallowRef()
 const graph = ref()
+const changes = ref()
 const issue = ref('')
 const loading = ref(false)
 const saving = ref(false)
+const batch = ref('')
+function showBatch(id) {
+  open()
+  batch.value = id
+}
+async function editRow(id, mode, value) {
+  if (saving.value) return
+  const at = through.value
+  saving.value = true
+  try {
+    const revision = data.value.world.revision
+    let stale = false
+    await props.study.update((state) => {
+      stale = revision !== state.world?.revision
+      if (!stale) decideChange(state, id, at, mode, value)
+    })
+    if (stale) {
+      issue.value = '线索有变化，已刷新，请重新核对。'
+      return
+    }
+    if (section.value === '整理线索') open()
+  } catch (e) {
+    issue.value = e.message
+  } finally {
+    saving.value = false
+  }
+}
 const earlier = computed(() => through.value < props.end)
 const selected = computed(() => data.value?.names.get(term.value))
 const title = computed(() => section.value || (peer.value ? '原句对读' : term.value || props.book.title))
@@ -49,17 +79,19 @@ const comparison = computed(() =>
     const entry = data.value.names.get(name)
     if (!entry.count) return []
     const hits = [...entry.trail.values()].flatMap(({ first, last }) =>
-      first === last ? [first] : [first, last]
+      first === last ? [first] : [first, last],
     )
     const index = pages.value[i] % hits.length
     const hit = hits[index]
     return [{ ...hit, size: hits.length, index, slot: i, id: name + '/' + hit.offset }]
-  })
+  }),
 )
 const graphFirst = computed(() => !options.pure && data.value?.plan.primary === '关系')
 const latest = shallowRef()
-const excerpt = computed(() =>
-  latest.value || (!graphFirst.value && data.value?.objects.find((o) => o.count > 1 && o.kind !== 'concept')?.first)
+const excerpt = computed(
+  () =>
+    latest.value ||
+    (!graphFirst.value && data.value?.objects.find((o) => o.count > 1 && o.kind !== 'concept')?.first),
 )
 watch([data, () => props.study.state], async ([world, state], _, cleanup) => {
   latest.value = null
@@ -81,16 +113,25 @@ const content = ref()
 
 let view = graphView()
 watch(
-  [through, term, () => props.book.ranges, () => props.book.clues, peer],
+  [
+    through,
+    term,
+    () => props.book.ranges,
+    () => props.book.clues,
+    peer,
+    () => props.study.state?.owner,
+    () => props.study.state?.world?.revision,
+  ],
   async (values, old, clean) => {
-    const same = [0, 2, 3, 4].every((i) => values[i] === old[i])
+    const same = [0, 2, 3, 4, 5, 6].every((i) => values[i] === old[i])
     if (same && data.value && !data.value.term && (!term.value || selected.value)) return
     if (!same) view = graphView()
     const task = new AbortController()
     clean(() => task.abort())
-    loading.value = true
+    const refresh = data.value && [0, 1, 2, 3, 4, 5].every((i) => values[i] === old[i])
+    loading.value = !refresh
     issue.value = ''
-    data.value = null
+    if (!refresh) data.value = null
     try {
       const result = await bookWorld(
         props.text,
@@ -98,16 +139,20 @@ watch(
         through.value,
         term.value,
         task.signal,
-        peer.value
+        peer.value,
+        props.study.state,
       )
       if (!task.signal.aborted) data.value = result
     } catch (e) {
-      if (!task.signal.aborted) issue.value = e.message
+      if (!task.signal.aborted) {
+        data.value = null
+        issue.value = e.message
+      }
     } finally {
       if (!task.signal.aborted) loading.value = false
     }
   },
-  { immediate: true }
+  { immediate: true },
 )
 
 function open(word = '', compare = '') {
@@ -160,7 +205,7 @@ async function markRead() {
     confirmButtonText: '标为已读',
   }).then(
     () => true,
-    () => false
+    () => false,
   )
   if (!ok) return
   await props.remember(0, through.value)
@@ -170,10 +215,12 @@ async function decide(kind, as = '', name = term.value) {
   if (saving.value) return
   const revealed = through.value
   const old = data.value.choices.get(name)
+  if (!kind && old?.id) return editRow(old.id, 'split')
   const hit = selected.value?.last
   const other = data.value.names.get(as)?.last
   const choice = {
     name,
+    owner: props.study.state?.owner,
     as,
     kind: kind || 'auto',
     revealed,
@@ -183,16 +230,16 @@ async function decide(kind, as = '', name = term.value) {
   }
   saving.value = true
   try {
-    const changes = await deviceShelf.change(
+    const saved = await deviceShelf.change(
       props.book.id,
       (book) => {
-        const clues = (book.clues || []).filter((c) => c.name !== name || c.revealed !== revealed)
+        const clues = (book.clues || []).filter((c) => c.owner !== choice.owner || c.name !== name || c.revealed !== revealed)
         clues.push(choice)
         return { clues }
       },
-      props.book.version
+      props.book.version,
     )
-    emit('saved', changes)
+    emit('saved', saved)
     open(kind === 'hidden' || !kind ? '' : as || name)
   } catch (e) {
     issue.value = e.message
@@ -263,6 +310,7 @@ async function decide(kind, as = '', name = term.value) {
           :focus="term"
           :ask="section === '问书'"
           @source="showSource"
+          @updated="showBatch"
         />
         <div v-else-if="section === '查看范围'" class="actions">
           <button v-if="earlier" @click="rewind(end)"><InkIcon name="arrow-u-up-left" />返回停读处</button>
@@ -276,6 +324,10 @@ async function decide(kind, as = '', name = term.value) {
           <button v-for="c in data.chapters.slice().reverse()" :key="c.id" @click="rewind(c.end)">
             <span class="spacer">{{ c.title }}</span
             ><small>回看到这里</small>
+          </button>
+          <button v-for="c in data.world.removed" :key="c.id" @click="editRow(c.id, 'reset')">
+            恢复{{ c.edit.mode === 'split' ? '称呼建议' : '记录' }} · {{ c.subject }} {{ c.action }}
+            {{ c.object }}
           </button>
           <button v-for="c in data.hidden" :key="c.name" @click="decide('', '', c.name)">
             恢复「{{ c.name }}」
@@ -322,6 +374,18 @@ async function decide(kind, as = '', name = term.value) {
               <InkIcon name="chat-text" />问书
             </button>
           </div>
+          <p v-if="!peer && study.warning && batch" class="muted">{{ study.warning }}</p>
+          <WorldChanges
+            v-if="!peer"
+            ref="changes"
+            :data="data"
+            :batch="batch"
+            :term="term"
+            :disabled="saving"
+            @edit="editRow"
+            @source="showSource"
+            @pick="open"
+          />
           <template v-if="peer">
             <SourceLines
               :lines="comparison"
@@ -354,14 +418,17 @@ async function decide(kind, as = '', name = term.value) {
               direct
               mentions
               :graph="data.graph"
+              :quoted="changes?.quoted"
               :initial="data.plan.actor.id"
               :memory="view"
               :chapters="data.chapters"
               @pick="open"
               @origin="showPair"
             />
-            <button v-if="excerpt" class="recent" @click="showSource(excerpt)">
-              <small>{{ latest ? 'AI 选句' : excerpt.word }} · {{ excerpt.title }}<InkIcon name="arrow-up-right" /></small>
+            <button v-if="excerpt && !data.world.records.length" class="recent" @click="showSource(excerpt)">
+              <small
+                >{{ latest ? 'AI 选句' : excerpt.word }} · {{ excerpt.title }}<InkIcon name="arrow-up-right"
+              /></small>
               {{ excerpt.before }}{{ excerpt.word }}{{ excerpt.after }}
             </button>
             <div v-if="data.spans.length" class="range-row">
@@ -372,7 +439,11 @@ async function decide(kind, as = '', name = term.value) {
             </div>
             <button v-for="o in data.objects" :key="o.id" class="clue" @click="open(o.id)">
               <span>{{ roles[o.kind] }}</span
-              ><strong>{{ o.name }}</strong
+              ><strong
+                >{{ o.name
+                }}<small v-if="o.identity" class="identity"
+                  >{{ o.identity.confirmed ? '' : '建议 · ' }}{{ o.identity.object }}</small
+                ></strong
               ><small>{{ o.count }} 次</small><InkIcon name="caret-right" />
             </button>
             <p v-if="!data.objects.length" class="quiet">
@@ -390,6 +461,9 @@ async function decide(kind, as = '', name = term.value) {
   </Sheet>
 </template>
 <style scoped>
+:global(.world-leaf .sheet.stretch:not(.tall):has(.deltas)) {
+  min-height: min(75dvh, 660px);
+}
 :global(.world-leaf .sheet header h2) {
   font: 710 21px/1.4 var(--book-type);
 }
@@ -509,6 +583,11 @@ form .row + .row {
   font: 670 18px/1.5 var(--book-type);
   color: var(--text-primary);
   text-align: left;
+}
+.identity {
+  display: block;
+  font: 13px/1.5 var(--font-interface);
+  color: var(--text-secondary);
 }
 .clue small {
   font-variant-numeric: tabular-nums;

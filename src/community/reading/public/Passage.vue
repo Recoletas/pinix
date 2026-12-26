@@ -1,4 +1,5 @@
 <script setup>
+import { options } from '../../shell/runtime/theme'
 import { computed } from 'vue'
 import { Lexer } from 'marked'
 
@@ -75,15 +76,16 @@ function inspect(entity) {
   <template v-for="(seg, idx) in segments" :key="idx"
     ><span
       v-if="seg.entity"
-      role="button" tabindex="0"
+      role="button"
+      tabindex="0"
       class="entity-mention"
-      :class="seg.style"
+      :class="[seg.style, { hinted: options.nameHints && seg.entity.kind === 'person' }]"
       :data-kind="seg.entity.kind"
       :aria-label="seg.entity.name"
       @click.stop="inspect(seg.entity)"
       @keydown.enter.stop.prevent="inspect(seg.entity)"
       @keydown.space.stop.prevent="inspect(seg.entity)"
-    >{{ seg.text }}</span
+      >{{ seg.text }}</span
     ><span v-else-if="seg.style" :class="seg.style">{{ seg.text }}</span
     ><template v-else>{{ seg.text }}</template></template
   >
@@ -95,7 +97,7 @@ function inspect(entity) {
   padding: 0;
   margin: 0;
   border: 0;
-  border-bottom: 1px dotted color-mix(in srgb, var(--text-muted) 42%, transparent);
+
   border-radius: 0;
   background: transparent;
   color: inherit;
@@ -111,11 +113,19 @@ function inspect(entity) {
     border-color var(--motion-fast, 140ms) ease,
     color var(--motion-fast, 140ms) ease;
 }
-.entity-mention:hover,
+.entity-mention.hinted {
+  text-decoration: underline dotted color-mix(in srgb, var(--text-muted) 45%, transparent);
+  text-underline-offset: 0.18em;
+}
+@media (hover: hover) {
+  .entity-mention:hover {
+    color: var(--accent);
+  }
+}
 .entity-mention:focus-visible,
 .entity-mention:active {
   color: var(--accent);
-  border-bottom-color: var(--accent);
+  background: var(--accent-light);
 }
 .md-strong {
   font-weight: 700;

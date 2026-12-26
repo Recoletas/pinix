@@ -1,6 +1,6 @@
 import { onBeforeUnmount, onMounted, watch } from 'vue'
 import { recordReading } from '../../services/reading/deviceBooks'
-import { markNames, showSource } from './readingMarks'
+import { markNames, showSource, clearNames } from './readingMarks'
 import { options } from '../shell/runtime/theme'
 
 // A block can cover dozens of screens. Only count complete rows of glyphs
@@ -86,7 +86,7 @@ export function useReadingSpans(plane, info, paused, problem, advance) {
   // Keep a visit alive during kinetic scrolling. Only a user gesture can
   // advance an already authorized chapter.
   function settle() {
-    CSS.highlights?.delete('pinix-name')
+    clearNames()
     if (timer) dwell(gesture)
   }
   watch(
@@ -101,7 +101,7 @@ export function useReadingSpans(plane, info, paused, problem, advance) {
   })
   onBeforeUnmount(() => {
     cancel()
-    CSS.highlights?.delete('pinix-name')
+    clearNames()
     showSource(null)
     document.removeEventListener('visibilitychange', reset)
   })

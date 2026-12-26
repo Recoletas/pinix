@@ -1,7 +1,7 @@
 <script setup>
 import InkIcon from '../../shell/ui/InkIcon.vue'
 
-defineProps({ lines: Array, active: String, compact: Boolean, plain: Boolean })
+defineProps({ lines: Array, active: String, compact: Boolean, plain: Boolean, sequence: Boolean })
 defineEmits(['read', 'next'])
 const trim = (s, n, tail) => {
   const glyphs = Array.from(s)
@@ -12,11 +12,12 @@ const trim = (s, n, tail) => {
 <template>
   <div
     class="lines"
-    :class="{ compact, plain }"
-    :aria-label="lines.length > 1 ? '对照原句' : '查到的原句'"
+    :class="{ compact, plain, sequence }"
+    :aria-label="sequence ? '按原文顺序' : lines.length > 1 ? '对照原句' : '查到的原句'"
     role="group"
   >
     <div v-for="(row, i) in lines" :key="row.id" class="proof">
+      <span v-if="sequence" class="index" aria-hidden="true">{{ i + 1 }}</span>
       <button
         type="button"
         :aria-current="active === row.id ? 'true' : undefined"
@@ -24,6 +25,7 @@ const trim = (s, n, tail) => {
         @click="$emit('read', row)"
       >
         <span class="heading">{{ row.title }}</span>
+        <b v-if="sequence && row.note">{{ row.note }}</b>
         <span v-if="plain || !row.word" class="quote">{{ row.before }}{{ row.word }}{{ row.after }}</span>
         <span v-else class="quote"
           >{{ trim(row.before, compact ? 4 : 24, true) }}<mark>{{ row.word }}</mark
@@ -59,6 +61,39 @@ const trim = (s, n, tail) => {
   gap: 4px;
   min-height: 44px;
   color: var(--text-primary);
+}
+.sequence .proof {
+  border: 0;
+  position: relative;
+  gap: 12px;
+}
+.index {
+  margin-top: 12px;
+  width: 20px;
+  border: 1px solid color-mix(in srgb, var(--text-primary) 25%, transparent);
+  border-radius: 50%;
+  text-align: center;
+  font: 550 12px/18px var(--font-interface);
+}
+.sequence .proof:not(:last-child)::before {
+  content: '';
+  position: absolute;
+  inset: 35px auto -9px 10px;
+  border-left: 1px solid color-mix(in srgb, var(--text-primary) 25%, transparent);
+}
+.sequence .quote,
+.sequence b {
+  grid-column: 1 / -1;
+  grid-row: auto;
+}
+.sequence b {
+  font: 600 15px/1.6 var(--font-interface);
+}
+.sequence .quote {
+  font-size: 15px;
+}
+.sequence svg {
+  grid-area: 1 / 2;
 }
 .heading,
 .next {

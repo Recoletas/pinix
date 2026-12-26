@@ -6,7 +6,7 @@
 
 ## 世界与手机读写 · 2026-12-26
 
-[世界自动构图](plan/pinix-reading-world-plan-20261224.md#world-composition)　已验证公开作品与离线试读按进度选取地图、关系、纪事或画页。下一步从无图 TXT 的已读原句进入同一条查证路径。作者指定开场和按需整理专题分别验证发布权限与模型用量。[手机实屏](screenshots/pinix-world-composition-20261226.pdf)
+[世界自动构图](plan/pinix-reading-world-plan-20261224.md#world-composition)　已验证公开作品与离线试读按进度选取地图、关系、纪事或画页。已接入作者指定开场与私人书[问书构图](plan/pinix-reading-world-plan-20261224.md#question-views)。下一步在人机试读中分别记录回答是否准确、原句是否好找。[手机实屏](screenshots/pinix-world-composition-20261226.pdf)
 
 [交付与复查](plan/pinix-reading-world-plan-20261224.md#world-result)　[十页手机实屏](screenshots/pinix-reading-world-20261226.pdf)　[组合验证](community-development.md#world-results)
 

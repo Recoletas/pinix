@@ -4,6 +4,7 @@
 
 | 来源 | 复用方式 |
 | --- | --- |
+| `worldGraph`、`RelationGraph`、`SourceLines` | 从移动仓 `a597caa` 复用世界的人物图、视野与已读书签，按已验证的引文取局部关系或按原稿位置排列。无新图引擎或模型调用。 |
 | `readingTaste`、`arrangeIssue`、`useTrialSession`、`readingStudy` | 从移动仓 `2e4f771` 沿用可见版本、偏好记录与试读开关。只在定制时调用原有模型接口。成品复用本机书导入和阅读，不额外记录书名。 |
 | `useWritingModels`、`personalProvider`、`providerTurn` | 从移动仓 `05531ab` 扩展任务偏好、常用项和完整地址。书内复用同一连接与凭证，单次返回原句。没有另建助手会话或工具循环 |
 | `readingFiles.studies`、`SourceLines` | 书、账号共用原有身份，沿用原文位置和回读。索引升级到 v2，整理记录与在途状态使用同库事务。问题和临时回答不落盘 |

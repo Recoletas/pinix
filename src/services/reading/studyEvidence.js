@@ -1,5 +1,6 @@
 import { atOffset } from './textIndex'
 import { candidates } from './readingClues'
+import { worldGraph } from '../community/worldGraph'
 
 const tool = {
   name: 'reading_evidence',
@@ -8,7 +9,7 @@ const tool = {
     type: 'object',
     properties: {
       answer: { type: 'string' },
-      kind: { type: 'string', enum: ['quote', 'compare', 'timeline'] },
+      kind: { type: 'string', enum: ['quote', 'compare', 'timeline', 'people'] },
       items: {
         type: 'array',
         items: {
@@ -45,7 +46,7 @@ export function studyPrompt(sources, question, structured) {
     }
   }
   const task = question
-    ? '回答问题。只有比较不同说法时才用 compare。'
+    ? '回答问题。对照不同说法用 compare，经过或行踪用 timeline。问人物往来用 people，term 为人名，引文需含双方原名。'
     : '按原文顺序整理人物、地点、事件或关系变化。'
   const data = sources.map((s, i) => ({ ref: 'R' + (i + 1), text: s.raw }))
   return {
@@ -166,7 +167,16 @@ export function grounded(result, plan) {
   }
   const compare = proposed.kind === 'compare' && items.length === 2 && items[0].word !== items[1].word
   if (!compare) items.sort((a, b) => a.offset - b.offset)
-  return { items, compare, answer: typeof proposed.answer === 'string' ? proposed.answer : '' }
+  let layout = 'quote'
+  if (compare) layout = 'compare'
+  if (proposed.kind === 'people') layout = 'people'
+  if (
+    proposed.kind === 'timeline' &&
+    items.length > 1 &&
+    items.every((v, i) => !i || items[i - 1].end <= v.offset)
+  )
+    layout = 'timeline'
+  return { items, layout, answer: typeof proposed.answer === 'string' ? proposed.answer : '' }
 }
 
 export function visibleNotes(items, through, data) {
@@ -185,15 +195,36 @@ export async function readNotes(text, parts, items) {
     items.map(async (row) => {
       const raw = await text.slice(row.offset, row.end)
       const i = raw.indexOf(row.word)
-      const title = parts.find((c) => c.id === String(atOffset(text.chapters, row.offset)))?.title
+      const chapter = String(atOffset(text.chapters, row.offset))
+      const title = parts.find((c) => c.id === chapter)?.title
       if (i < 0 || !title) throw Error('原文位置已变，请重新核对。')
       return {
         ...row,
         title,
+        chapter,
         id: row.offset + '/' + row.word,
         before: row.before ?? raw.slice(0, i),
         after: row.after ?? raw.slice(i + row.word.length),
       }
     })
   )
+}
+
+// A graph is a subset of the local book, never model-authored edges. Each
+// link also needs a single checked passage naming both ends of the pair.
+export function citedPeople(lines, data) {
+  if (!data.graph) return
+  const pairs = []
+  for (const line of lines) {
+    const actor = data.names.get(line.word)
+    const text = line.before + line.word + line.after
+    if (actor?.kind !== 'person' || text.includes('\n')) continue
+    for (const id of data.graph.nearby.get(actor.id)?.keys() || []) {
+      const peer = data.graph.byId.get(id)
+      if (peer.kind !== 'person' || ![line.before, line.after].some((part) => part.includes(peer.name)))
+        continue
+      pairs.push({ a: actor.id, b: id, text, at: line.chapter, paragraph: line.offset, source: line })
+    }
+  }
+  if (pairs.length) return worldGraph({ objects: data.objects }, pairs)
 }

@@ -1,16 +1,27 @@
 <script setup>
-import { computed, nextTick, onScopeDispose, reactive, ref, shallowRef, watch } from 'vue'
+import {
+  computed,
+  defineAsyncComponent,
+  nextTick,
+  onScopeDispose,
+  reactive,
+  ref,
+  shallowRef,
+  watch,
+} from 'vue'
 import { showConfirmDialog } from 'vant'
 import { studyPlan, destination, settle } from '../../services/reading/readingStudy'
-import { readNotes, visibleNotes } from '../../services/reading/studyEvidence'
+import { citedPeople, readNotes, visibleNotes } from '../../services/reading/studyEvidence'
 import { sessionScope } from '../shell/runtime/scope'
 import { options } from '../shell/runtime/theme'
+import { graphView } from '../world/public/worldView'
 import { useTrialSession } from '../studio/public/useTrialSession'
 import { modelLabel } from '../studio/public/useWritingModels'
 import AssistantModels from '../studio/public/AssistantModels.vue'
 import InkIcon from '../shell/ui/InkIcon.vue'
 import SourceLines from './public/SourceLines.vue'
 
+const RelationGraph = defineAsyncComponent(() => import('../world/public/RelationGraph.vue'))
 const props = defineProps({
   study: Object,
   book: Object,
@@ -43,6 +54,9 @@ const lifetime = new AbortController()
 function askAgain() {
   study.reply = null
   question.value = ''
+  list.value = expanded.value = false
+  active.value = ''
+  view = graphView()
   study.warning = ''
   nextTick(() => input.value?.focus())
 }
@@ -50,6 +64,24 @@ const reply = computed(() =>
   study.reply?.end === props.through && !!study.reply.question === props.ask ? study.reply : null
 )
 const lines = shallowRef([])
+const graph = ref()
+const list = ref(false)
+let view = graphView()
+const cast = computed(
+  () => props.ask && !options.pure && reply.value?.layout === 'people' && citedPeople(lines.value, props.data)
+)
+const sequence = computed(() => reply.value?.layout === 'timeline' && lines.value.length > 1)
+const caption = computed(() => {
+  if (!props.ask) return '已读纪事'
+  if (reply.value?.local) return '本机查词'
+  if (cast.value && !list.value) return '同段人物'
+  if (sequence.value) return '按原文顺序'
+  return reply.value?.layout === 'compare' && lines.value.length === 2 ? '原句对读' : '出处'
+})
+function readPerson(id) {
+  const first = cast.value.nearby.get(id).values().next().value
+  showLine(first.evidence[0].source)
+}
 const expanded = ref(false)
 const long = computed(
   () => reply.value?.answer && (reply.value.answer.length > 48 || reply.value.answer.split('\n').length > 2)
@@ -114,6 +146,7 @@ function back() {
     else choosing.value = false
   } else if (plan.value) plan.value = null
   else if (setting.value) setting.value = false
+  else if (graph.value?.back()) return true
   else return false
   issue.value = ''
   return true
@@ -185,7 +218,7 @@ defineExpose({ back, title })
 </script>
 <template>
   <AssistantModels v-if="choosing" ref="picker" :session="session" @close="choosing = false" />
-  <div v-else class="study">
+  <div v-else class="study" :class="{ illustrated: cast || sequence }">
     <p v-if="message" role="status">{{ message }}</p>
     <template v-if="plan">
       <h3>{{ descriptions.join(' · ') }}</h3>
@@ -280,29 +313,38 @@ defineExpose({ back, title })
         </button>
       </template>
       <template v-if="lines.length">
-        <h3>
-          {{
-            reply?.local
-              ? '本机查词'
-              : reply?.compare && lines.length === 2
-                ? '原句对读'
-                : ask
-                  ? '出处'
-                  : '已读纪事'
-          }}
-        </h3>
-        <button v-if="notes.length > count" @click="count += 6">查看更早的纪事</button>
+        <div class="row" v-if="cast">
+          <h3 class="spacer">{{ caption }}</h3>
+          <button class="again" @click="list = !list">{{ list ? '看人物' : '看原句' }}</button>
+        </div>
+        <h3 v-else>{{ caption }}</h3>
+        <RelationGraph
+          v-if="cast && !list"
+          ref="graph"
+          :memory="view"
+          compact
+          direct
+          mentions
+          :graph="cast"
+          :chapters="data.chapters"
+          @pick="readPerson"
+          @origin="(_chapter, _offset, link) => showLine(link.source)"
+        />
         <SourceLines
-          v-if="ask"
+          v-else-if="ask"
           :lines="lines"
+          :sequence="sequence"
           :compact="!!reply?.local && lines.length > 1"
           :active="active"
           :plain="options.pure"
           @read="showLine"
         />
-        <template v-else v-for="line in lines" :key="line.id">
-          <p v-if="line.note">{{ line.note }}</p>
-          <SourceLines :lines="[line]" :active="active" :plain="options.pure" @read="showLine" />
+        <template v-else>
+          <button v-if="notes.length > count" @click="count += 6">查看更早的纪事</button>
+          <template v-for="line in lines" :key="line.id">
+            <p v-if="line.note">{{ line.note }}</p>
+            <SourceLines :lines="[line]" :active="active" :plain="options.pure" @read="showLine" />
+          </template>
         </template>
       </template>
       <details v-if="receipt">
@@ -319,6 +361,12 @@ defineExpose({ back, title })
   </div>
 </template>
 <style scoped>
+:global(.world-leaf .sheet.stretch:not(.tall):has(.study.illustrated)) {
+  height: clamp(62dvh, 570px, 78dvh);
+}
+.study :deep(.chart.two-nodes) {
+  height: clamp(128px, 19dvh, 178px);
+}
 .study {
   overflow-wrap: anywhere;
   padding-bottom: var(--safe-bottom);

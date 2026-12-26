@@ -4,6 +4,8 @@
 
 ## 当前基线
 
+- 2026-12-26 · [世界自动构图](plan/pinix-reading-world-plan-20261224.md#world-composition) · 组合验证　`feat/mobile-world-composition` 基于 `4bb702be35f7`。[手机试读](http://127.0.0.1:5187/phone.html#/world/winter)中点「温斯顿 → 原句」，返回两次回到钟表街。共用阅读范围、地图、关系图和画格，仅在本机记录按书固定的视图。网页、38 组联调和 Android 16 断网模拟器通过，见[复测](community-development.md#composition-checks)与[实屏](screenshots/pinix-world-composition-20261226.pdf)。下一步由阅读模块接入私人 TXT 已读区间。未做真机验收。
+
 - 2026-12-26 · [随阅读展开的世界](plan/pinix-reading-world-plan-20261224.md#world-result)　`feat/mobile-world-experience` 从 `68acb4e` 开出。到[世界](http://127.0.0.1:5182/phone.html#/worlds)看《林教头风雪山神庙》的地图、《煮酒论英雄》的人物关系。四篇原著和三则对读见[选本](classical-editions.md)。作者私稿留在本机，未放入试读库。[十页实屏](screenshots/pinix-reading-world-20261226.pdf)　[验收记录](community-development.md#world-results)
 
 - 2026-12-25 · [读完一本，接下来读什么](plan/pinix-reading-world-plan-20261224.md)　`feat/pinix-ink-comics`。搜索《本店不收成双的袜子》，章末接读后可原位返回。世界目录独立于上次阅读。推荐理由可调整，生成由读者确认。见[实屏](screenshots/pinix-reading-world-20261225.pdf)和[实测](community-development.md#reading-results)。

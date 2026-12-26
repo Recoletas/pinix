@@ -127,7 +127,7 @@ defineExpose({
 <template>
   <section class="plate">
     <div v-if="failed" class="atlas-error row">
-      <small>底图加载失败，可从清单查地点。</small>
+      <small role="status">地图未能载入</small>
       <button @click="failed = false"><InkIcon name="arrow-clockwise" />重试</button>
     </div>
     <div
@@ -205,14 +205,14 @@ defineExpose({
         </button>
       </template>
     </aside>
-    <nav v-if="choices.length" class="atlas-list" aria-label="地点清单">
-      <div class="row">
+    <nav v-if="choices.length || (compact && failed && places.length)" class="atlas-list" :class="{ fallback: compact && failed }" aria-label="地点清单">
+      <div v-if="!compact || !failed" class="row">
         <small>地点</small>
         <button aria-label="返回地图" @click="choices = []"><InkIcon name="x" /></button>
       </div>
-      <button v-for="o in choices" :key="o.id" @click="select(o.id)">
+      <button v-for="o in compact && failed ? places : choices" :key="o.id" :aria-pressed="o.id === focus" @click="select(o.id)">
         <span>{{ o.name }}</span
-        ><small v-if="!visible(o) || failed">未标注</small><InkIcon name="caret-right" />
+        ><small v-if="!visible(o)">未标注</small><InkIcon name="caret-right" />
       </button>
     </nav>
   </section>
@@ -400,4 +400,15 @@ defineExpose({
   width: 17px;
   color: var(--text-secondary);
 }
+.atlas-error {
+  padding-inline: 14px;
+}
+.atlas-error svg { width: 16px; height: 16px; }
+.atlas-list.fallback {
+  position: static;
+  max-height: min(27svh, 220px);
+  box-shadow: none;
+  background: transparent;
+}
+.atlas-list button[aria-pressed='true'] { font-weight: 650; }
 </style>

@@ -3,8 +3,8 @@ import { computed, ref } from 'vue'
 import InkIcon from '../shell/ui/InkIcon.vue'
 import { options } from '../shell/runtime/theme'
 import AtlasInset from './AtlasInset.vue'
-const props = defineProps({ book: Object, archive: Object, memory: Object, places: Array, brief: Boolean })
-defineEmits(['map', 'pick'])
+const props = defineProps({ book: Object, archive: Object, memory: Object, places: Array })
+defineEmits(['map'])
 const atlas = ref()
 const mapped = computed(() => !options.pure && props.archive.map)
 defineExpose({ back: () => atlas.value?.closeList() })
@@ -14,8 +14,7 @@ defineExpose({ back: () => atlas.value?.closeList() })
   <section v-if="mapped || places.length" class="landscape">
     <div class="row">
       <h3 class="spacer">
-        {{ brief && !mapped ? '舞台' : '地理'
-        }}<small v-if="mapped && book.sample && book.setting">路线示意</small>
+        地理<small v-if="mapped && book.sample && book.setting">路线示意</small>
       </h3>
       <button v-if="mapped" class="expand" @click="$emit('map')">
         <InkIcon name="map-trifold" />展开地图<InkIcon name="corners-out" />
@@ -31,10 +30,6 @@ defineExpose({ back: () => atlas.value?.closeList() })
       @expand="$emit('map')"
       @select="$emit('map', $event)"
     />
-    <button v-if="!mapped && brief" class="stage" @click="$emit('pick', places[0].id)">
-      <strong>{{ places[0].name }}<InkIcon name="caret-right" /></strong>
-      <span>{{ places[0].text }}</span>
-    </button>
   </section>
 </template>
 
@@ -66,31 +61,5 @@ h3 small {
   margin-inline-start: 10px;
   font: 400 12px/1.4 var(--ui, sans-serif);
   color: var(--text-secondary);
-}
-.stage {
-  display: block;
-  width: 100%;
-  text-align: left;
-  padding: 0 0 16px;
-  border-bottom: 1px solid var(--hairline-soft);
-  white-space: normal;
-}
-.stage strong {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  font-size: 16px;
-  margin-bottom: 6px;
-}
-.stage svg {
-  width: 15px;
-  height: 15px;
-}
-.stage span {
-  font: 16px/1.68 var(--prose);
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
-  overflow: hidden;
 }
 </style>

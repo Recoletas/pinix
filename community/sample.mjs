@@ -1,4 +1,14 @@
 import { sampleArt, winterBells } from './sampleArt.mjs'
+import { splitParagraphs } from '@pinax/core/contracts/communityPublication'
+
+// Resolve each editorial reference against the published text at build time.
+export function citation(chapter, words) {
+  const lines = splitParagraphs(chapter.body)
+  const matches = lines.flatMap((line, i) => line.includes(words) ? [i] : [])
+  if (matches.length !== 1) throw Error(chapter.title + ' · 请核对原句「' + words + '」')
+  const paragraph = matches[0]
+  return { chapter: chapter.id, paragraph, quote: lines[paragraph] }
+}
 
 // Original, illustrative copy for the local sampler only. No manuscript data.
 export const samplePolicy = { fork: true, ai: true, export: true, tavern: true }
@@ -98,6 +108,7 @@ ${winterBells.vendor}
         kind: 'place',
         name: '钟表街十七号',
         text: '门上挂着一只不响的铜铃。',
+        cite: '门没有上锁',
         at: 'letters',
         x: 39,
         y: 70,
@@ -115,6 +126,7 @@ ${winterBells.vendor}
         kind: 'event',
         name: '退信',
         text: '温斯顿请李维德代为寄信。',
+        cite: '帮我把这封信捎到邮局',
         at: 'letters',
         related: ['li', 'wen', 'shop'],
       },
@@ -126,7 +138,8 @@ ${winterBells.vendor}
         subject: 'wen',
         object: 'li',
         at: 'letters',
-        text: '四十年前就给李维德写过信。',
+        text: '温斯顿说，四十年前就有人去找李维德。',
+        cite: '四十年前他们去找你的时候',
         knownBy: ['li', 'wen'],
       },
     ],

@@ -1,6 +1,6 @@
 import { pictureAnchor } from '@pinax/core/contracts/communityPictures'
 import { sampleArt } from '../sampleArt.mjs'
-import { samplePolicy } from '../sample.mjs'
+import { samplePolicy, citation } from '../sample.mjs'
 import { sections } from './texts.mjs'
 
 // A location in the collated edition is always a unique passage in one named section.
@@ -9,13 +9,7 @@ function edition({ key, parts, book, source, art, image, archive, facts, ...work
   const chapters = parts.map(([id, title], i) => ({
     id, title, body: sections[key][i].join('\n'),
   }))
-  function locate(index, words) {
-    const lines = sections[key][index]
-    const matches = lines.flatMap((line, i) => line.includes(words) ? [i] : [])
-    if (matches.length !== 1) throw Error(work.title + ' · 请核对原句「' + words + '」')
-    const paragraph = matches[0]
-    return { chapter: chapters[index].id, paragraph, quote: lines[paragraph] }
-  }
+  const locate = (index, words) => citation(chapters[index], words)
   const [caption, width, height] = art
   const [index, words, links] = image
   const { chapter, paragraph: after } = locate(index, words)

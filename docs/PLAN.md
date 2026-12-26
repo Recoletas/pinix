@@ -2,6 +2,8 @@
 
 ## 世界与手机读写 · 2026-12-26
 
+[世界自动构图](plan/pinix-reading-world-plan-20261224.md#world-composition)　已验证公开作品与离线试读按进度选取地图、关系、纪事或画页。下一步从无图 TXT 的已读原句进入同一条查证路径。作者指定开场和按需整理专题分别验证发布权限与模型用量。[手机实屏](screenshots/pinix-world-composition-20261226.pdf)
+
 [交付与复查](plan/pinix-reading-world-plan-20261224.md#world-result)　[十页手机实屏](screenshots/pinix-reading-world-20261226.pdf)　[组合验证](community-development.md#world-results)
 
 四个业务目录和应用壳分开维护。世界以阅读时能知道的信息为界，首页直接看地图与登场人物，档案从事件、物件或关系回原句。推荐按已读与主动偏好调整。查前文显示实际使用的工具和出处。

@@ -6,7 +6,7 @@ defineOptions({ inheritAttrs: false })
 defineProps({ archive: Object })
 const Atlas = defineAsyncComponent(() => import('./public/Atlas.vue'))
 const view = ref()
-defineExpose({ closeList: () => view.value?.closeList() })
+defineExpose({ closeList: () => view.value?.closeList(), reveal: (id) => view.value?.reveal(id) })
 </script>
 
 <template>
@@ -30,5 +30,9 @@ defineExpose({ closeList: () => view.value?.closeList() })
 .atlas-inset :deep(.surface) {
   width: 100%;
   height: 100%;
+}
+.atlas-inset:has(.atlas-error) {
+  aspect-ratio: auto;
+  max-height: none;
 }
 </style>

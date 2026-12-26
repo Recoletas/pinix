@@ -75,16 +75,33 @@ export function worldGraph({ objects, facts = [], ties: groups = [], comic, pict
   return { byId, nodes, nearby, edges }
 }
 
+// Opening a person from an event resolves that event first, then the
+// chapter of the selected passage. A manual change of view has no such bias.
+export function evidenceFrom(graph, actor, entry, chapter) {
+  const neighbours = graph.nearby.get(actor)
+  const direct = neighbours.get(entry?.id)
+  const edge = direct || [...neighbours.values()].find((pair) =>
+    chapter && pair.evidence.some((e) => e.at === chapter))
+  if (edge) return {
+    a: edge.a, b: edge.b, page: Math.max(0, edge.evidence.findIndex((e) => e.at === chapter)),
+  }
+}
+
 // Keep a small phone neighbourhood. Include direct neighbours before filling
 // free positions with their neighbours. Disconnected groups use the directory.
-export function neighbourhood(graph, id) {
+export function neighbourhood(graph, id, direct = false, focusLine) {
   const order = new Map([[id, null]])
   for (const from of order.keys()) {
-    for (const key of graph.nearby.get(from).keys()) {
+    const adjacent = [...graph.nearby.get(from).keys()]
+    if (id === from && focusLine && adjacent.length > 6) {
+      const key = focusLine.a === id ? focusLine.b : focusLine.a
+      if (adjacent.includes(key)) order.set(key, from)
+    }
+    for (const key of adjacent) {
       if (order.size === 7) break
       if (!order.has(key)) order.set(key, from)
     }
-    if (order.size === 7) break
+    if (direct || order.size === 7) break
   }
   const ring = [...order.keys()].slice(1)
   // Neighbours of the same branch occupy adjacent positions on the ring.
@@ -99,16 +116,18 @@ export function neighbourhood(graph, id) {
   arrange(id)
   const n = sequence.length
   const positions = new Map([
-    [id, n === 1 ? [0.24, 0.5] : n === 2 ? [0.5, 0.23] : [0.5, n === 3 ? 0.435 : 0.475]],
+    [id, n === 1 ? [0.22, 0.43] : n === 2 ? [0.5, 0.23] : [0.5, n === 3 ? 0.505 : 0.46]],
   ])
   sequence.forEach((key, i) => {
     const theta = Math.PI * (n % 2 ? -0.5 : n === 4 ? 0.25 : 0) + (i * 2 * Math.PI) / n
     const point =
       n === 1
-        ? [0.76, 0.5]
+        ? [0.78, 0.43]
         : n === 2
           ? [i ? 0.76 : 0.24, 0.73]
-          : [0.5 + 0.36 * Math.cos(theta), (n === 3 ? 0.535 : 0.49) + 0.335 * Math.sin(theta)]
+          : n === 3
+            ? [[0.5, 0.13], [0.81, 0.8], [0.19, 0.8]][i]
+            : [0.5 + (n === 4 ? 0.44 : 0.36) * Math.cos(theta), 0.48 + (n === 4 ? 0.43 : 0.335) * Math.sin(theta)]
     positions.set(key, point)
   })
   // Leave out chords that would run through the focus node. Each
@@ -116,6 +135,7 @@ export function neighbourhood(graph, id) {
   const lines = graph.edges.filter(({ a, b }) => {
     if (!order.has(a) || !order.has(b)) return false
     if (a === id || b === id) return true
+    if (direct) return false
     const steps = Math.abs(sequence.indexOf(a) - sequence.indexOf(b))
     return steps === 1 || steps === n - 1
   })

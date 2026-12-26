@@ -9,16 +9,18 @@ const props = defineProps({
   memory: Object,
   initial: String,
   chapters: Array,
+  chapter: String,
   compact: Boolean,
+  direct: Boolean,
 })
-const emit = defineEmits(['pick', 'origin'])
+const emit = defineEmits(['pick', 'origin', 'focus'])
 const sheet = ref()
 const list = ref(false)
 const centerId = ref(props.memory?.actor || props.initial)
 const focus = computed(() =>
   props.graph.nearby.has(centerId.value) ? centerId.value : props.graph.nodes[0].id,
 )
-const area = computed(() => neighbourhood(props.graph, focus.value))
+const area = computed(() => neighbourhood(props.graph, focus.value, props.direct, props.memory?.line))
 const { attach, frame, project, center, zoom, scale, max } = useWorldCamera()
 // Persist just the two end points and evidence number in the current reading scope.
 // A refresh produces new edge objects, even with the same edition and progress.
@@ -26,15 +28,22 @@ const selected = shallowRef(props.memory?.line)
 const matched = computed(() =>
   area.value.lines.find((edge) => edge.a === selected.value?.a && edge.b === selected.value.b),
 )
-const line = computed(
-  () => matched.value || area.value.lines.find((edge) => edge.a === focus.value || edge.b === focus.value),
-)
-const page = computed(() => (matched.value?.evidence[selected.value?.page] ? selected.value.page : 0))
+function atChapter(edge) {
+  return props.chapter ? edge.evidence.findIndex((e) => e.at === props.chapter) : -1
+}
+const line = computed(() => {
+  if (matched.value) return matched.value
+  const direct = area.value.lines.filter((e) => e.a === focus.value || e.b === focus.value)
+  return direct.find((e) => atChapter(e) >= 0) || direct[0]
+})
+const page = computed(() => matched.value?.evidence[selected.value?.page]
+  ? selected.value.page : Math.max(0, atChapter(line.value)))
 const evidence = (edge) => edge.evidence[edge === line.value ? page.value : 0]
 const link = computed(() => line.value && evidence(line.value))
-function chooseLine({ a, b }, index = 0) {
+function chooseLine(edge, index = Math.max(0, atChapter(edge))) {
+  const { a, b } = edge
   selected.value = { a, b, page: index }
-  props.memory?.selectLine(selected.value)
+  props.memory?.selectLine(selected.value, focus.value)
 }
 const pairOnly = computed(
   () =>
@@ -67,21 +76,24 @@ const layout = computed(() => {
     const { directed, label, a: from, b: to } = evidence(e)
     const a = nodes.get(from),
       b = nodes.get(to)
+    const dx = b.x - a.x, dy = b.y - a.y
+    const x = (a.x + b.x) / 2, y = (a.y + b.y) / 2
+    const bend = props.direct ? 0.105 : 0
     return {
       edge: e,
-      a,
-      b,
+      path: 'M' + a.x + ' ' + a.y + 'Q' + (x - dy * bend) + ' ' + (y + dx * bend) + ' ' + b.x + ' ' + b.y,
       directed,
       label,
-      x: (a.x + b.x) / 2,
-      y: (a.y + b.y) / 2,
-      angle: Math.atan2(b.y - a.y, b.x - a.x),
+      x: x - dy * bend / 2,
+      y: y + dx * bend / 2,
+      angle: Math.atan2(dy, dx),
     }
   })
   return { nodes: [...nodes.values()], lines }
 })
 function focusOn(id) {
   if (typeof id === 'symbol') return
+  emit('focus', id)
   list.value = false
   selected.value = null
   centerId.value = id
@@ -101,7 +113,10 @@ function back() {
   list.value = false
   return true
 }
-defineExpose({ back })
+function keepSelection() {
+  if (line.value) chooseLine(line.value, page.value)
+}
+defineExpose({ back, keepSelection })
 onMounted(() => attach(sheet.value, null, props.memory?.camera))
 </script>
 
@@ -115,14 +130,11 @@ onMounted(() => attach(sheet.value, null, props.memory?.camera))
     >
       <div class="paper" ref="sheet"></div>
       <template v-if="layout">
-        <svg class="strings" aria-hidden="true">
-          <line
-            v-for="({ a, b, edge }, i) of layout.lines"
+        <svg class="strings" fill="none" aria-hidden="true">
+          <path
+            v-for="({ path, edge }, i) of layout.lines"
             :key="i"
-            :x1="a.x"
-            :x2="b.x"
-            :y1="a.y"
-            :y2="b.y"
+            :d="path"
             :class="{ chosen: edge === line, direct: edge.a === focus || edge.b === focus }"
           />
         </svg>
@@ -172,7 +184,7 @@ onMounted(() => attach(sheet.value, null, props.memory?.camera))
         {{ item.name }} <InkIcon name="caret-right" />
       </button>
     </nav>
-    <div v-else-if="pairOnly && !compact" class="detail" aria-live="polite">
+    <div v-else-if="pairOnly && (!compact || direct)" class="detail" aria-live="polite">
       <div class="pairing">
         <button @click="$emit('pick', focus)">{{ object(focus).name }} <InkIcon name="caret-right" /></button>
       </div>

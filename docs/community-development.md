@@ -1,5 +1,23 @@
 # 运行和验证 Pinix 社区
 
+<a id="composition-checks"></a>
+
+## 世界首页 · 2026-12-26
+
+[十张实屏](screenshots/pinix-world-composition-20261226.pdf)　[复查路线](plan/pinix-reading-world-plan-20261224.md#world-composition-result)
+
+移动仓 `feat/mobile-world-composition` 从 `4bb702be35f7` 开出。`community/sample.mjs` 按样章原句定位，线上试读投影与离线选本读取相同的出处。既有作品、发布格式、权限和数据库均无迁移。原页面忽略新增的阅读视图偏好。
+
+| 验证 | 结果 |
+| --- | --- |
+| `npm run verify:full` | 20 文件、200 项通过，构建、差异检查和文档通过。两项既有控制台警告。266 个模块，零跨域违规，零生产循环 |
+| `npm --prefix community run verify -- --browser --desktop ../pinax` | 临时 PostgreSQL 数据库和桌面临时作品，38 组通过。复用发行流程检查跨章选点、关系原句、返回、固定和缩小阅读范围 |
+| 手机 Web | 320、390、430 像素与横屏，深浅模式、大字、减少动态效果、纯文字、图片请求失败与重试。离线样章从地图回读再返回，平移误差小于 0.5 CSS 像素 |
+| `npm run mobile:check`、`npm run mobile:sync`、`:app:assembleDebug`、`apksigner verify` | 构建同步和验签通过。Web 首屏与全部社区脚本为 189,695 和 1,413,543 字节，Android 为 200,190 和 1,440,939 字节 |
+| Android 16 模拟器 | 独立数据目录、断网启动。逐章阅读、点击关系原句、系统返回、固定后冷启、纪事与漫画定位通过。未测实体手机。本机构图无需模型，未做模型调用评估 |
+
+本机试读端口 5187 使用同一份 Web 构建，独立保存示例进度。正常开发服务仍使用 5182。需在其他机器重走时，从离线试读打开《铅青时分》，读完前两章后进入世界。
+
 <a id="world-results"></a>
 
 ## 世界、私稿与查书 · 2026-12-26

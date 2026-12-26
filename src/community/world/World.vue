@@ -35,10 +35,11 @@ const id = props.book.id
 const book = computed(() => props.book)
 const chapters = computed(() => props.book.chapters)
 const at = computed(() => props.through?.id || fromProgress(props.book))
-const graph = computed(() => !options.pure && worldGraph(props.archive))
-const hasArchive = computed(
-  () => !!props.archive.objects.length || (!options.pure && !!(props.archive.map || props.archive.pictures.length)),
-)
+const graph = computed(() => (options.pure ? undefined : worldGraph(props.archive)))
+const hasArchive = computed(() => {
+  const { objects, map, pictures, comic } = props.archive
+  return objects.length > 0 || (!options.pure && !!(map || pictures.length || comic?.panels.length))
+})
 const topics = computed(() => props.creations.filter(isTopic).sort(byReply))
 const tabs = ['首页','档案','讨论']
 const tab = ref('首页')
@@ -86,7 +87,10 @@ const unavailable = ref(false)
 async function select(label, reset = false) {
   if (!tabs.includes(label)) label = '首页'
   const memory = props.memory
-  if (label === tab.value && label === '档案' && reset) scene.value?.directory()
+  if (label === tab.value && reset) {
+    if (label === '档案') scene.value?.directory()
+    if (label === '首页') lead.value?.reset()
+  }
   memory.positions[tab.value] = window.scrollY
   tab.value = memory.page = label
   unavailable.value = false
@@ -103,7 +107,7 @@ async function search() {
   scene.value?.toggleLookup()
 }
 function unwind() {
-  if (catalog.value || threads.value?.opened || lead.value?.opened) return false
+  if (catalog.value || threads.value?.opened) return false
   if (lead.value?.back()) return true
   if (tab.value === '档案' && scene.value?.back()) return true
   if (branch.value) {
@@ -204,14 +208,14 @@ async function download(format, entry) {
       <WorldLead
         ref="lead"
         :memory="memory"
-        :graph="graph || undefined"
+        :graph="graph"
         :book="book"
         :moment="moment"
         :archive="archive"
         @directory="catalog = true"
         @map="fromCover('map', $event)"
-        @chart="fromCover('chart')"
-        @gallery="fromCover('gallery')"
+        @chart="fromCover('chart', $event)"
+        @gallery="fromCover('gallery', $event)"
         @pick="inspect"
       />
       <section v-if="sameChapter" class="same-chapter">
@@ -244,6 +248,7 @@ async function download(format, entry) {
       @home="select('首页')"
       :initial="route.params.object"
       :book="book"
+      :graph="graph"
       :archive="archive"
       :memory="memory"
       :moment="moment"

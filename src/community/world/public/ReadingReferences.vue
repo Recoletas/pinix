@@ -6,6 +6,7 @@ import { useRouter } from 'vue-router'
 import { write } from '../../shell/runtime/actions'
 import { options } from '../../shell/runtime/theme'
 import { passageLink } from '../worldScene'
+import { worldGraph } from '../../../services/community/worldGraph'
 import Sheet from '../../shell/ui/Sheet.vue'
 
 const WorldScene = defineAsyncComponent(() => import('../WorldScene.vue'))
@@ -13,6 +14,7 @@ const props = defineProps({ row: Object })
 const emit = defineEmits(['jump'])
 const router = useRouter()
 const archive = computed(() => props.row.references)
+const graph = computed(() => (options.pure ? undefined : worldGraph(archive.value)))
 const scene = ref(),
   open = ref(false)
 const initial = ref(''),
@@ -93,6 +95,7 @@ function create(e, intent) {
         :memory="memory"
         :initial="initial"
         :archive="archive"
+        :graph="graph"
         :book="archive"
         :source-paragraph="sourceParagraph"
         @origin="origin"

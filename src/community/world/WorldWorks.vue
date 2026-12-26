@@ -4,6 +4,7 @@ import { data, following } from '../shell/runtime/scope'
 import { follow } from '../shell/runtime/actions'
 import { kinds, modes } from '../../../community/content.mjs'
 import Feature from '../reading/public/Feature.vue'
+import InkIcon from '../shell/ui/InkIcon.vue'
 const props = defineProps({ stories: Array, archive: Object, branch: Object })
 defineEmits(['clear'])
 const filter = ref(''),
@@ -36,7 +37,7 @@ const current = computed(() => {
       <h2 v-else>作品</h2>
       <details v-if="stories.length > 2 && !branch">
         <summary>
-          筛选
+          <InkIcon name="sliders-horizontal" />筛选
           <small>{{
             [group && '已选人物', filter, kinds[form], modes[perspective]].filter(Boolean).join(' · ')
           }}</small>
@@ -78,16 +79,36 @@ const current = computed(() => {
 </template>
 <style scoped>
 .world-works {
-  margin-top: 18px;
+  border-top: 1px solid var(--hairline-soft);
+}
+.world-works .section {
+  position: relative;
+  padding-block: 6px 0;
 }
 .world-works h2 {
-  font-size: 17px;
+  font: 700 20px/44px var(--book-type);
 }
 summary {
-  padding: 12px 0;
+  position: absolute;
+  inset: 6px var(--gutter) auto auto;
+  display: flex;
+  flex-direction: row-reverse;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  max-width: 68%;
+  font-size: 14px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  list-style: none;
   cursor: pointer;
 }
+summary::-webkit-details-marker { display: none; }
+summary svg { width: 17px; height: 17px; flex: none; }
+summary small { overflow: hidden; text-overflow: ellipsis; }
+details[open] summary { color: var(--text-primary); }
 .pair {
+  padding-block: 6px;
   gap: 10px;
 }
 .pair select {

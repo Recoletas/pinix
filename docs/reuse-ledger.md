@@ -4,6 +4,7 @@
 
 | 来源 | 复用方式 |
 | --- | --- |
+| `readingMoments`、`worldGraph`、`worldDirectory` | 世界首页和档案使用同一份可见关联。复用原有地图取景、画册与漫画控件。固定偏好进入现有 `pinix.reading`，不复制作品内容。图钉沿用 Phosphor 2.1.1 的 `push-pin` 及实心版。 |
 | `@pinax/core 0.52.2-pinix.7` · [制品记录](../vendor/core/pinax-core-0.52.2-pinix.7.provenance.json) | `worldbookDocument`、`comicPageCodec`、`factAdoption` 直接处理条目、画页与事实。短事务由移动存储负责，界面不创建临时全局仓库。桌面沿用既有契约 |
 | `archiveAt`、`projectEntities` 与 `readerArchive` | 同一版本按阅读范围裁切事实、人物、地点与画格。公开关系只有在双方均可见且有作品内绑定时进入图。私稿编辑和发布预览复用同一绘图组件 |
 | [Panzoom](https://github.com/timmywil/panzoom) 4.6.2、Phosphor 2.1.1 | 地图与关系共用相机、触摸、键盘和取景记忆。图标沿用已有符号表。许可随构建分发 |

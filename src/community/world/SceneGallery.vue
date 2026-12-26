@@ -5,7 +5,7 @@ import { galleryRows } from './worldScene'
 import ReaderGallery from '../reading/public/ReaderGallery.vue'
 import InkIcon from '../shell/ui/InkIcon.vue'
 
-const props = defineProps({ book: Object, archive: Object, filter: String })
+const props = defineProps({ book: Object, archive: Object, filter: String, featured: String })
 const emit = defineEmits(['origin', 'map', 'clear', 'pick','comic'])
 const preview = ref()
 const failed = ref(new Set())
@@ -27,7 +27,11 @@ const images = computed(() =>
       }
     }),
 )
-const rows = computed(() => galleryRows(images.value))
+const rows = computed(() => {
+  const list = images.value
+  if (props.featured == null || !list.length) return galleryRows(list)
+  return galleryRows([list.find((p) => p.placement === props.featured) || list[0]])
+})
 const title = (id) => props.book.chapters?.find((c) => c.id === id)?.title
 function inspect(img) {
   if (failed.value.has(img.placement)) failed.value.delete(img.placement)
@@ -46,7 +50,7 @@ defineExpose({
 </script>
 <template>
   <section class="album" aria-label="相关插图">
-    <button v-if="entry" class="filter" @click="$emit('clear')">{{ entry.name }}<InkIcon name="x" /></button>
+    <button v-if="entry && featured == null" class="filter" @click="$emit('clear')">{{ entry.name }}<InkIcon name="x" /></button>
     <section v-for="row in rows" :key="row.items[0].placement">
       <div v-if="row.starts && rows.length > 1" class="row group">
         <h3>{{ title(row.chapter) }}</h3>
@@ -65,7 +69,7 @@ defineExpose({
               :width="pic.width"
               :height="pic.height"
               alt=""
-              :loading="pic.index ? 'lazy' : 'eager'"
+              :loading="featured == null && pic.index ? 'lazy' : 'eager'"
               @error="failed.add(pic.placement)"
             />
           </button>

@@ -17,6 +17,7 @@ export function editionFrom({ payload, ...row }) {
     // The bundled demo may already be seeded. Keep its static reading material in sync with offline mode.
     const demo = samples.find((s) => s.version === row.version)
     if (demo.objects) item.objects = demo.objects
+    if (demo.facts) item.facts = demo.facts
   }
   return item
 }

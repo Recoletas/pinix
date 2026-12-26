@@ -66,7 +66,7 @@ h3 {
 }
 .cast {
   display: grid;
-  gap: 10px 12px;
+  gap: 10px 20px;
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 .cast.brief:not(.solo) {
@@ -90,10 +90,8 @@ h3 {
   justify-content: flex-start;
   align-items: stretch;
   text-align: left;
-  padding: 10px 13px 13px;
-  border-radius: 4px;
-  border-left: 2px solid color-mix(in srgb, var(--text-primary) 56%, transparent);
-  background: color-mix(in srgb, var(--text-primary) 4%, transparent);
+  padding: 13px 0 6px;
+  border-top: 1px solid var(--hairline-soft);
   overflow-wrap: anywhere;
   white-space: normal;
   min-width: 0;
@@ -103,7 +101,7 @@ h3 {
   justify-content: space-between;
 }
 .role strong {
-  font: 690 18px/1.45 var(--book-type);
+  font: 700 19px/1.45 var(--book-type);
 }
 .role strong span {
   color: var(--text-secondary);
@@ -117,8 +115,7 @@ h3 {
   -webkit-line-clamp: 3;
   overflow: hidden;
   color: var(--text-secondary);
-  font-size: 14px;
-  line-height: 1.55;
+  font: 15px/1.7 var(--prose);
 }
 .role small {
   margin-top: auto;
@@ -128,9 +125,6 @@ h3 {
 @media (max-width: 350px) {
   .cast {
     gap: 9px;
-  }
-  .role {
-    padding-inline: 9px;
   }
 }
 </style>

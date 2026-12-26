@@ -19,11 +19,11 @@ const failed = ref()
 </template>
 <style scoped>
 /* Titles use a cropped detail. Reader plates and the gallery retain the full scan. */
-:is(.frontispiece,.feature-main,.jacket,.picture,.album span) > img[data-print='classic-snow.webp'] {
+:is(.frontispiece .art,.feature-main,.jacket,.picture,.album span) > img[data-print='classic-snow.webp'] {
   scale: 1.26;
   object-position: 50% 95%;
   filter: saturate(.50) brightness(1.47) contrast(1.15);
 }
-:is(.frontispiece,.feature-main,.jacket,.picture,.album span) > img[data-print='classic-plum.webp'] { scale: 1.19; filter: brightness(1.2); }
-:is(.frontispiece,.feature-main,.jacket,.picture) > img[data-print='classic-cricket.webp'] { scale: 1.07; object-position: 82% 39%; filter: brightness(1.14); }
+:is(.frontispiece .art,.feature-main,.jacket,.picture,.album span) > img[data-print='classic-plum.webp'] { scale: 1.19; filter: brightness(1.2); }
+:is(.frontispiece .art,.feature-main,.jacket,.picture) > img[data-print='classic-cricket.webp'] { scale: 1.07; object-position: 82% 39%; filter: brightness(1.14); }
 </style>

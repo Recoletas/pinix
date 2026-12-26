@@ -2,7 +2,8 @@
 export function graphView() {
   return {
     camera: {},
-    selectLine(line) {
+    selectLine(line, actor = this.actor) {
+      this.actor = actor
       this.line = line
     },
     focus(id) {

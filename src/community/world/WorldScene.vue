@@ -2,22 +2,20 @@
 import { computed, defineAsyncComponent, ref, watch, nextTick, onBeforeUnmount } from 'vue'
 import { useRouter } from 'vue-router'
 import { roles } from '../../../community/content.mjs'
-import { imageUrl } from '../shell/runtime/scope'
 import { options } from '../shell/runtime/theme'
-import Sheet from '../shell/ui/Sheet.vue'
-import ComicStrips from '../reading/public/ComicStrips.vue'
+import WorldComic from './WorldComic.vue'
 import InkIcon from '../shell/ui/InkIcon.vue'
 import { passageLink } from './worldScene'
 import WorldDirectory from './WorldDirectory.vue'
 import WorldRecord from './WorldRecord.vue'
 import SceneGallery from './SceneGallery.vue'
 import SceneMap from './SceneMap.vue'
-import { worldGraph } from '../../services/community/worldGraph'
 const RelationGraph = defineAsyncComponent(() => import('./public/RelationGraph.vue'))
 
 const props = defineProps({
   book: Object,
   archive: Object,
+  graph: Object,
   moment: Object,
   memory: Object,
   initial: String,
@@ -39,21 +37,9 @@ const input = ref()
 const tab = ref(props.memory?.tab || '此刻')
 const selection = ref(props.memory.selection ?? props.initial ?? '')
 const galleryFilter = ref(props.memory?.filter || '')
-const comicPanel = ref('')
+const strips = ref()
 const comic = computed(() => !options.pure && props.archive.comic)
-const frames = computed(() => (comic.value?.panels || []).map((p) => ({ ...p, url: imageUrl(p.url) })))
-const frame = computed(() => frames.value.find((p) => p.id === comicPanel.value))
-function readPage(entry) {
-  comicPanel.value = (frames.value.find((p) => p.links.includes(entry)) || frames.value[0])?.id || ''
-}
-function sourceLine(id) {
-  const panel = frames.value.find((p) => p.id === id)
-  comicPanel.value = ''
-  if (panel) origin(comic.value.chapter, panel.paragraph)
-}
-watch(comic, () => {
-  comicPanel.value = ''
-})
+const readPage = (entry) => strips.value?.open(entry)
 const placeId = ref(props.memory?.place || '')
 const objects = computed(() => props.archive.objects)
 const byId = (id) => objects.value.find((o) => o.id === id)
@@ -68,13 +54,12 @@ const priority = computed(() => {
       .map((o) => o.id),
   )
 })
-const graph = computed(() => !options.pure && worldGraph(props.archive))
 const mapped = computed(() => !options.pure && !!props.archive.map)
-const hasArt = computed(() => !options.pure && props.archive.pictures.length)
+const hasArt = computed(() => !options.pure && (props.archive.pictures.length || comic.value))
 const tabs = computed(() =>
   [
     '此刻',
-    graph.value && '关系',
+    props.graph && '关系',
     mapped.value ? '地图' : props.embedded && places.value.length && '地点',
     hasArt.value && '图册',
   ].filter(Boolean),
@@ -152,13 +137,13 @@ function fromHome(o) {
 function fromCover(view, id) {
   if (view === 'map') showMap(id)
   if (view === 'chart') showGraph(id)
-  if (view === 'gallery') gallery()
+  if (view === 'gallery') gallery(id)
   path.value = [{ tab: '首页' }]
 }
 function showGraph(id) {
-  if (!graph.value) return
+  if (!props.graph) return
   save(current.value === '关系')
-  if (id) props.memory.graph.focus(id)
+  if (id && id !== props.memory.graph.actor) props.memory.graph.focus(id)
   tab.value = '关系'
   top()
 }
@@ -193,10 +178,7 @@ function resetDirectory() {
   top()
 }
 function back() {
-  if (comicPanel.value) {
-    comicPanel.value = ''
-    return true
-  }
+  if (strips.value?.back()) return true
   if (lookup.value) {
     lookup.value = false
     term.value = ''
@@ -276,7 +258,7 @@ defineExpose({
       ref="guide"
       :book="book"
       :archive="archive"
-      :graph="graph || undefined"
+      :graph="graph"
       :memory="memory"
       @map="showMap"
       @pick="pick"
@@ -374,23 +356,10 @@ defineExpose({
       @pick="pick"
       @origin="origin"
     />
-    <Sheet v-if="comic" :show="!!frame" :title="comic.title" expanded @close="comicPanel = ''">
-      <ComicStrips :panels="frames" :selected="comicPanel" @pick="sourceLine" />
-      <div class="row comic-credit">
-        <small class="spacer">{{ comic.author }} · 两格</small>
-        <button v-if="frame" class="link" @click="sourceLine(frame.id)">
-          第 {{ frame.paragraph + 1 }} 段 <InkIcon name="arrow-right" />
-        </button>
-      </div>
-    </Sheet>
+    <WorldComic v-if="comic" ref="strips" :comic="comic" @origin="origin" />
   </section>
 </template>
 <style scoped>
-.comic-credit {
-  padding-top: 14px;
-  margin-top: 18px;
-  border-top: 1px solid var(--hairline-soft);
-}
 .scene-tabs {
   display: flex;
   gap: 14px;

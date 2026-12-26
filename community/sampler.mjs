@@ -4,7 +4,7 @@ import { classics } from './classics/collection.mjs'
 import { fanSamples } from './fanSamples.mjs'
 import { bindings } from './discovery.mjs'
 import { issueIndex, responses, sceneAt } from './readingIssue.mjs'
-import { sample, samplePolicy } from './sample.mjs'
+import { sample, samplePolicy, citation } from './sample.mjs'
 import { createSampler } from './sampleProjection.mjs'
 import { splitParagraphs } from './content.mjs'
 // The public pictures have the same placements offline and in the seeded community.
@@ -52,6 +52,14 @@ export const samplePlates = {
 }
 const originals = sample.map((s, i) => ({
   ...s,
+  objects: s.objects?.map(({ cite, ...o }) => {
+    if (cite) o.citation = citation(s.chapters.find((c) => c.id === o.at), cite)
+    return o
+  }),
+  facts: s.facts?.map(({ cite, ...f }) => {
+    if (cite) f.paragraph = citation(s.chapters.find((c) => c.id === f.at), cite).paragraph
+    return f
+  }),
   id: s.id,
   version: s.id + '-1',
   world: sample[0].id,

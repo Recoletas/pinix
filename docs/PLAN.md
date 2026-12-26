@@ -2,7 +2,7 @@
 
 ## 本机阅读与随文助手 · 2026-12-26
 
-[同书复查](plan/pinix-reading-world-plan-20261224.md#private-reading-result)　[验收路径](community-development.md#private-checks)　已接入当代选读、私人书已读区间、按原句对读和作者开场。下一步先把连接保存与模型切换分开，再接按书确认的整理。
+[同书复查](plan/pinix-reading-world-plan-20261224.md#private-reading-result)　[按书整理](plan/pinix-reading-world-plan-20261224.md#personal-api-result)　当代选读、已读区间、原句对照、任务选模与随读授权已接入。下一步对照同一组候选，检查偏好对推荐和定制开头的具体影响。
 
 ## 世界与手机读写 · 2026-12-26
 

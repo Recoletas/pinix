@@ -1,0 +1,445 @@
+<script setup>
+import { computed, nextTick, onScopeDispose, reactive, ref, shallowRef, watch } from 'vue'
+import { showConfirmDialog } from 'vant'
+import { studyPlan, destination, settle } from '../../services/reading/readingStudy'
+import { readNotes, visibleNotes } from '../../services/reading/studyEvidence'
+import { sessionScope } from '../shell/runtime/scope'
+import { options } from '../shell/runtime/theme'
+import { useTrialSession } from '../studio/public/useTrialSession'
+import { modelLabel } from '../studio/public/useWritingModels'
+import AssistantModels from '../studio/public/AssistantModels.vue'
+import InkIcon from '../shell/ui/InkIcon.vue'
+import SourceLines from './public/SourceLines.vue'
+
+const props = defineProps({
+  study: Object,
+  book: Object,
+  text: Object,
+  through: Number,
+  data: Object,
+  ask: Boolean,
+  focus: String,
+})
+const emit = defineEmits(['source'])
+function showLine(line) {
+  active.value = line.id
+  emit('source', line)
+}
+const { study } = props
+const session = reactive(useTrialSession({ task: props.ask ? 'reading' : 'world' }))
+const model = computed(() => session.models.selected)
+const picker = ref(),
+  choosing = ref(false),
+  setting = ref(false),
+  preparing = ref(false)
+const question = ref(props.ask && props.focus ? '「' + props.focus + '」在前文是怎么写的？' : ''),
+  earlier = ref(!!question.value),
+  chapters = ref(3),
+  tokens = ref(24000),
+  issue = ref('')
+const plan = shallowRef()
+const input = ref()
+const lifetime = new AbortController()
+function askAgain() {
+  study.reply = null
+  question.value = ''
+  study.warning = ''
+  nextTick(() => input.value?.focus())
+}
+const reply = computed(() =>
+  study.reply?.end === props.through && !!study.reply.question === props.ask ? study.reply : null
+)
+const lines = shallowRef([])
+const expanded = ref(false)
+const long = computed(
+  () => reply.value?.answer && (reply.value.answer.length > 48 || reply.value.answer.split('\n').length > 2)
+)
+const active = ref('')
+const receipt = computed(() => study.state?.receipts.findLast((r) => r.end <= props.through))
+const scope = computed(() => props.data.chapters.at(-1))
+const complete = computed(
+  () =>
+    scope.value &&
+    (props.text.chapters[Number(scope.value.id) + 1]?.offset ?? props.text.length) <= props.through
+)
+const title = computed(() =>
+  choosing.value
+    ? picker.value?.title || '选择模型'
+    : setting.value
+      ? '随读自动更新'
+      : plan.value
+        ? '确认发送'
+        : ''
+)
+const message = computed(() => issue.value || session.error || study.warning)
+const descriptions = computed(() => [...new Set(plan.value.sources.map((s) => s.title))])
+const count = ref(6)
+const notes = computed(() =>
+  visibleNotes((props.ask ? reply.value?.items : study.state?.notes) || [], props.through, props.data)
+)
+const results = computed(() => notes.value.slice(-count.value))
+watch(
+  results,
+  async (items, old, cleanup) => {
+    let current = true
+    cleanup(() => {
+      current = false
+    })
+    lines.value = []
+    try {
+      const rows = await readNotes(props.text, props.data.chapters, items)
+      if (current) lines.value = rows
+    } catch (e) {
+      if (current) issue.value = e.message
+    }
+  },
+  { immediate: true }
+)
+watch([sessionScope, () => destination(model.value)], () => {
+  plan.value = null
+  setting.value = false
+  issue.value = ''
+})
+watch(sessionScope, () => {
+  question.value = ''
+  choosing.value = false
+})
+onScopeDispose(() => {
+  lifetime.abort()
+  if (study.busy === 'manual') study.stop()
+})
+function back() {
+  if (choosing.value) {
+    if (picker.value?.back) picker.value.back()
+    else choosing.value = false
+  } else if (plan.value) plan.value = null
+  else if (setting.value) setting.value = false
+  else return false
+  issue.value = ''
+  return true
+}
+async function preview(redo = false) {
+  if (!model.value) {
+    choosing.value = true
+    return
+  }
+  const owner = sessionScope(),
+    item = model.value
+  study.warning = ''
+  issue.value = ''
+  preparing.value = true
+  try {
+    const state = await study.update()
+    const proposal = await studyPlan(props.book, props.text, state, item, props.through, {
+      earlier: earlier.value,
+      question: props.ask ? question.value.trim() : '',
+      signal: lifetime.signal,
+      redo,
+    })
+    if (owner !== sessionScope() || destination(item) !== destination(model.value)) return
+    if (!proposal) {
+      if (props.ask || redo) throw Error('选定范围没有可发送的原文。')
+      issue.value = '已整理过这些片段'
+      return
+    }
+    plan.value = { ...proposal, owner }
+  } catch (e) {
+    issue.value = e.message
+  } finally {
+    preparing.value = false
+  }
+}
+async function send() {
+  const confirmed = plan.value
+  plan.value = null
+  expanded.value = false
+  await study.run(confirmed)
+}
+async function resume() {
+  const id = study.state.pending.id
+  const yes = await showConfirmDialog({
+    title: '上次请求可能已计费',
+    message: '请先核对供应商用量。结束记录会暂停自动更新，不会再次发送。',
+    confirmButtonText: '结束记录',
+  }).then(
+    () => true,
+    () => false
+  )
+  if (yes) await study.update((s) => settle(s, id, {}))
+}
+async function authorize() {
+  if (
+    !Number.isSafeInteger(chapters.value) ||
+    chapters.value < 1 ||
+    !Number.isSafeInteger(tokens.value) ||
+    tokens.value < 1
+  ) {
+    issue.value = '请填写每日章数和用量上限。'
+    return
+  }
+  issue.value = ''
+  await study.authorize(chapters.value, tokens.value)
+  setting.value = false
+}
+defineExpose({ back, title })
+</script>
+<template>
+  <AssistantModels v-if="choosing" ref="picker" :session="session" @close="choosing = false" />
+  <div v-else class="study">
+    <p v-if="message" role="status">{{ message }}</p>
+    <template v-if="plan">
+      <h3>{{ descriptions.join(' · ') }}</h3>
+      <small
+        >{{ plan.length.toLocaleString() }} 字符{{ plan.more ? ' · 还有片段留在本机' : '' }} · 预计输入
+        {{ plan.input.toLocaleString() }} tokens · 最多输出 {{ plan.output.toLocaleString() }}</small
+      >
+      <p v-if="plan.question">{{ plan.question }}</p>
+      <details>
+        <summary>查看将发送的原文<InkIcon name="caret-down" /></summary>
+        <blockquote v-for="s in plan.sources" :key="s.from">
+          <small>{{ s.title }}</small
+          >{{ s.raw }}
+        </blockquote>
+      </details>
+      <small class="to">{{ model.provider }} · {{ model.model }}<br />{{ model.personal.baseUrl }}</small>
+      <div class="buttons">
+        <button @click="back">取消</button><button class="action" @click="send">确认发送</button>
+      </div>
+    </template>
+    <form v-else-if="setting" @submit.prevent="authorize">
+      <h3>{{ modelLabel(model) }}</h3>
+      <small class="to">{{ model.personal.baseUrl }}</small>
+      <p>
+        仅本书。连续读到下一章时，自动发送上一章读过且未整理的原文，每次最多 5,000 字符。跳章和重读会跳过。
+      </p>
+      <label
+        >每日最多几章<input type="number" inputmode="numeric" v-model.number="chapters" required min="1"
+      /></label>
+      <label
+        >每日 tokens 上限<input type="number" inputmode="numeric" v-model.number="tokens" required min="1"
+      /></label>
+      <small>按估算预留额度，实际以接口回执为准。用量未知、退出账号或关闭页面后暂停。</small>
+      <button class="action">同意并开启</button>
+    </form>
+    <template v-else-if="study.state">
+      <template v-if="study.busy">
+        <div class="row">
+          <span class="spacer">{{ study.busy === 'auto' ? '随读更新中…' : '正在核对原句…' }}</span
+          ><button @click="study.stop">停止</button>
+        </div>
+      </template>
+      <div v-else-if="study.state.pending" class="row">
+        <small class="spacer">已有请求，结果未知</small><button @click="resume">核对记录</button>
+      </div>
+      <div v-else-if="ask && reply" class="row">
+        <small class="spacer">{{ reply.question }}</small>
+        <button class="again" @click="askAgain">再问</button>
+      </div>
+      <template v-else>
+        <button class="model" @click="choosing = true">
+          <span>{{ modelLabel(model) || '选择模型' }}</span
+          ><small>{{ model?.provider || '个人 API' }}</small
+          ><InkIcon name="caret-right" />
+        </button>
+        <template v-if="ask">
+          <textarea
+            ref="input"
+            v-model="question"
+            rows="2"
+            maxlength="300"
+            aria-label="想问的问题"
+            placeholder="哪两个人说的不是同一件事？"
+            spellcheck="false"
+          />
+        </template>
+        <div class="buttons">
+          <label><input type="checkbox" v-model="earlier" />近三章已读</label>
+          <button class="action" :disabled="preparing || (ask && !question.trim())" @click="preview()">
+            {{ ask ? '预览提问' : complete ? '更新至当前章' : '更新到这里' }}
+          </button>
+        </div>
+        <button v-if="issue === '已整理过这些片段'" @click="preview(true)">重新整理</button>
+        <div class="subtle-line" v-if="!ask">
+          <button
+            :aria-checked="!!study.consent"
+            role="switch"
+            @click="study.consent ? study.authorize() : model ? (setting = true) : (choosing = true)"
+          >
+            随读自动更新<span>{{ study.consent ? '已开启' : '已关闭' }}</span
+            ><InkIcon name="caret-right" />
+          </button>
+        </div>
+      </template>
+      <small v-if="!receipt && !study.busy"
+        >{{ scope?.title }} · 默认只查本章已读，发送前可核对原文与用量。</small
+      >
+      <template v-if="reply?.answer && ask">
+        <p class="answer" :class="{ clamp: long && !expanded }">{{ reply.answer }}</p>
+        <button v-if="long" class="expand" :aria-expanded="expanded" @click="expanded = !expanded">
+          {{ expanded ? '收起回答' : '展开回答' }}<InkIcon :name="expanded ? 'caret-up' : 'caret-down'" />
+        </button>
+      </template>
+      <template v-if="lines.length">
+        <h3>
+          {{
+            reply?.local
+              ? '本机查词'
+              : reply?.compare && lines.length === 2
+                ? '原句对读'
+                : ask
+                  ? '出处'
+                  : '已读纪事'
+          }}
+        </h3>
+        <button v-if="notes.length > count" @click="count += 6">查看更早的纪事</button>
+        <SourceLines
+          v-if="ask"
+          :lines="lines"
+          :compact="!!reply?.local && lines.length > 1"
+          :active="active"
+          :plain="options.pure"
+          @read="showLine"
+        />
+        <template v-else v-for="line in lines" :key="line.id">
+          <p v-if="line.note">{{ line.note }}</p>
+          <SourceLines :lines="[line]" :active="active" :plain="options.pure" @read="showLine" />
+        </template>
+      </template>
+      <details v-if="receipt">
+        <summary>
+          {{ receipt.auto ? '随读' : '最近一次' }} · {{ receipt.model }} ·
+          {{ receipt.total == null ? '用量未知' : receipt.total + ' tokens' }}<InkIcon name="caret-down" />
+        </summary>
+        <small
+          >{{ receipt.length }} 字符 · 输入 {{ receipt.usage?.inputTokens ?? '未知' }} · 输出
+          {{ receipt.usage?.outputTokens ?? '未知' }}</small
+        >
+      </details>
+    </template>
+  </div>
+</template>
+<style scoped>
+.study {
+  overflow-wrap: anywhere;
+  padding-bottom: var(--safe-bottom);
+}
+.study h3 {
+  font: 690 19px/1.5 var(--book-type);
+  margin: 12px 0 5px;
+}
+.study small {
+  line-height: 1.7;
+  font-size: 13px;
+}
+.study p {
+  margin: 7px 0 13px;
+  font-size: 15px;
+  line-height: 1.75;
+}
+.study .answer,
+blockquote {
+  font: 16px/1.9 var(--book-type);
+  white-space: pre-wrap;
+  margin: 12px 0;
+}
+.study textarea {
+  min-height: 80px;
+  width: 100%;
+  padding: 12px 0;
+  resize: none;
+  background: transparent;
+  font: 16px/1.75 var(--font-interface);
+  color: inherit;
+}
+.model,
+label,
+.subtle-line button,
+.buttons,
+summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 46px;
+  padding: 0;
+}
+.model,
+.subtle-line button,
+summary {
+  width: 100%;
+  justify-content: flex-start;
+  font-size: 14px;
+}
+.model span,
+.model small {
+  white-space: nowrap;
+  max-width: 55%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.model small,
+.subtle-line span,
+summary svg {
+  margin-left: auto;
+}
+.model,
+.subtle-line {
+  border-bottom: 1px solid var(--hairline-soft);
+}
+.subtle-line span,
+label,
+.study summary {
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+.study svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+.buttons {
+  justify-content: space-between;
+  margin: 8px 0;
+}
+.study .action {
+  font-size: 14px;
+  min-height: 44px;
+}
+.again {
+  flex: none;
+  font-size: 14px;
+}
+.answer.clamp {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.study .expand {
+  padding: 0;
+  margin: -12px 0 -5px;
+  color: var(--text-secondary);
+  font-size: 13px;
+  gap: 6px;
+}
+summary {
+  list-style: none;
+  cursor: pointer;
+}
+summary::-webkit-details-marker {
+  display: none;
+}
+.study form input {
+  margin-left: auto;
+  width: 36%;
+  min-width: 80px;
+  text-align: right;
+}
+.study form button {
+  width: 100%;
+  margin-top: 12px;
+}
+.to {
+  user-select: text;
+  margin: 8px 0 16px;
+}
+</style>

@@ -6,14 +6,13 @@ import {
   modelConfig,
   providerUrls,
   readKey,
-  changeKey,
   memoryOnly,
 } from '../../../platform/network/personalProvider'
 import { listProviderModels, testProvider } from '../../../services/writing/providerClient'
 import { sessionScope } from '../../shell/runtime/scope'
 import InkIcon from '../../shell/ui/InkIcon.vue'
 
-const props = defineProps({ models: Object, provider: Object })
+const props = defineProps({ models: Object, provider: Object, task: String, focus: String })
 const emit = defineEmits(['saved', 'removed'])
 const owner = sessionScope()
 const existing = props.provider?.id ? props.provider : null
@@ -27,13 +26,13 @@ const form = reactive(
         baseUrl: '',
         api: chatApi,
         models: [blank()],
-      },
+      }
 )
 const selected = ref(
   Math.max(
     0,
-    form.models.findIndex((m) => props.models.selected?.id.endsWith(':' + m.id)),
-  ),
+    form.models.findIndex((m) => (props.focus || props.models.selected?.id)?.endsWith(':' + m.id))
+  )
 )
 const active = computed(() => form.models[selected.value])
 const key = ref(''),
@@ -45,36 +44,46 @@ const confirm = ref(''),
   catalog = ref([]),
   search = ref('')
 const matches = computed(() =>
-  catalog.value.filter((id) => id.toLowerCase().includes(search.value.trim().toLowerCase())),
+  catalog.value.filter((id) => id.toLowerCase().includes(search.value.trim().toLowerCase()))
 )
-const url = computed(() => {
+const endpoints = computed(() => {
   try {
-    return providerUrls(form.baseUrl, form.api).text
+    return providerUrls(form)
   } catch {
     return ''
   }
 })
-const originalUrl = existing && providerUrls(existing.baseUrl, existing.api).text
-let controller
+const url = computed(() => endpoints.value?.text)
+const originalUrl = existing && providerUrls(existing).text
+const advanced = ref(!existing)
+const changed = computed(() => !!existing && (url.value !== originalUrl || form.api !== existing.api))
+const count = computed(() => form.models.filter((m) => m.favorite && m.model).length)
+const added = computed(() => new Map(form.models.map((m, i) => [m.model, i])))
+const selectedModel = computed(() => active.value.name || active.value.model)
+const verified = ref(new Set(form.models.filter((m) => m.tools).map((m) => m.model)))
+
+let controller,
+  hadKey = false
 function preset(minimax) {
+  form.exact = false
   form.api = minimax ? messagesApi : chatApi
   form.baseUrl = minimax ? 'https://api.minimaxi.com/anthropic' : 'https://api.deepseek.com'
   form.name = minimax ? 'MiniMax' : 'DeepSeek'
   selected.value = 0
-  form.models = minimax
-    ? [blank('MiniMax-M3.1-Flash'), blank('DeepSeek-Flash')]
-    : [blank('deepseek-flash')]
+  form.models = minimax ? [blank('MiniMax-M3.1-Flash')] : [blank('deepseek-flash')]
+  advanced.value = false
 }
 watch(
-  [() => form.api, () => form.baseUrl],
+  [() => form.api, () => form.baseUrl, () => form.exact],
   () => {
+    verified.value.clear()
     if (['MiniMax', 'DeepSeek'].includes(form.name)) form.name = ''
     key.value = ''
     search.value = ''
     catalog.value = []
-    retained.value = false
+    retained.value = !!existing && !changed.value && hadKey
   },
-  { flush: 'sync' },
+  { flush: 'sync' }
 )
 watch([form, selected, key], () => {
   result.value = issue.value = confirm.value = ''
@@ -96,7 +105,8 @@ onMounted(async () => {
   if (!existing) return
   try {
     const saved = await readKey(owner, existing)
-    retained.value = !!saved && url.value === originalUrl
+    hadKey = !!saved
+    retained.value = hadKey && !changed.value
   } catch {
     issue.value = '无法读取此设备上的密钥，请重新填写。'
   }
@@ -108,7 +118,12 @@ function add(model = '') {
   if (found >= 0) selected.value = found
   else if (!active.value.model.trim()) active.value.model = model
   else selected.value = form.models.push(blank(model)) - 1
-  catalog.value = []
+}
+function include(model) {
+  const index = added.value.get(model)
+  if (index == null) return add(model)
+  selected.value = index
+  active.value.favorite = !active.value.favorite
 }
 function remove(index) {
   form.models.splice(index, 1)
@@ -123,8 +138,9 @@ async function run(action) {
   const timeout = AbortSignal.any([signal, AbortSignal.timeout(45000)])
   try {
     if (action === 'forget') {
-      await changeKey(owner, existing, null)
-      retained.value = false
+      await props.models.forgetKey(owner, existing)
+      verified.value.clear()
+      hadKey = retained.value = false
       key.value = ''
       confirm.value = ''
       return
@@ -134,7 +150,7 @@ async function run(action) {
       emit('removed')
       return
     }
-    providerUrls(form.baseUrl, form.api)
+    providerUrls(form)
     const secret =
       key.value.trim() || (retained.value && url.value === originalUrl && (await readKey(owner, existing)))
     signal.throwIfAborted()
@@ -145,10 +161,16 @@ async function run(action) {
       return
     }
     const config = modelConfig(form, active.value, secret)
-    if (action === 'save') {
-      await props.models.saveProvider(owner, form, secret, selected.value)
-      emit('saved')
-    } else result.value = await testProvider(config, timeout, action === 'tool')
+    if (action === 'save' || action === 'use') {
+      if (action === 'use' && props.task === 'vision' && !active.value.vision)
+        throw Error('请先确认此模型支持看图。')
+      const item = await props.models.saveProvider(owner, form, secret, selected.value, verified.value)
+      if (!signal.aborted && owner === sessionScope()) emit('saved', action === 'use' ? item : null)
+    } else {
+      if (action === 'tool') verified.value.delete(config.model)
+      result.value = await testProvider(config, timeout, action === 'tool')
+      if (action === 'tool') verified.value.add(config.model)
+    }
   } catch (e) {
     if (!signal.aborted) issue.value = e.name === 'TimeoutError' ? '请求超时，请检查接口。' : e.message
   } finally {
@@ -160,38 +182,50 @@ async function run(action) {
   <form class="provider-form" autocomplete="off" @submit.prevent="run('save')">
     <div class="provider-fields" ref="fields">
       <fieldset :disabled="!!busy">
-        <div class="protocol">
-          <button
-            type="button"
-            v-for="[api, label] in [
-              [chatApi, 'OpenAI 兼容'],
-              [messagesApi, 'Anthropic 兼容'],
-            ]"
-            :key="api"
-            :aria-pressed="form.api === api"
-            @click="form.api = api"
-          >
-            {{ label }}
-          </button>
-        </div>
         <div v-if="!existing" class="presets">
           <small>快速填写</small>
           <button type="button" @click="preset(true)">MiniMax</button>
           <button type="button" @click="preset(false)">DeepSeek</button>
         </div>
-        <label
-          >API 地址
-          <input
-            aria-label="API 地址"
-            v-model.trim="form.baseUrl"
-            maxlength="2048"
-            inputmode="url"
-            autocapitalize="off"
-            spellcheck="false"
-            placeholder="https://…/v1"
-          />
-        </label>
-        <small class="endpoint" v-if="url">{{ url }}</small>
+        <label class="provider-name"
+          >连接名称<input v-model.trim="form.name" maxlength="60" placeholder="默认使用接口域名"
+        /></label>
+        <details :open="advanced" @toggle="advanced = $event.target.open">
+          <summary>
+            接口设置<small>{{ form.api === chatApi ? 'OpenAI' : 'Anthropic' }}</small
+            ><InkIcon name="caret-down" />
+          </summary>
+          <div class="protocol">
+            <button
+              type="button"
+              v-for="[api, label] in [
+                [chatApi, 'OpenAI 兼容'],
+                [messagesApi, 'Anthropic 兼容'],
+              ]"
+              :key="api"
+              :aria-pressed="form.api === api"
+              @click="form.api = api"
+            >
+              {{ label }}
+            </button>
+          </div>
+          <label
+            >API 地址
+            <input
+              aria-label="API 地址"
+              v-model.trim="form.baseUrl"
+              maxlength="2048"
+              inputmode="url"
+              autocapitalize="off"
+              spellcheck="false"
+              placeholder="https://…/v1"
+            />
+          </label>
+
+          <label class="check"><input v-model="form.exact" type="checkbox" />使用完整请求地址</label>
+        </details>
+        <small class="endpoint" v-if="url" dir="ltr">{{ url }}</small>
+        <small v-if="changed">地址或协议已变更。需重新填密钥，保存后原有选择会停用。</small>
         <label
           >API Key
           <input
@@ -208,28 +242,35 @@ async function run(action) {
           memoryOnly ? '仅本页可用，刷新后需重新输入。' : '密钥仅保存在本机安全存储。'
         }}</small>
         <div class="model-label">
-          模型 ID
-          <button type="button" @click="run('catalog')">
-            {{ busy === 'catalog' ? '正在获取…' : '获取模型' }}
+          <span>模型目录 · 常用 {{ count }}</span>
+          <button type="button" v-if="!url || endpoints.models" @click="run('catalog')">
+            {{ busy === 'catalog' ? '获取中…' : catalog.length ? '刷新目录' : '获取模型' }}
           </button>
+          <small v-else>请手填模型 ID</small>
         </div>
         <div v-if="catalog.length" class="catalog">
-          <input
-            v-if="catalog.length > 5"
-            type="search"
-            v-model="search"
-            aria-label="筛选模型"
-            placeholder="筛选模型"
-          />
-          <button v-for="model in matches" type="button" :key="model" @click="add(model)">{{ model }}</button>
-          <button type="button" @click="catalog = []">手动填写</button>
+          <input type="search" v-model="search" aria-label="筛选模型" placeholder="搜索并勾选常用模型" />
+          <div class="hits">
+            <button
+              v-for="model in matches"
+              type="button"
+              :key="model"
+              :aria-pressed="!!form.models[added.get(model)]?.favorite"
+              @click="include(model)"
+            >
+              <span>{{ model }}</span>
+              <InkIcon v-if="form.models[added.get(model)]?.favorite" name="check" />
+            </button>
+            <small v-if="!matches.length">没有匹配的模型</small>
+          </div>
+          <button type="button" @click="catalog = []">收起目录</button>
         </div>
         <div class="models">
           <div v-for="(item, i) in form.models" :key="item.id" class="model">
             <button
               v-if="form.models.length > 1"
               type="button"
-              :aria-label="'使用模型 ' + (i + 1)"
+              :aria-label="'选中模型 ' + (i + 1)"
               :aria-pressed="selected === i"
               @click="selected = i"
             >
@@ -246,6 +287,14 @@ async function run(action) {
               @focus="selected = i"
             />
             <button
+              type="button"
+              :aria-label="'常用模型 ' + (i + 1)"
+              :aria-pressed="item.favorite"
+              @click="item.favorite = !item.favorite"
+            >
+              <InkIcon :name="item.favorite ? 'bookmark-fill' : 'bookmark'" />
+            </button>
+            <button
               v-if="form.models.length > 1"
               type="button"
               :aria-label="'移除模型 ' + (i + 1)"
@@ -257,11 +306,13 @@ async function run(action) {
         </div>
         <div class="model-label">
           <button type="button" @click="add()"><InkIcon name="plus" />添加模型</button>
-          <label class="check"><input type="checkbox" v-model="active.favorite" />常用</label>
+          <small>书签标记常用</small>
         </div>
         <details>
-          <summary>名称与能力<InkIcon name="caret-down" /></summary>
-          <label>供应商名称<input v-model="form.name" maxlength="60" placeholder="默认显示接口域名" /></label>
+          <summary>
+            名称与能力<small>{{ selectedModel }}</small
+            ><InkIcon name="caret-down" />
+          </summary>
           <label
             >当前模型别名<input v-model="active.name" maxlength="48" placeholder="在底栏显示的短名"
           /></label>
@@ -274,7 +325,9 @@ async function run(action) {
               >最大输出<input inputmode="numeric" v-model.trim="active.maxOutputTokens" placeholder="可选"
             /></label>
           </div>
-          <button type="button" class="test-tools" @click="run('tool')">测试工具调用</button>
+          <button type="button" class="test-tools" @click="run('tool')">
+            {{ verified.has(active.model) ? '工具已验证 · 重测' : '测试工具调用' }}
+          </button>
         </details>
         <div v-if="existing" class="manage">
           <button v-if="retained" type="button" @click="confirm = 'forget'">忘记密钥</button>
@@ -288,20 +341,23 @@ async function run(action) {
       <small v-else-if="confirm">{{
         confirm === 'delete' ? '将删除这个供应商的所有模型和密钥。' : '下次使用需重新输入密钥。'
       }}</small>
-      <small v-else>测试只发送短请求，可能计费。</small>
+      <small v-else class="testing"
+        >{{ selectedModel ? '当前选中 ' + selectedModel + ' · ' : '' }}测试可能计费</small
+      >
       <div v-if="confirm">
         <button type="button" @click="confirm = ''">取消</button>
         <button type="button" class="danger" :disabled="!!busy" @click="run(confirm)">
           确认{{ confirm === 'delete' ? '删除' : '忘记' }}
         </button>
       </div>
-      <div v-else-if="busy && busy !== 'save'">
+      <div v-else-if="busy && !['save', 'use'].includes(busy)">
         <span role="status">{{ busy === 'catalog' ? '正在获取模型…' : '正在测试…' }}</span>
         <button type="button" @click="controller.abort()">停止</button>
       </div>
       <div v-else>
         <button type="button" :disabled="!!busy" @click="run('test')">测试连接</button>
-        <button type="submit" :disabled="!!busy" class="action">保存并使用</button>
+        <button type="submit" :disabled="!!busy" class="action">保存</button>
+        <button type="button" :disabled="!!busy" @click="run('use')">保存并使用</button>
       </div>
     </div>
   </form>
@@ -432,8 +488,8 @@ summary,
 .model .model-index {
   width: 24px;
 }
-.model button:last-child {
-  margin-right: -10px;
+.model button {
+  min-width: 36px;
 }
 .model button:first-child {
   margin-left: -10px;
@@ -448,10 +504,24 @@ summary svg,
   width: 17px;
   height: 17px;
 }
-.catalog {
-  max-height: 176px;
+.hits {
+  max-height: 190px;
   overflow: auto;
   overscroll-behavior: contain;
+}
+.catalog {
+  margin: 0 0 12px;
+}
+.catalog button > span {
+  flex: 1;
+}
+.hits button {
+  border-bottom: 1px solid var(--hairline-soft);
+}
+.hits button svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
 }
 .catalog button {
   width: 100%;
@@ -487,6 +557,40 @@ details[open] svg {
 }
 .footer[role='alert'],
 .footer p {
+  font-size: 13px;
+}
+summary small,
+.testing {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+summary small {
+  margin-left: auto;
+}
+summary svg {
+  flex: none;
+}
+.provider-name {
+  margin-bottom: 12px;
+}
+.footer > div {
+  gap: 5px;
+}
+.footer button {
+  white-space: nowrap;
+}
+.footer button:last-child {
+  flex: 1.4;
+}
+.endpoint {
+  font:
+    12px/1.4 ui-monospace,
+    monospace;
+  user-select: text;
+}
+.protocol button {
   font-size: 13px;
 }
 </style>

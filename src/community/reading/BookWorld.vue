@@ -2,6 +2,7 @@
 import { computed, defineAsyncComponent, nextTick, ref, shallowRef, watch } from 'vue'
 import { showConfirmDialog } from 'vant'
 import { bookWorld } from '../../services/reading/bookWorld'
+import { readNotes, visibleNotes } from '../../services/reading/studyEvidence'
 import { deviceShelf } from '../../services/reading/deviceBooks'
 import { options } from '../shell/runtime/theme'
 import { graphView } from '../world/public/worldView'
@@ -11,7 +12,9 @@ import ClueTrail from './ClueTrail.vue'
 import SourceLines from './public/SourceLines.vue'
 
 const RelationGraph = defineAsyncComponent(() => import('../world/public/RelationGraph.vue'))
+const StudyPanel = defineAsyncComponent(() => import('./StudyPanel.vue'))
 const props = defineProps({
+  study: Object,
   book: Object,
   text: Object,
   show: Boolean,
@@ -22,6 +25,7 @@ const props = defineProps({
 const emit = defineEmits(['close', 'closed', 'source', 'saved'])
 const roles = { person: '人物', place: '地点', concept: '原词' }
 const section = ref('')
+const assistant = ref()
 const term = ref(props.word || '')
 const input = ref(term.value)
 const second = ref(null)
@@ -53,6 +57,23 @@ const comparison = computed(() =>
   })
 )
 const graphFirst = computed(() => !options.pure && data.value?.plan.primary === '关系')
+const latest = shallowRef()
+watch([data, () => props.study.state], async ([world, state], _, cleanup) => {
+  latest.value = null
+  if (!world || !state) return
+  const row = visibleNotes(state.notes, through.value, world).at(-1)
+  if (!row) return
+  let current = true
+  cleanup(() => {
+    current = false
+  })
+  try {
+    const [entry] = await readNotes(props.text, world.chapters, [row])
+    if (current) latest.value = entry
+  } catch (e) {
+    if (current) issue.value = e.message
+  }
+})
 const content = ref()
 
 let view = graphView()
@@ -122,6 +143,7 @@ function showPair(_, offset, evidence) {
   showSource({ offset, end: evidence.end })
 }
 function back() {
+  if (assistant.value?.back()) return
   if (graph.value?.back()) return
   if (section.value) section.value = ''
   else if (term.value) open()
@@ -180,7 +202,7 @@ async function decide(kind, as = '', name = term.value) {
   <Sheet
     class="world-leaf"
     :show="show"
-    :title="title"
+    :title="assistant?.title || title"
     stretch
     :go-back="back"
     @close="$emit('close')"
@@ -192,7 +214,6 @@ async function decide(kind, as = '', name = term.value) {
       </button>
     </template>
     <template #heading>
-      <span class="spacer"></span>
       <template v-if="!section">
         <button v-if="!peer && selected?.count" aria-label="整理线索" @click="page('整理线索')">
           <InkIcon name="dots-three" />
@@ -228,7 +249,19 @@ async function decide(kind, as = '', name = term.value) {
       </form>
       <p v-if="loading" class="muted" role="status">正在整理已读片段…</p>
       <template v-if="data">
-        <div v-if="section === '查看范围'" class="actions">
+        <StudyPanel
+          v-if="section === '问书' || section === '整理世界'"
+          ref="assistant"
+          :study="study"
+          :book="book"
+          :data="data"
+          :text="text"
+          :through="through"
+          :focus="term"
+          :ask="section === '问书'"
+          @source="showSource"
+        />
+        <div v-else-if="section === '查看范围'" class="actions">
           <button v-if="earlier" @click="rewind(end)"><InkIcon name="arrow-u-up-left" />返回停读处</button>
           <button
             v-if="through && (data.spans.length !== 1 || data.spans[0][0] || data.spans[0][1] !== through)"
@@ -274,13 +307,18 @@ async function decide(kind, as = '', name = term.value) {
           </button>
         </div>
         <template v-else-if="!section">
-          <button class="range" aria-label="查看范围" @click="page('查看范围')">
-            <InkIcon name="lock-key" /><span
-              >{{ earlier ? '回看' : '已读' }} · {{ data.chapters.at(-1)?.title || '本机'
-              }}{{ word && !earlier ? ' · 至选词处' : '' }}</span
-            >
-            <InkIcon name="caret-down" />
-          </button>
+          <div class="range-row">
+            <button class="range" aria-label="查看范围" @click="page('查看范围')">
+              <InkIcon name="lock-key" /><span
+                >{{ earlier ? '回看' : '已读' }} · {{ data.chapters.at(-1)?.title || '本机'
+                }}{{ word && !earlier ? ' · 至选词处' : '' }}</span
+              >
+              <InkIcon name="caret-down" />
+            </button>
+            <button v-if="data.spans.length && !peer" class="study-link" @click="page('问书')">
+              <InkIcon name="chat-text" />问书
+            </button>
+          </div>
           <template v-if="peer">
             <SourceLines
               :lines="comparison"
@@ -319,7 +357,16 @@ async function decide(kind, as = '', name = term.value) {
               @pick="open"
               @origin="showPair"
             />
-            <h3 v-if="data.objects.length" class="subtitle">书中线索</h3>
+            <button v-if="latest" class="recent" @click="showSource(latest)">
+              <small>AI 选句 · {{ latest.title }}<InkIcon name="arrow-up-right" /></small>
+              {{ latest.before }}{{ latest.word }}{{ latest.after }}
+            </button>
+            <div v-if="data.spans.length" class="range-row">
+              <h3 class="subtitle">书中线索</h3>
+              <button class="study-link" @click="page('整理世界')">
+                {{ study.busy ? '整理中…' : '整理世界' }}<InkIcon name="caret-right" />
+              </button>
+            </div>
             <button v-for="o in data.objects" :key="o.id" class="clue" @click="open(o.id)">
               <span>{{ roles[o.kind] }}</span
               ><strong>{{ o.name }}</strong
@@ -357,6 +404,11 @@ async function decide(kind, as = '', name = term.value) {
   padding-bottom: var(--safe-bottom);
   overflow-wrap: anywhere;
 }
+.book-world:has(> .assistant-models.editing) {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
 form input {
   flex: 1;
   min-width: 0;
@@ -377,11 +429,28 @@ form .quiet {
 form .row + .row {
   margin-top: 8px;
 }
+.range-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+.study-link {
+  flex: none;
+  gap: 5px;
+  font-size: 14px;
+  padding: 0;
+}
+.study-link svg {
+  width: 17px;
+  height: 17px;
+}
 .book-world .range {
   display: flex;
+  min-width: 0;
   max-width: 100%;
   gap: 6px;
-  margin: -8px 0 5px;
+  margin: 0;
   padding: 0;
   font-size: 13px;
   color: var(--text-secondary);
@@ -400,6 +469,25 @@ form .row + .row {
 .subtitle {
   font: 710 19px/1.4 var(--book-type);
   margin: 14px 0 6px;
+}
+.recent {
+  display: block;
+  padding: 13px 0;
+  width: 100%;
+  text-align: left;
+  font: 460 17px/1.75 var(--prose);
+  border-bottom: 1px solid var(--hairline-soft);
+}
+.recent small {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  color: var(--text-secondary);
+  font: 13px/2 var(--font-interface);
+}
+.recent svg {
+  width: 17px;
+  height: 17px;
 }
 .clue {
   display: flex;

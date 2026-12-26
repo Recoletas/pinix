@@ -4,7 +4,7 @@ import { readThrough } from './deviceBooks.js'
 import { worldGraph } from '../community/worldGraph.js'
 import { worldComposition } from '../community/worldComposition.js'
 
-function sections(text, spans) {
+export function sections(text, spans) {
   const parts = new Map()
   const list = text.chapters
   for (const [start, end] of spans) {

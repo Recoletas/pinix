@@ -36,8 +36,9 @@ export function visibleSpan(view) {
   if (start < end) return [start, end]
 }
 
-export function useReadingSpans(plane, info, paused, problem) {
+export function useReadingSpans(plane, info, paused, problem, advance) {
   let timer
+  let previous, gesture
   let pending = Promise.resolve()
   function remember(start, end) {
     const book = info.value
@@ -56,8 +57,13 @@ export function useReadingSpans(plane, info, paused, problem) {
     clearTimeout(timer)
     timer = null
   }
-  function dwell() {
+  function reset() {
     cancel()
+    previous = null
+  }
+  function dwell(event) {
+    cancel()
+    gesture = !!event
     if (paused() || document.hidden) return
     const { clientWidth, clientHeight } = plane.value
     timer = setTimeout(() => {
@@ -66,15 +72,22 @@ export function useReadingSpans(plane, info, paused, problem) {
       if (plane.value.clientWidth !== clientWidth || plane.value.clientHeight !== clientHeight) return
       const span = visibleSpan(plane.value)
       if (span) {
-        void remember(...span)
+        const prior = previous
+        previous = span
+        const fresh = gesture && !info.value.ranges?.some(([a, b]) => a <= span[0] && span[1] <= b)
+        const saved = remember(...span)
+        if (fresh && prior) void saved.then(() => {
+          if (previous === span && !paused()) return advance(prior, span)
+        })
         if (!options.pure) markNames(plane.value, span, info.value)
       }
     }, 1500)
   }
-  // A layout change, seek, search or programmatic align must never start a visit.
+  // Keep a visit alive during kinetic scrolling. Only a user gesture can
+  // advance an already authorized chapter.
   function settle() {
     CSS.highlights?.delete('pinix-name')
-    if (timer) dwell()
+    if (timer) dwell(gesture)
   }
   watch(
     paused,
@@ -84,13 +97,13 @@ export function useReadingSpans(plane, info, paused, problem) {
     { flush: 'sync' }
   )
   onMounted(() => {
-    document.addEventListener('visibilitychange', cancel)
+    document.addEventListener('visibilitychange', reset)
   })
   onBeforeUnmount(() => {
     cancel()
     CSS.highlights?.delete('pinix-name')
     showSource(null)
-    document.removeEventListener('visibilitychange', cancel)
+    document.removeEventListener('visibilitychange', reset)
   })
-  return { dwell, settle, remember, flush: () => pending }
+  return { dwell, settle, remember, reset, flush: () => pending }
 }

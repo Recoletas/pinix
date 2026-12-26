@@ -143,3 +143,121 @@ export async function verifyOfflineReading({ page, base, capture }) {
     page.off('request', watch)
   }
 }
+// The phone is online, but an imported book is private even in offline reading
+// mode. Only the selected endpoint may receive the explicitly approved text.
+export async function verifyReadingStudy({ browser, base }) {
+  const page = await browser.newPage({
+    viewport: { width: 390, height: 844 },
+    isMobile: true,
+    hasTouch: true,
+    locale: 'zh-CN',
+  })
+  const url = 'https://reader.invalid/v1'
+  const click = (name) => page.getByRole('button', { name, exact: typeof name === 'string' }).click()
+  const calls = []
+  const start = '第1章　代取\n沈砚站在北桥等林晚。取件地址是月湖公馆。她捡起修车用的线手套。\n'
+  const chapter =
+    start +
+    Array.from({ length: 16 }, (_, i) => '还剩' + (16 - i) + '分钟。她抬头看一眼站台上的钟。\n').join('')
+  const rest = '第2章　访客\n电话里，他说那是老宅邸。\n' + '外面又下起了雨。\n'.repeat(60)
+  const file = chapter + rest + '第3章　真名\n来人名叫陆远。'
+  const study = page.locator('.study')
+  const open = async (label) => {
+    await click('阅读工具')
+    await click('世界')
+    await click(label)
+  }
+  try {
+    await page.addInitScript(() => sessionStorage.setItem('pinix.offline', '1'))
+    await page.route('https://reader.invalid/**', async (route) => {
+      const req = route.request()
+      assert.equal(req.url(), url + '/chat/completions')
+      const { model, messages } = req.postDataJSON()
+      const text = messages.at(-1).content
+      calls.push({ model, text })
+      const content =
+        model === 'ask'
+          ? '第一章写的是公馆。'
+          : [
+              text.split('\n').find((s) => s.includes('月湖公馆') || s.includes('还剩')),
+              '来人名叫陆远。',
+            ].join('\n')
+      await route.fulfill({
+        headers: { 'access-control-allow-origin': '*' },
+        json: {
+          choices: [{ message: { content }, finish_reason: 'stop' }],
+          usage: model === 'ask' ? undefined : { prompt_tokens: 320, completion_tokens: 24 },
+        },
+      })
+    })
+    await page.goto(base + '/#/settings')
+    await click('助手模型')
+    await click('自定义 API')
+    await page.getByLabel('API 地址').fill(url)
+    await page.getByLabel('API Key').fill(crypto.randomUUID())
+    await page.getByLabel('模型 ID', { exact: true }).fill('notes')
+    await click('添加模型')
+    await page.getByLabel('模型 ID 2').fill('ask')
+    await click('保存')
+    await click('分任务设置')
+    await click(/^世界整理/)
+    await click(/^notes/)
+    await click(/^阅读问答/)
+    await click(/^ask/)
+    await click('关闭')
+    await page.goto(base + '/#/shelf')
+    await click('导入本机书籍')
+    await page
+      .getByLabel('本机书籍文件')
+      .setInputFiles({ name: '试读.txt', mimeType: 'text/plain', buffer: Buffer.from(file) })
+    await page.waitForFunction(() => CSS.highlights?.get('pinix-name')?.size > 0)
+    await open('整理世界')
+    const enabled = study.getByRole('switch')
+    assert.equal(await enabled.getAttribute('aria-checked'), 'false')
+    await click('更新到这里')
+    assert.equal(calls.length, 0)
+    await click('确认发送')
+    await study.locator('.proof').first().waitFor()
+    assert(!/陆远/.test(await study.innerText()))
+    await click('更新到这里')
+    await study.getByText('已整理过这些片段').waitFor()
+    await enabled.click()
+    await click('同意并开启')
+    await page.locator('[role=switch][aria-checked=true]').waitFor()
+    await click('返回线索')
+    await click('关闭')
+    await page.getByRole('dialog').waitFor({ state: 'hidden' })
+    for (let i = 0; i < 5 && calls.length < 2; i++) {
+      await page.locator('article').evaluate((e) => {
+        e.dispatchEvent(new WheelEvent('wheel', { deltaY: 320 }))
+        e.scrollBy(0, 320)
+      })
+      await page.waitForTimeout(1800)
+    }
+    assert.deepEqual(
+      calls.map((x) => x.model),
+      ['notes', 'notes']
+    )
+    assert.equal(calls.map((c) => c.text.slice(0, c.text.lastIndexOf('\n\n'))).join(''), chapter)
+    await open('问书')
+    await page.getByLabel('想问的问题').fill('前几章用的是宅邸还是公馆？')
+    await page.getByLabel('近三章已读').check()
+    await click('预览提问')
+    await click('确认发送')
+    const match = study.getByRole('button', { name: /读原句「宅邸」/ })
+    await match.click()
+    await click('回到线索')
+    assert.equal(await match.getAttribute('aria-current'), 'true')
+    assert.equal(await study.locator('.proof').count(), 2)
+    await click('返回线索')
+    await click('整理世界')
+    assert.equal(await enabled.getAttribute('aria-checked'), 'false')
+    assert.deepEqual(
+      calls.map((x) => x.model),
+      ['notes', 'notes', 'ask']
+    )
+    assert(!JSON.stringify(calls).includes('陆远'))
+  } finally {
+    await page.close()
+  }
+}

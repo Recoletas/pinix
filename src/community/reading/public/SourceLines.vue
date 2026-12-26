@@ -20,11 +20,11 @@ const trim = (s, n, tail) => {
       <button
         type="button"
         :aria-current="active === row.id ? 'true' : undefined"
-        :aria-label="'读原句「' + row.word + '」' + row.title"
+        :aria-label="'读原句「' + (row.word || trim(row.after, 10)) + '」' + row.title"
         @click="$emit('read', row)"
       >
         <span class="heading">{{ row.title }}</span>
-        <span v-if="plain" class="quote">{{ row.before }}{{ row.word }}{{ row.after }}</span>
+        <span v-if="plain || !row.word" class="quote">{{ row.before }}{{ row.word }}{{ row.after }}</span>
         <span v-else class="quote"
           >{{ trim(row.before, compact ? 4 : 24, true) }}<mark>{{ row.word }}</mark
           >{{ trim(row.after, compact ? 10 : 40) }}</span

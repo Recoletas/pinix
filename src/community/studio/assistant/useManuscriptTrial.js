@@ -34,6 +34,7 @@ export function useManuscriptTrial(props) {
   let world,
     applied = false
   const session = useTrialSession({
+    task: () => (mode.value === 'ask' ? 'chat' : 'writing'),
     async matches(sources, phase) {
       await checkSelection(world, sources, { priorText: props.inline && phase === 'reply' })
       return props.matches(phase)

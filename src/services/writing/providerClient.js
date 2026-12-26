@@ -5,7 +5,8 @@ import { providerRequest } from '../../platform/network/providerTransport'
 import { requestBody, collect, json } from '../../../community/modelProtocol.mjs'
 
 export async function listProviderModels(provider, key, signal) {
-  const { models } = providerUrls(provider.baseUrl, provider.api)
+  const { models } = providerUrls(provider)
+  if (!models) throw Error('该完整地址没有对应的模型目录，请手动填写模型 ID。')
   let text = ''
   await providerRequest(models, key, provider.api === messagesApi, undefined, signal, (part) => {
     text += part
@@ -13,7 +14,8 @@ export async function listProviderModels(provider, key, signal) {
   })
   const ids = json(text)
     .data?.map((item) => item.id)
-    .filter((id) => typeof id === 'string' && id.length <= 240)
+    .filter((id) => typeof id === 'string' && id.trim() && id.length <= 240)
+    .map((id) => id.trim())
   if (!ids?.length) throw Error('未读到模型目录，可以手填模型 ID。')
   return [...new Set(ids)]
 }

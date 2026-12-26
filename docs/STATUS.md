@@ -4,6 +4,8 @@
 
 ## 当前基线
 
+- 2026-12-26 · [模型分工与按书确认](plan/pinix-reading-world-plan-20261224.md#personal-api-result)　`feat/reading-private-world` 基于 `05531ab`。设置管理个人连接与任务。阅读器只发送核对过的选段，回执与纪事在本机书库按身份保存。[验收路径](community-development.md#study-checks)
+
 - 2026-12-26 · [本机书与随文对读](plan/pinix-reading-world-plan-20261224.md#private-reading-result)　`feat/reading-private-world` 从 `5552a797fd83` 开出。阅读、世界、写作共用原句回读，新增作者开场与三篇当代试读。已读范围与整理记录留在原书库。[验收路径](community-development.md#private-checks)　[手机实屏](screenshots/pinix-private-world-20261226.pdf)
 
 - 2026-12-26 · [世界自动构图](plan/pinix-reading-world-plan-20261224.md#world-composition) · 组合验证　`feat/mobile-world-composition` 基于 `4bb702be35f7`。[手机试读](http://127.0.0.1:5187/phone.html#/world/winter)中点「温斯顿 → 原句」，返回两次回到钟表街。共用阅读范围、地图、关系图和画格，仅在本机记录按书固定的视图。网页、38 组联调和 Android 16 断网模拟器通过，见[复测](community-development.md#composition-checks)与[实屏](screenshots/pinix-world-composition-20261226.pdf)。下一步由阅读模块接入私人 TXT 已读区间。未做真机验收。

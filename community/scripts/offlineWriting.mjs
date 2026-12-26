@@ -382,6 +382,7 @@ export async function verifyOfflineWriting({ browser, page, base, capture }) {
     await tap('关闭')
     const settings = await isolated.newPage()
     await settings.goto(base + '/#/settings')
+    await providerChoices(settings)
     await settings.getByRole('button', { name: '退出登录' }).click()
     await fresh.locator('.manuscript-dock').waitFor({ state: 'detached' })
     assert.equal(await restored.inputValue(), before + line)
@@ -390,6 +391,11 @@ export async function verifyOfflineWriting({ browser, page, base, capture }) {
     // line, but the model only gets one copy and one chapter reference.
     assert.equal((await join('lookup@example.org')).status(), 200)
     await fresh.reload()
+    await settings.goto(base + '/#/settings')
+    await settings.getByRole('button', { name: '助手模型' }).click()
+    await settings.getByRole('button', { name: /默认模型/ }).waitFor()
+    assert.equal(await settings.getByRole('button', { name: '编辑 读书专线' }).count(), 0)
+    await settings.close()
     await tap('章节')
     await tap('下一趟船')
     await fresh.getByRole('button', { name: '修改章名' }).getByText('下一趟船').waitFor()
@@ -618,4 +624,55 @@ export async function markPrivateMap(page, click, name) {
   await click('保存位置')
   await page.locator('.author-map .atlas-pin').first().waitFor()
   return map
+}
+
+// One connection, several models. Refreshing the list must not drop a manual
+// model, persist the key in page storage or silently move an existing task.
+async function providerChoices(page) {
+  const tap = (name) => page.getByRole('button', { name, exact: typeof name === 'string' }).click()
+  const host = 'https://catalog.invalid/gateway/v1'
+  const secret = crypto.randomUUID()
+  let calls = 0
+  await page.route('https://catalog.invalid/**', async (route) => {
+    const req = route.request()
+    assert.equal(req.url(), host + '/models')
+    assert.equal(req.method(), 'GET')
+    assert.equal(req.headers().authorization, 'Bearer ' + secret)
+    calls++
+    await route.fulfill({
+      headers: { 'access-control-allow-origin': '*' },
+      json: { data: [{ id: 'paper-one' }, { id: 'paper-two' }] },
+    })
+  })
+  await tap('助手模型')
+  await tap('分任务设置')
+  const chat = page.getByRole('button', { name: /^对话/ })
+  const before = await chat.innerText()
+  await tap('自定义 API')
+  await page.getByLabel('连接名称').fill('读书专线')
+  await page.getByLabel('API 地址').fill(host)
+  await page.getByLabel('API Key').fill(secret)
+  await page.getByLabel('模型 ID', { exact: true }).fill('manual-entry')
+  await tap('获取模型')
+  await tap('paper-one')
+  await tap('paper-two')
+  await tap('刷新目录')
+  await tap('保存')
+  const row = page.getByRole('button', { name: '编辑 读书专线' })
+  assert.match(await row.innerText(), /3 \/ 3/)
+  assert.equal(await chat.innerText(), before)
+  await tap(/^世界整理/)
+  await tap(/^paper-two/)
+  await tap(/^阅读问答/)
+  await tap(/^manual-entry/)
+  await tap('编辑 读书专线')
+  await page.locator('.provider-form summary').first().click()
+  await page.getByLabel('API 地址').fill('https://next.invalid/v1')
+  await page.getByLabel('API Key').fill(secret)
+  await tap('保存')
+  await page.getByRole('button', { name: /世界整理.*请重新选择/ }).waitFor()
+  assert.equal(await chat.innerText(), before)
+  assert.equal(await page.evaluate(token => JSON.stringify(localStorage).includes(token), secret), false)
+  assert.equal(calls, 2)
+  await page.getByRole('dialog', { name: '助手模型' }).getByRole('button', { name: '关闭' }).click()
 }

@@ -47,6 +47,8 @@ export function useDiscussion(props) {
   const include = ref(Boolean(here.trim()) && here.length <= 3000)
   const question = ref('')
   const frame = ref('')
+  watch(frame, (value) => { session.models.picture = !!value }, { flush: 'sync' })
+  onScopeDispose(() => { session.models.picture = false })
   const picked = ref([])
   const quote = shallowRef()
   const carry = ref(!props.inline)

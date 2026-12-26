@@ -11,7 +11,7 @@ import { passageLink, readShots } from '../../../services/writing/comicDrafts'
 
 const props = defineProps({ chapter: Object, origin: Object, card: Object, world: Object, loading: Boolean })
 const emit = defineEmits(['use'])
-const session = reactive(useTrialSession({ matches, reset: resetChoices }))
+const session = reactive(useTrialSession({ matches, reset: resetChoices, task: 'writing' }))
 const choices = shallowRef(),
   picked = ref([]),
   showModels = ref(false)

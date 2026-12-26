@@ -4,6 +4,8 @@
 
 | 来源 | 复用方式 |
 | --- | --- |
+| `useWritingModels`、`personalProvider`、`providerTurn` | 从移动仓 `05531ab` 扩展任务偏好、常用项和完整地址。书内复用同一连接与凭证，单次返回原句。没有另建助手会话或工具循环 |
+| `readingFiles.studies`、`SourceLines` | 书、账号共用原有身份，沿用原文位置和回读。索引升级到 v2，整理记录与在途状态使用同库事务。问题和临时回答不落盘 |
 | `readingFiles`、`textIndex`、`archiveAt`、`worldComposition` | 移动仓从 `5552a797fd83` 增量调整。读过的原句来自原书分块，作者开场使用既有投影。可选字段兼容旧书。按书保留人工整理 |
 | `lookup.records`、`lookup.passages`、`SourceLines` | 写作助手按查书回执分组。私人书复用原句呈现，不调用写作检索。原有桌面工具协议保持不变 |
 | Capacitor Filesystem、Synapse | Android 通过原生插件读写，避免移动包引入插件的浏览器文件系统实现。Web 沿用项目已有持久层 |

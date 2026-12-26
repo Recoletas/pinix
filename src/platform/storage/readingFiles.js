@@ -5,6 +5,7 @@ import { isNativePlatform } from '../runtime'
 
 const db = new Dexie('pinix-reading')
 db.version(1).stores({ books: 'id,&fingerprint', texts: 'id' })
+db.version(2).stores({ studies: '[book+owner],book' })
 const disk = isNativePlatform() ? Filesystem : null
 const directory = disk && Directory.Data
 const pathFor = (id) => 'reading/' + id + '.txt'
@@ -51,6 +52,19 @@ async function cleanStaging() {
 
 let cleaned
 export const readingFiles = {
+  async study(info, owner, edit) {
+    return db.transaction(edit ? 'rw' : 'r', db.books, db.studies, async () => {
+      const book = await db.books.get(info.id)
+      current(book, info.version || 0)
+      const state = (await db.studies.get([info.id, owner])) ||
+        { book: info.id, owner, done: [], notes: [], receipts: [] }
+      if (edit) {
+        edit(state, book)
+        await db.studies.put(state)
+      }
+      return state
+    })
+  },
   async list() {
     if (disk) await (cleaned ??= cleanStaging())
     return db.books.toArray()
@@ -108,14 +122,15 @@ export const readingFiles = {
     }
   },
   async remove(id) {
-    await db.transaction('rw', db.books, db.texts, () =>
-      Promise.all([db.books.delete(id), db.texts.delete(id)]),
+    await db.transaction('rw', db.books, db.texts, db.studies, () =>
+      Promise.all([db.books.delete(id), db.texts.delete(id), db.studies.where('book').equals(id).delete()]),
     )
     if (disk) await disk.deleteFile({ directory, path: pathFor(id) })
   },
   async replaceIndex(id, index, changes, version) {
-    return db.transaction('rw', db.books, db.texts, async () => {
+    return db.transaction('rw', db.books, db.texts, db.studies, async () => {
       await this.change(id, changes, version)
+      await db.studies.where('book').equals(id).delete()
       await db.texts.update(id, { index })
     })
   },

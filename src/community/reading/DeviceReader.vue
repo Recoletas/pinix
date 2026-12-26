@@ -19,6 +19,7 @@ import { chapterAt, deviceShelf, percent, readDeviceBook, reindex } from '../../
 import { atOffset, encodings } from '../../services/reading/textIndex'
 import { useBookWindow } from './useBookWindow'
 import { useReadingSpans, visibleSpan } from './useReadingSpans'
+import { useReadingStudy } from './useReadingStudy'
 import { markNames, tappedName, showSource } from './readingMarks'
 import BookNavigation from './BookNavigation.vue'
 import ReadingType from './public/ReadingType.vue'
@@ -65,6 +66,7 @@ const displayed = computed(() => {
       line: p.line.slice(Math.max(0, start - p.offset), end - p.offset),
     }))
 })
+const study = reactive(useReadingStudy(info, text))
 const reading = useReadingSpans(
   plane,
   info,
@@ -78,7 +80,8 @@ const reading = useReadingSpans(
       loading.value ||
       indexing.value
     ),
-  problem
+  problem,
+  study.advance
 )
 const prefs = reactive({
   face: options.face,
@@ -125,6 +128,7 @@ function choose(name) {
 }
 async function go(to, returning = false, visit = 'chapter') {
   if (to == null) return
+  reading.reset()
   const preview = panel.value === 'find'
   world.value = null
   close()
@@ -441,6 +445,7 @@ onBeforeUnmount(() => {
     :word="world.word"
     :end="world.end"
     :remember="reading.remember"
+    :study="study"
     @saved="info = { ...info, ...$event }"
     @source="source"
     @close="closeWorld"

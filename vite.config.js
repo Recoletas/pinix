@@ -127,9 +127,9 @@ export default defineConfig(({ mode, command }) => ({
     ...((mode === 'production' || mode === 'mobile') && { minify: 'terser', terserOptions: { maxWorkers: 3, ecma: 2020, module: true, compress: { passes: 3 } } }),
     // The mobile reader already uses matchAll and optional chaining in its runtime.
     target: mode === 'authoring-smoke' ? 'modules' : 'es2020',
-    // The Android host reads chunks directly from its APK. Keep dynamic styles,
-    // without embedding network preload lists in every route on the device.
-    ...(mode === 'mobile' && { modulePreload: false }),
+    // The WebView reads local assets. Load one stylesheet from the APK so
+    // opening a sheet needs no extra CSS bridge request or preload table.
+    ...(mode === 'mobile' && { modulePreload: false, cssCodeSplit: false }),
     outDir: mode === 'ime-probe' ? 'out/ime-probe/public' : mode === 'mobile' ? nativeConfig.webDir : 'dist',
     rollupOptions: {
       // Capacitor plugin registration has no consumer in the standalone PWA.
@@ -139,7 +139,14 @@ export default defineConfig(({ mode, command }) => ({
       }),
       output: {
         // Combine small helpers without pulling the editor, atlas or story composer into the reader.
-        ...((mode === 'production' || mode === 'mobile') && { experimentalMinChunkSize: 10000 }),
+        ...((mode === 'production' || mode === 'mobile') && {
+          experimentalMinChunkSize: 10000,
+          // Vite preloads the web route graph. Do not repeat transitive imports
+          // in every async entry. Feature names stay in the build manifest.
+          hoistTransitiveImports: false,
+          generatedCode: 'es2015',
+          chunkFileNames: 'assets/[hash].js',
+        }),
         manualChunks: {
           // Vue 核心
           'vue-vendor': ['vue', 'vue-router'],

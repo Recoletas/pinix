@@ -7,9 +7,9 @@ import { ui } from '../../shell/runtime/navigation'
 
 // Both editors share one request lifecycle. Each supplies its own revision
 // checks and builds its own payload, including the origin of a derivative work.
-export function useTrialSession({ matches, reset, personal = true } = {}) {
+export function useTrialSession({ matches, reset, personal = true, task } = {}) {
   const panelId = crypto.randomUUID()
-  const models = useWritingModels(personal)
+  const models = useWritingModels(personal, task)
   const { quota } = models
   const partial = ref('')
   const sending = ref(false),
@@ -34,13 +34,21 @@ export function useTrialSession({ matches, reset, personal = true } = {}) {
     disposed = true
     stop()
   })
-  function selectModel(item) {
+  watch(
+    () => models.selected.value?.id,
+    () => {
+      secret.value = ''
+      if (sending.value) stop()
+    },
+    { flush: 'sync' }
+  )
+  function selectModel(item, slot) {
     if (sending.value) return
-    if (item.personal && preparing.value) stop()
+    if (item?.personal && preparing.value) stop()
     secret.value = ''
     try {
-      models.select(item)
-      guestChoice = !me.value && !item.personal ? models.choice.value : undefined
+      models.select(item, slot)
+      guestChoice = !me.value && item && !item.personal && !slot ? models.choice.value : undefined
       error.value = ''
       return true
     } catch (e) {
@@ -48,6 +56,7 @@ export function useTrialSession({ matches, reset, personal = true } = {}) {
     }
   }
   async function prepare(prompt = true, carry, force = false) {
+    if (models.privateOnly.value) return
     if (!force && models.selected.value?.personal) return
     if (preparing.value || disposed || preview.value) return
     preparing.value = true
@@ -97,7 +106,7 @@ export function useTrialSession({ matches, reset, personal = true } = {}) {
     if (disposed || !current || owner !== sessionScope()) throw Error('选段或账号已变动，请重新打开助手。')
   }
   async function exchange(input, sources, lookup) {
-    if (sending.value || !quota.value) return
+    if (sending.value || !quota.value || !models.selected.value) return
     const selected = models.selected.value
     error.value = ''
     sending.value = true
@@ -130,7 +139,7 @@ export function useTrialSession({ matches, reset, personal = true } = {}) {
         const result = await trialText(
           history ? { ...payload, lookup: history } : payload,
           signal,
-          stream && !history ? append : undefined,
+          stream && !history ? append : undefined
         )
         if (!signal.aborted && owner === sessionScope()) models.debit(result, input.picture)
         return result
@@ -145,7 +154,10 @@ export function useTrialSession({ matches, reset, personal = true } = {}) {
       if (signal.aborted) return
       if (runTools) result.elapsedMs = Math.round(performance.now() - started)
       const cited = result.lookup?.passages
-      await verify(cited?.length ? [...sources, ...cited.map(s => ({ passage: s.match }))] : sources, 'reply')
+      await verify(
+        cited?.length ? [...sources, ...cited.map((s) => ({ passage: s.match }))] : sources,
+        'reply'
+      )
       if (signal.aborted) return
       if (payload.mode === 'check' ? !Array.isArray(result.findings) : !result.text?.trim())
         throw Error('没有收到有效结果。')

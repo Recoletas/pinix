@@ -49,16 +49,24 @@ export function readThrough(ranges = [], end = Infinity) {
   return ranges.filter(([a]) => a < end).map(([a, b]) => [a, Math.min(b, end)])
 }
 
+export function joinRanges(ranges) {
+  const merged = []
+  for (const [a, b] of ranges.slice().sort((x, y) => x[0] - y[0])) {
+    const last = merged.at(-1)
+    if (last && a <= last[1]) last[1] = Math.max(last[1], b)
+    else merged.push([a, b])
+  }
+  return merged
+}
+
 export function recordReading(book, start, end) {
-  return readingFiles.change(book.id, ({ ranges = [] }) => {
-    const merged = []
-    for (const [a, b] of [...ranges, [start, end]].sort((x, y) => x[0] - y[0])) {
-      const last = merged.at(-1)
-      if (last && a <= last[1]) last[1] = Math.max(last[1], b)
-      else merged.push([a, b])
-    }
-    return { ranges: merged }
-  }, book.version)
+  return readingFiles.change(
+    book.id,
+    ({ ranges = [] }) => {
+      return { ranges: joinRanges([...ranges, [start, end]]) }
+    },
+    book.version
+  )
 }
 
 async function verifyReading(old, text, signal) {
@@ -96,7 +104,7 @@ export async function reindex(book, encoding, locations, signal) {
           ...locations[i],
           offset,
           chapter: chapterAt(index.chapters, offset)?.title,
-        },
+        }
   )
   return {
     text,

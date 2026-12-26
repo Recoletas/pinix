@@ -1,5 +1,5 @@
 <script setup>
-import InkIcon from '../InkIcon.vue'
+import InkIcon from '../shell/ui/InkIcon.vue'
 import {
   computed,
   defineAsyncComponent,
@@ -12,14 +12,15 @@ import {
 } from 'vue'
 import { useRoute } from 'vue-router'
 import { showConfirmDialog } from 'vant'
-import { applyTheme, back, notice, options } from '../state'
-import { useAssistantBack } from '../usePageViewport'
+import { applyTheme, options } from '../shell/runtime/theme'
+import { back, notice } from '../shell/runtime/navigation'
+import { useAssistantBack } from '../shell/runtime/usePageViewport'
 import { chapterAt, deviceShelf, percent, readDeviceBook, reindex } from '../../services/reading/deviceBooks'
 import { atOffset, encodings } from '../../services/reading/textIndex'
 import { useBookWindow } from './useBookWindow'
 import BookNavigation from './BookNavigation.vue'
-import ReadingType from '../ReadingType.vue'
-import Sheet from '../Sheet.vue'
+import ReadingType from './public/ReadingType.vue'
+import Sheet from '../shell/ui/Sheet.vue'
 
 const ReadingNote = defineAsyncComponent(() => import('./ReadingNote.vue'))
 useAssistantBack(() => Boolean(panel.value || tools.value))

@@ -1,5 +1,5 @@
 import { authoringTurn } from '../../../community/authoringTurn.mjs'
-import { lookupInstruction } from '../../../community/bookTools.mjs'
+import { lastBookStep } from '../../../community/bookTools.mjs'
 import {
   fillMessages,
   reviewMessages,
@@ -21,10 +21,9 @@ export async function personalTurn(item, owner, input, signal, delta, runTools) 
   const limit = AbortSignal.any([signal, AbortSignal.timeout(60000)])
   let receipt
   async function complete(messages, _, chunk) {
-    if (runTools) messages[0].content += '\n' + lookupInstruction
     const response = runTools
       ? await runTools((history, tools) =>
-          providerTurn(config, [...messages, ...history], { signal: limit, tools }),
+          providerTurn(config, [...messages, ...history], { signal: limit, tools, answerOnly: lastBookStep(history) }),
         )
       : await providerTurn(config, messages, {
           signal: limit,
@@ -44,7 +43,7 @@ export async function personalTurn(item, owner, input, signal, delta, runTools) 
   }
   const result =
     input.mode === 'ask'
-      ? await authoringTurn(input, config, limit, complete, () => ({
+      ? await authoringTurn({ ...input, lookup: !!runTools }, config, limit, complete, () => ({
           ok: true,
           model: item.model,
           requestModels: true,

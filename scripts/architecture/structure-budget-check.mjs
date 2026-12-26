@@ -6,8 +6,12 @@ const root = resolve(import.meta.dirname, '../..')
 const srcRoot = join(root, 'src')
 const limits = new Map([
   ['src/pages/Authoring.vue', [10900, 125]],
-  ['src/community/Reader.vue', [700, 19]],
-  ['src/community/Write.vue', [730, 19]],
+  ['src/community/studio/editor/Manuscript.vue', [620, 24]],
+  ['src/community/studio/assistant/ManuscriptDock.vue', [520, 15]],
+  ['src/community/studio/art/ComicDesk.vue', [600, 16]],
+  ['src/community/studio/Library.vue', [550, 20]],
+  ['src/community/reading/Reader.vue', [520, 19]],
+  ['src/community/studio/submission/Submission.vue', [560, 19]],
   ['src/pages/Experience.vue', [3550, 28]],
   ['src/stores/gameStore.js', [2300, 30]]
 ])

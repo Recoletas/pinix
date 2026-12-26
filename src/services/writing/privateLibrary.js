@@ -272,7 +272,7 @@ export function createPrivateLibrary(options = {}) {
   }
 
   // The same transaction owns the binding, Core entries and any knowledge decisions.
-  function editWorld(target, apply) {
+  function editWorld(target, apply, originals) {
     return storage.write(
       async (tx) => {
         const { bookId, chapterId, chapterRevision, worldbookId, worldRevision } = target
@@ -318,7 +318,7 @@ export function createPrivateLibrary(options = {}) {
         await tx.save({ ...row, value }, previous)
         return result
       },
-      undefined,
+      originals,
       true,
     )
   }

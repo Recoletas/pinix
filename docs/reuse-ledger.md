@@ -1,5 +1,16 @@
 # Pinax 复用台账
 
+## 移动分域与世界 · 2026-12-26
+
+| 来源 | 复用方式 |
+| --- | --- |
+| `@pinax/core 0.52.2-pinix.7` · [制品记录](../vendor/core/pinax-core-0.52.2-pinix.7.provenance.json) | `worldbookDocument`、`comicPageCodec`、`factAdoption` 直接处理条目、画页与事实。短事务由移动存储负责，界面不创建临时全局仓库。桌面沿用既有契约 |
+| `archiveAt`、`projectEntities` 与 `readerArchive` | 同一版本按阅读范围裁切事实、人物、地点与画格。公开关系只有在双方均可见且有作品内绑定时进入图。私稿编辑和发布预览复用同一绘图组件 |
+| [Panzoom](https://github.com/timmywil/panzoom) 4.6.2、Phosphor 2.1.1 | 地图与关系共用相机、触摸、键盘和取景记忆。图标沿用已有符号表。许可随构建分发 |
+| `createAuthoringAgentTurn`、`createToolLoop`、`scanLiteral` | 原位助手与完整讨论复用写作上下文和工具循环。多个词在同一快照查找，使用设备侧的引文定位信息 |
+| 私稿正文历史与预编辑 | `useProseInput` 由章节、速记和投稿共用。离线稿件和服务草稿仍按各自的身份、权限与回执保存 |
+| [选本与馆藏图源](classical-editions.md) | 保存底本版本、范围、校记、文件摘要与馆藏出处。原文、图版、关联和现代说明独立管理 |
+
 ## 阅读回访 · 2026-12-25
 
 | 已有实现 | 此次使用 |
@@ -52,9 +63,9 @@
 - `shared/pinaxCompletionStream.js` 取自 Pinax `6a9bd84319f6df0611ee6909b76f8a6943d12140` 的 `server/services/kitModelGateway.js` 流式协议。移动对话只处理正文与结束回执，不执行工具。
 
 - 私稿和投稿的对话共用 `Discussion.vue`、`useTrialSession.js` 与 `/trial`。带图提问复用视觉模型、缩图和额度。原来 F 版 `authoringProjectSearch.js` 里的逐字匹配与摘录提取到 `authoringSearchText.js`，供本机章节定位和查前文共用，手机不引入桌面索引。
-- 中文输入对照包与日常文本框共用 `src/community/writing/usePreedit.js`。Tiptap 对照页用现有 ProseMirror history 的 `closeHistory` 和 `undoNoScroll`，复用正文的 Pinix Punctuation。Fcitx5 仅安装在断网验收模拟器中。
+- 中文输入对照包与日常文本框共用 `src/community/studio/editor/usePreedit.js`。Tiptap 对照页用现有 ProseMirror history 的 `closeHistory` 和 `undoNoScroll`，复用正文的 Pinix Punctuation。Fcitx5 仅安装在断网验收模拟器中。
 - 选章发布沿用 F 版的 `shared/publicConnections.js`、`src/components/community/PublicationLinks.vue` 和 Core 的公开档案契约。私稿和公开稿分别用 `@pinax/core/contracts/communityPictures` 定位与校验图文，读者可见范围按公开版本计算。
-- 选段试画与图文对照复用 `src/community/useVisualJobs.js` 和 `community/server/visualInputs.mjs`。候选与已采用的原图分开管理，试写采用走现有文本编辑与撤销。
+- 选段试画与图文对照复用 `src/community/studio/art/useVisualJobs.js` 和 `community/server/visualInputs.mjs`。候选与已采用的原图分开管理，试写采用走现有文本编辑与撤销。
 - 图文接力与 F 版共用 `shared/relayPictures.js` 和 `src/components/community/RelayPictures.vue`。扩展现有私稿文件目录，复用 Sharp 生成临时预览，原件按 SHA-256 核对。手机端沿用章节附件，F 版沿用本书素材库。
 
 - P4 与 Pinax F 共用 `shared/privateRelay.js`、`shared/relayText.js` 及 `src/components/community/RelayPanel.vue`。章号解析沿用 F 版 `writingChapterLabels.js`。使用 [node-diff3](https://github.com/bhousel/node-diff3) 4.0.0 按行合并，jsdiff 展示选定结果，含 [MIT 原文](../public/third-party/node-diff3-LICENSE.md)。
@@ -69,7 +80,7 @@
 ## 社区分支 · 2026-12-17
 
 - 本地工作树起点为 `origin/feat/core-0.52-mobile` 的 `d679ff9139f441ed993bef45e4f6b6753dd8459f`。Pinax 对照基点为 `f2ddd2ee5af1e80f9f20fa8448fec3df55a3eea5`。对照包含 Windows F 版的实际前端样式，与已提交树有差异。
-- 显式复用 `src/styles/main.css`、`themes/legacy.css`、`experience-reading.css`、`workbench-controls.css`，Vant 变量映射在 `src/community/mobile-vant-bridge.css`。复用 Capacitor、文件分享、Vue Router 和 OpenLayers。
+- 显式复用 `src/styles/main.css`、`themes/legacy.css`、`experience-reading.css`、`workbench-controls.css`，Vant 变量映射在 `src/community/shell/mobile-vant-bridge.css`。复用 Capacitor、文件分享、Vue Router 和 OpenLayers。
 - 阅读、摘录与创作区沿用 F 版中文正文栈。在移动树的 `src/styles/main.css` 中为中文标点添加 [Noto Sans CJK SC](https://github.com/notofonts/noto-cjk/tree/main/Sans) 2.004 子集，SIL OFL 1.1，许可见 `public/third-party/NotoSansCJKsc-OFL.txt`。汉字继续用系统正文字体。相邻标点依靠 OpenType 排版，保留原文字符与段落指纹。
 - 独立 Core `1e6a963f5e62017975724c5ef0c060b1c8118d30` 提供公开作品、插图定位和角色卡契约。桌面、手机和社区服务锁定 `0.52.2-pinix.5`。完整性见 `vendor/core/pinax-core-0.52.2-pinix.5.provenance.json`。社区目录和离线样篇共同使用 `archiveAt` 的可见档案，在 `community/content.mjs` 过滤尚未揭示的标签与人物。
 - 复用 F 版 `createAuthoringVisualBrief` 和稿件指纹。Pinix 的绘图能力判断抽到 `shared/imageProviderCapabilities.js` 供界面和服务共用。角色卡共用 `shared/readCommunityCard.js`。运行时不依赖桌面目录。

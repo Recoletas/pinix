@@ -2,14 +2,17 @@ function escapedLiteral(value) {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 }
 
-export function literalMatches(source, query) {
-  if (!source || !query) return []
+// Bound the browser's work when only the first few hits will be shown.
+export function* scanLiteral(source, query) {
+  if (!source || !query) return
   const expression = new RegExp(escapedLiteral(query), 'giu')
-  return [...String(source).matchAll(expression)].map((match) => ({
-    start: Number(match.index),
-    end: Number(match.index) + String(match[0]).length,
-    text: String(match[0]),
-  }))
+  for (const match of String(source).matchAll(expression)) {
+    yield { start: match.index, end: match.index + match[0].length, text: match[0] }
+  }
+}
+
+export function literalMatches(source, query) {
+  return Array.from(scanLiteral(source, query))
 }
 
 export function excerptFor(source, start, end) {

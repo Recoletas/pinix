@@ -7,18 +7,9 @@ import {
   splitParagraphs,
 } from '@pinax/core/contracts/communityPublication'
 import { alignPictures } from '@pinax/core/contracts/communityPictures'
-import { identity, manuscript } from '../../../shared/publicManuscript'
+import { identity, manuscript, publicKinds } from '../../../shared/publicManuscript'
 import { publicConnections, publicationTags } from '../../../shared/publicConnections'
 import { library, chapterKey, keyFor, worldKey } from './privateLibrary'
-
-const categories = {
-  character: 'person',
-  location: 'place',
-  event: 'event',
-  organization: 'concept',
-  item: 'concept',
-  rule: 'concept',
-}
 
 // A local chapter and an edition share a public key only. Author notes, the
 // writing cursor, drafts and their chapter/ledger IDs have no public fields.
@@ -31,17 +22,24 @@ export function bookChoices(bookId) {
       const h = heads.get(chapterKey(book.id, source))
       return { id: identity(book, source), source, title: h.title, count: h.count, revision: h.revision }
     })
-    const world = book.worldbookId && (await tx.read(worldKey(bookId, book.worldbookId)))?.value
+    const settings = book.worldbookId && await tx.read(worldKey(bookId, book.worldbookId))
+    const world = settings?.value
+    const atlas = world?.pinixMap
+    const mapPhoto = atlas && settings.photos.find(p => p.hash === atlas.hash)
+    const pins = new Map(atlas?.nodes.map(({ entryId, x, y }) => [entryId, { x, y }]))
     const objects = (world?.entries || [])
-      .filter((o) => o.name && categories[o.type] && o.kernelStatus !== 'deprecated')
-      .map(({ id, name, type }) => ({
+      .filter((o) => o.name && publicKinds[o.type] && o.kernelStatus !== 'deprecated')
+      .map(({ id, name, type, links }) => ({
         id: identity(book, id),
         name,
-        kind: categories[type],
+        kind: publicKinds[type],
+        links: (links || []).map((key) => identity(book, key)),
+        related: [],
+        pin: pins.get(id),
         text: '',
         at: '',
       }))
-    return { id: bookId, title: book.title, chapters, objects }
+    return { id: bookId, title: book.title, chapters, objects, mapPhoto }
   })
 }
 
@@ -54,9 +52,15 @@ export function beginEdition(book, current, prior) {
   })
   for (const o of prior?.objects || [])
     if (!archive.some((c) => c.id === o.id)) archive.push({ ...o, selected: true })
+  // A new drawing never inherits positions from a previous edition.
+  for (const o of archive) {
+    if (Number.isFinite(o.x) && prior?.map) o.showOn = prior.map
+  }
   return {
     chapters,
     archive,
+    originalMap: prior?.map || '',
+    privateMap: book.mapPhoto && 'local-' + book.mapPhoto.hash,
     title: prior?.title || book.title,
     complete: prior?.complete || false,
     ai: prior?.ai || 'human',
@@ -99,7 +103,15 @@ export function releasePreview(form, chosen, prior) {
   const ids = new Set(chapters.map((c) => c.id))
   const objects = form.archive
     .filter((o) => o.selected)
-    .map((o) => ({ ...selectObject(o), visual: o.visual || '' }))
+    .map((o) => {
+      const original = o.showOn === form.originalMap
+      const pin = form.map && form.map === o.showOn &&
+        (original ? o : form.map === form.privateMap && o.pin)
+      return {
+        ...selectObject({ ...o, x: pin?.x, y: pin?.y, pinFact: original ? o.pinFact : '' }),
+        visual: o.visual || '',
+      }
+    })
   const selected = new Set(objects.map((o) => o.id))
   const facts = (prior?.facts || [])
     .filter((f) => selected.has(f.subject) && (!f.object || selected.has(f.object)))

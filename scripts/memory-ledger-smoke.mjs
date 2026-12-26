@@ -8,7 +8,7 @@ const BASE_URL = process.env.PINAX_LEDGER_SMOKE_URL || 'http://127.0.0.1:5179'
 const browser = await chromium.launch({ headless: true })
 const consoleErrors = []
 try {
-  const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } })
+  const page = await browser.newPage({ locale: 'zh-CN', viewport: { width: 1440, height: 1000 } })
   page.on('console', msg => { if (msg.type() === 'error') consoleErrors.push(msg.text()) })
   page.on('pageerror', error => consoleErrors.push(`pageerror: ${error.message}`))
   await page.goto(BASE_URL)

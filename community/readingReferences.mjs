@@ -20,6 +20,8 @@ export function readingReferences({ root, row, chapter, archive, chapters, media
       for (const id of o.related) linked.add(id)
     }
   }
+  const ties = archive.ties?.filter((r) => r.members.some((id) => direct.has(id)))
+  for (const r of ties || []) for (const id of r.members) linked.add(id)
   const scopedFacts = facts.filter((f) =>
     [f.subject, f.object, ...f.knownBy].some((id) => id && linked.has(id)),
   )
@@ -79,6 +81,7 @@ export function readingReferences({ root, row, chapter, archive, chapters, media
     chapters: chapters.map(({ id, title }) => ({ id, title })),
     map: places.some((o) => Number.isFinite(o.x)) ? archive.map : '',
     pictures: plates,
+    ...(ties?.length && { ties }),
     ...(archive.comic && plates.some(p=>p.placement===archive.comic.placement) &&
       archive.comic.panels.every(p=>p.links.every(id=>linked.has(id))) && {comic:archive.comic}),
     objects: relevant.map((o) => ({

@@ -4,6 +4,10 @@
 `docs/engineering/map-source-provenance.md`（Dependency / Adapted source /
 Algorithm reference / Visual reference only 四级）。
 
+## 移动端选文与图版
+
+四篇古典原著、四幅馆藏作品及两张路线示意图的来源、整理和许可范围见[试读选本与图版](docs/classical-editions.md)。
+
 ## 移动端字体与图标
 
 | 资源 | 派生文件 | 许可证 | 上游 |
@@ -19,7 +23,7 @@ Algorithm reference / Visual reference only 四级）。
 | jsdiff (`diff`) | 9.0.0 | [BSD-3-Clause](public/third-party/jsdiff-LICENSE.txt) | 逐段对齐手机编辑前后的正文，保留未修改段落的身份和来源 | https://github.com/kpdecker/jsdiff |
 | Autosize (`autosize`) | 6.0.1 | MIT | 设定正文自适应高度，保留原生文本选择与输入；许可证随 npm 包分发 | https://github.com/jackmoore/autosize |
 | Dexie (`dexie`) | 以 package-lock.json 为准 | Apache-2.0 | 记忆历史 IndexedDB schema、查询、批量操作及事务；复用上游数据库封装 | https://github.com/dexie/Dexie.js |
-| D3 (`d3-zoom`、`d3-selection`) | 3.0.0 | [ISC](public/third-party/d3-zoom-LICENSES.txt) | 手机世界地图的手势、取景与选点缩放 | https://github.com/d3/d3-zoom |
+| @panzoom/panzoom | 4.6.2 | [MIT](public/third-party/panzoom-license.txt) | 手机世界地图和关系图的平移、捏合与选点缩放 | https://github.com/timmywil/panzoom |
 | eventsource-parser | 4.1.3 | [MIT](public/third-party/eventsource-parser-LICENSE.txt) | 个人 API 的 SSE 解析 | https://github.com/rexxars/eventsource-parser |
 | OpenLayers (`ol`) | 10.10.0（锁定） | BSD-2-Clause | `prototype/map-spike` 地图实验 | https://github.com/openlayers/openlayers |
 

@@ -2,7 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRouter } from 'vue-router'
 import { ArrowRight, Bookmark, ChevronLeft, Expand, List, Type, X } from 'lucide-vue-next'
-import ReaderGallery from '../../src/community/ReaderGallery.vue'
+import ReaderGallery from '../../src/community/reading/public/ReaderGallery.vue'
 import { read, series, stories } from './issue'
 import { resume, save, shelf } from './shelf'
 import Preferences from './Preferences.vue'

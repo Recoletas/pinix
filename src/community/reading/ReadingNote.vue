@@ -2,8 +2,8 @@
 import { ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { library, blankNote } from '../../services/writing/privateLibrary'
-import { locationFor } from '../writing/locations'
-import { notice } from '../state'
+import { locationFor } from '../studio/public/locations'
+import { notice } from '../shell/runtime/navigation'
 
 const props = defineProps({ origin: Object, selected: String })
 const emit = defineEmits(['saved'])

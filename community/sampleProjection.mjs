@@ -104,6 +104,7 @@ export function createSampler(editions) {
       chapterTitle: part.title,
       paragraphs,
       comments: [],
+      credit: item.credit,
       parent: item.parent,
       diff: item.diff || [],
       versions: [{ version: item.version, date: item.date }],

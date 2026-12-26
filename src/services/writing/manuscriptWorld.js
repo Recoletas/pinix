@@ -1,5 +1,4 @@
-import { createPinia, defineStore, disposePinia, getActivePinia, setActivePinia } from 'pinia'
-import { createWorldbookStateModule } from '@pinax/core/worldbook/worldbookState'
+import { snapshotWorldbook, appendWorldbookEntry, patchWorldbookEntry } from '@pinax/core/worldbook/worldbookDocument'
 import { WORLD_ENTRY_TYPES } from '@pinax/core/domain/worldObjectTypes'
 import { upsertSceneAnchor } from '../agents/authoring/authoringSceneAnchors'
 import { library, chapterKey, worldKey, keyFor } from './privateLibrary'
@@ -21,41 +20,19 @@ export const types = {
 }
 const stale = () => Error('本章或设定已更新，请重新打开核对。')
 
-// The Core actions write a private staging area. Only the owning book's Dexie
-// transaction commits it, without changing the app's active world or browser keys.
-function worldActions(value) {
-  const prefix = 'worldbook_'
-  const staged = new Map([[prefix + value.id, value]])
-  return createWorldbookStateModule({
-    WORLDBOOK_KEY_PREFIX: prefix,
-    WORLDBOOKS_INDEX_KEY: 'worldbooks_index',
-    ACTIVE_WORLDBOOK_ID_KEY: 'active_worldbook_id',
-    getItem: (key) => staged.get(key),
-    setItem: (key, data) => {
-      staged.set(key, data)
-      return true
-    },
-    removeItem: (key) => staged.delete(key),
-  })
+function snapshot(row) {
+  const value = snapshotWorldbook(row.value, row.id)
+  if (!value) throw Error('作品与设定档案不匹配。')
+  return value
 }
 
-async function mutate(row, id, fields) {
-  const binding = worldActions(row.value)
-  const previous = getActivePinia()
-  const pinia = createPinia()
-  try {
-    const store = defineStore('private-world', binding.options)(pinia)
-    const snapshot = binding.readWorldbookSnapshot(row.id)
-    store.publishPersistedWorldbook(snapshot)
-    const changed = id ? await store.updateEntry(row.id, id, fields) : await store.addEntry(row.id, fields)
-    const value = JSON.parse(JSON.stringify(store.activeWorldbook))
-    delete value.entriesMap
-    row.value = value
-    return changed.id
-  } finally {
-    disposePinia(pinia)
-    setActivePinia(previous)
-  }
+// The owning Dexie transaction already checks the book and world revisions.
+function mutate(row, id, fields) {
+  const book = snapshot(row)
+  const changed = id ? patchWorldbookEntry(book, id, fields) : appendWorldbookEntry(book, fields)
+  delete book.entriesMap
+  row.value = book
+  return changed.id
 }
 
 export async function readTarget(tx, target, { priorText = false } = {}) {
@@ -97,9 +74,7 @@ export function entryDetails(entry) {
 
 function worldEntries(world) {
   return world?.value
-    ? worldActions(world.value)
-        .readWorldbookSnapshot(world.id)
-        .entries.filter((e) => e.kernelStatus !== 'deprecated')
+    ? snapshot(world).entries.filter((e) => e.kernelStatus !== 'deprecated')
         .map((e) => ({
           ...e,
           author_notes: e.kernelSections?.author_notes ?? e.author_notes,
@@ -129,6 +104,7 @@ export function openArchive(bookId) {
     const heads = await tx.list()
     return {
       title: book.title,
+      atlas: world?.value?.pinixMap,
       entries: worldEntries(world),
       photos: world?.photos || [],
       target: { scope: 'book', bookId, bookRevision: book.revision, worldbookId: id, worldRevision: world?.value?.revision || 0 },
@@ -179,7 +155,7 @@ export function jumpToSource(target, anchor) {
   })
 }
 
-export function saveCard({ target, ctx, entries }, { id, type, name, aliases, notes, appearance, questions }, note) {
+export function saveCard({ target, ctx, entries }, { id, type, name, aliases, notes, appearance, questions, links }, note) {
   if (!Object.hasOwn(types, type) || !name.trim()) throw Error('请填写名称和类型。')
   const keys = [...new Set([name.trim(), ...aliases.map((s) => s.trim()).filter(Boolean)])]
   const fields = {
@@ -192,6 +168,11 @@ export function saveCard({ target, ctx, entries }, { id, type, name, aliases, no
       author_notes: notes.trim(),
       ...(questions !== undefined && { open_questions: questions.trim() }),
     },
+  }
+  if (links) {
+    const available = new Set(entries.map((e) => e.id))
+    if (links.some((key) => key === id || !available.has(key))) throw Error('关联的设定已变动，请重新选择。')
+    fields.links = [...new Set(links)]
   }
   if (!id)
     Object.assign(fields, {
@@ -226,11 +207,12 @@ export function addNote({ target }, entry, kind, text) {
 }
 
 export function setReference({ target }, entry, hash) {
-  return library.editWorld(target, async ({ row, chapter }) => {
+  return library.editWorld(target, ({ row, chapter }) => {
     const photos = new Map([...row.photos, ...chapter.photos].map((photo) => [photo.hash, photo]))
     if (hash && !photos.has(hash)) throw Error('参考图已移除。')
-    await mutate(row, entry.id, { referenceHash: hash })
+    mutate(row, entry.id, { referenceHash: hash })
     const used = new Set(row.value.entries.map((e) => e.referenceHash).filter(Boolean))
+    if (row.value.pinixMap) used.add(row.value.pinixMap.hash)
     row.photos = [...photos.values()].filter((photo) => used.has(photo.hash)).map(photoReference)
   })
 }

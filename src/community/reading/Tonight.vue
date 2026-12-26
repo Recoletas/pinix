@@ -1,27 +1,27 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
-import { me, options, preview } from '../state'
+import { me, preview } from '../shell/runtime/scope'
+import { options } from '../shell/runtime/theme'
 import { storyContent } from '../../../community/manuscriptPrompts.mjs'
-import { modelLabel } from '../useWritingModels'
-import { useTrialSession } from '../useTrialSession'
-import { useAssistantBack } from '../usePageViewport'
-import InkIcon from '../InkIcon.vue'
-import Sheet from '../Sheet.vue'
-import AssistantModels from '../writing/AssistantModels.vue'
+import { modelLabel } from '../studio/public/useWritingModels'
+import { useTrialSession } from '../studio/public/useTrialSession'
+import { useAssistantBack } from '../shell/runtime/usePageViewport'
+import InkIcon from '../shell/ui/InkIcon.vue'
+import Sheet from '../shell/ui/Sheet.vue'
+import AssistantModels from '../studio/public/AssistantModels.vue'
 
 const props = defineProps({ ideas: Array })
 const emit = defineEmits(['close'])
 // Snapshot on opening so a feed refresh cannot overwrite the reader's edits.
-const choices = props.ideas.length
-  ? props.ideas
-  : [
-      '末班船开走后，有人从售票窗下递进两枚湿硬币。',
-      '奶奶上山采茶，把我托付给一只从来不肯进屋的猫。',
-      '这次同学聚会，全班唯独没请当年的老师。地点却定在了她家。',
-    ]
-const hint = ref(choices[0])
+const choices = props.ideas.length ? props.ideas : [
+  { text: '末班船开走后，有人从售票窗下递进两枚湿硬币。' },
+  { text: '奶奶上山采茶，把我托付给一只从来不肯进屋的猫。' },
+  { text: '这次同学聚会，全班唯独没请当年的老师。地点却定在了她家。' },
+]
+const hint = ref(choices[0].text)
+const idea = computed(() => choices.find(choice => choice.text === hint.value))
 function another() {
-  hint.value = choices[(choices.indexOf(hint.value) + 1) % choices.length]
+  hint.value = choices[(choices.indexOf(idea.value) + 1) % choices.length].text
 }
 const form = ref()
 const menu = ref(false)
@@ -96,7 +96,7 @@ async function keep() {
   <section ref="form" class="tonight-form" aria-label="定制短篇">
     <header>
       <h2>今晚想读什么？</h2>
-      <button v-if="!session.sending && choices.includes(hint) && !story" class="another" @click="another">
+      <button v-if="!session.sending && idea && !story" class="another" @click="another">
         换个开头
       </button>
       <button aria-label="关闭定制短篇" :disabled="saving" @click="emit('close')">
@@ -104,6 +104,7 @@ async function keep() {
       </button>
     </header>
     <form @submit.prevent="generate">
+      <small v-if="idea?.topic">灵感来自《{{idea.title}}》 · {{idea.topic}}</small>
       <textarea
         rows="3"
         aria-label="故事要求"

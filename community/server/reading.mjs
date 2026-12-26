@@ -7,35 +7,9 @@ import { allComments, catalog, passage } from './catalog.mjs'
 import { login } from './auth.mjs'
 import { fileLink } from './media.mjs'
 import { key, publicationTargets } from './publish.mjs'
-import { isCentral } from '../discovery.mjs'
+import { readingSignals } from './readingSignals.mjs'
 
 const follows = (items, kind, target) => items.some((f) => f.type === kind && f.id === target)
-function rank(item, friends, lists, prefs, temporary) {
-  const scores = []
-  if (!temporary) {
-    const tags = [...(prefs.reading?.tags || []), ...(prefs.worlds?.[item.world] || [])]
-    const signals = prefs.paused ? {} : prefs.learned || {}
-    if (follows(friends, 'author', item.authorId)) scores.push([40, '关注的作者'])
-    const interest = item.fandoms.find((name) => follows(friends, 'fandom', name))
-    if (interest) scores.push([28, '关注了「' + interest + '」'])
-    if (follows(friends, 'world', item.world)) scores.push([26, '关注的世界'])
-    const topic = item.entities.find((e) => isCentral(e) && follows(friends, 'entity', e.id))
-    if (topic) scores.push([36, '关注了「' + topic.name + '」'])
-    if (item.characters.some((id) => follows(friends, 'character', item.world + ':' + id)))
-      scores.push([34, '关注的角色'])
-    if (lists.some((l) => follows(friends, 'list', l.id) && l.works.includes(item.id)))
-      scores.push([24, '关注的合集'])
-    for (const t of item.tags) {
-      if (follows(friends, 'tag', t) || tags.includes(t)) scores.push([16, '喜欢的标签「' + t + '」'])
-      else if (signals[t] > 0) scores.push([Math.min(10, signals[t] * 2), '你喜欢或收藏过「' + t + '」'])
-    }
-    if (item.kind === prefs.reading?.kind) scores.push([12, '常读体裁'])
-  }
-  if (item.featured) scores.push([14, '原作者精选'])
-  scores.sort((a, b) => b[0] - a[0])
-  const reason = temporary ? '' : scores[0]?.[1] || ''
-  return { ...item, reason, score: temporary ? 0 : scores.reduce((n, [v]) => n + v, 0) }
-}
 async function messages(db, user, view) {
   const following = view.relations.filter((r) => r.verb === 'follow')
   const batch = await rows(
@@ -147,23 +121,15 @@ export async function home(req) {
     .map(({ items, ...list }) => ({ ...list, works: items.filter((id) => visible.has(id)) }))
     .filter((l) => l.works.length || l.owner === uid)
   const friends = view.relations.filter((r) => r.verb === 'follow').map(({ type, id }) => ({ type, id }))
-  const feed = items
-    .map((row) =>
-      rank(
-        {
-          ...view.card(row),
-          likes: counts.get('like:' + row.id) || 0,
-          saves: counts.get('save:' + row.id) || 0,
-          ...(stats.get(row.id) || { comments: 0 }),
-        },
-        friends,
-        lists,
-        prefs,
-        req.temporary,
-      ),
-    )
-  const trail = req.temporary ? [] : applyTaste(feed, prefs)
-  feed.sort((a, b) => b.score - a.score || b.date - a.date)
+  const feed = items.map((row) => ({
+    ...view.card(row),
+    likes: counts.get('like:' + row.id) || 0,
+    saves: counts.get('save:' + row.id) || 0,
+    ...(stats.get(row.id) || { comments: 0 }),
+    reason: '', score: 0,
+  }))
+  const trail = req.temporary ? [] : applyTaste(feed, prefs, { signals: readingSignals(friends, lists, prefs) })
+  feed.sort((a, b) => b.score - a.score || new Date(b.date) - new Date(a.date))
   const byId = new Map(feed.map((w) => [w.id, w]))
   const visibleTags = new Set(feed.flatMap((item) => item.tags))
   const learned = Object.fromEntries(

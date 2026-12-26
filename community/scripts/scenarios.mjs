@@ -6,9 +6,10 @@ import { readFile } from 'node:fs/promises'
 import { readWorkPackage } from '@pinax/core/contracts/communityPublication'
 import { exportCard, exportLorebook, importTavern } from '@pinax/core/contracts/communityTavern'
 import { readCommunityCard } from '../../shared/readCommunityCard.js'
+import { arrangeIssue, turnIssue } from '../readingPicks.mjs'
 import { sampler } from '../sampler.mjs'
 import { sample as stories } from '../sample.mjs'
-import { readingMoments } from '../../src/community/readingMoments.js'
+import { readingMoments } from '../../src/services/community/readingMoments.js'
 import { readKey, splitParagraphs } from '../content.mjs'
 
 const full = { fork: true, ai: true, export: true, tavern: true }
@@ -64,6 +65,7 @@ export async function runScenarios({ api, base, db, invocations }) {
     invite: 'atlas',
   })
   const guest = { guest: randomUUID() }
+  await classicReading(api, {guest:randomUUID()})
   // Deployed readers may ask for a sample by file name before their offline bundle has it.
   const sample = await api(guest, 'read/winter?chapter=bells')
   const samplePlate = sample.media.find((picture) => picture.after === 5)
@@ -107,6 +109,7 @@ export async function runScenarios({ api, base, db, invocations }) {
   const owl = (view) => view.feed.find((w) => w.id === 'beika-owl')
   const locked = ['江户川柯南', '推理']
   assert.deepEqual(owl(initial).tags, locked)
+  assert.equal(initial.worlds['beika-owl'].ties, undefined)
   assert.doesNotMatch(JSON.stringify(owl(initial)), /赫敏|搭档/u)
   assert.deepEqual(owl(sampler({})).tags, locked)
   assert.deepEqual((await api(guest, 'read/beika-owl')).tags, locked)
@@ -119,6 +122,9 @@ export async function runScenarios({ api, base, db, invocations }) {
   await api(judge, 'progress', finish(v1, 'gate'))
   const revealed = await home(judge)
   assert(owl(revealed).tags.includes('赫敏'))
+  assert.deepEqual(revealed.worlds['beika-owl'].ties, [
+    { members: ['conan', 'hermione'], type: 'partners', directed: false, at: 'text' },
+  ])
   assert(owl(revealed).entities.some((e) => e.type === 'partners' && e.participants.length === 2))
   assert(owl(sampler({ [readKey(owl(initial), 'text')]: 1 })).tags.includes('赫敏'))
   assert(revealed.messages.some((m) => m.version === v1.version))
@@ -126,6 +132,7 @@ export async function runScenarios({ api, base, db, invocations }) {
   await api(judge, 'preferences', { eraseHistory: true })
   const reset = await home(judge)
   assert.deepEqual(owl(reset).tags, locked)
+  assert.equal(reset.worlds['beika-owl'].ties, undefined)
   assert.doesNotMatch(JSON.stringify(owl(reset)), /赫敏|搭档/u)
   assert(!reset.messages.some((m) => m.version === v1.version))
   const before = initial.worlds[v1.id]
@@ -640,6 +647,46 @@ async function switchModels(api, owner, invocations) {
   assert.doesNotMatch(JSON.stringify(prompt.messages), /\/works\/|vision-grant|workspace/u)
   assert.equal(answer.limits.default.free, 0)
   log('✓ 写作模型切换、失效选项、跨模型额度与 Pinax 写作方法及续聊')
+}
+
+async function classicReading(api, guest) {
+  const root = 'classic-pass'
+  const initial = await api(guest, 'home')
+  const pool = arrangeIssue(initial.feed)
+  const pass = pool.find(w => w.id === root)
+  assert(pass?.chapters.length === 3)
+  assert(!pool.some(w => w.sample && w.ai === 'generated'))
+  assert.doesNotMatch(JSON.stringify(initial.worlds[root]),/李小二|陆虞候|拨将过来|看见一所古庙/)
+  assert.notEqual(turnIssue(pool,0,4)[0].id,turnIssue(pool,1,4)[0].id)
+  for (const first of [initial, sampler({})]) {
+    const { objects, facts } = first.worlds['classic-feast']
+    assert.deepEqual(objects.find(o => o.id === 'cao').related, ['liu'])
+    assert.equal(facts.length, 0)
+    assert.doesNotMatch(JSON.stringify(objects), /惟使君|落箸|雷声/)
+  }
+  const margin = root + '-margin'
+  const door = await api(guest, 'read/' + root + '?chapter=door')
+  const marks = {}
+  for (const id of ['door','shelter']) {
+    await api(guest,'progress',finish(pass,id))
+    marks[readKey(pass,id)] = 1
+    for (const view of [await api(guest,'home'), sampler(marks)]) {
+      const link = view.worlds[root].facts.find(f => f.id === 'plot')
+      assert.match(door.paragraphs[link.paragraph], /一个是陆虞候/)
+      const paired = view.feed.find(w => w.id === margin)
+      if (id === 'door') assert(!paired)
+      else assert.match(paired.quotation,/却被石头靠住了/)
+      // The chapter about buying wine is still unread.
+      assert.doesNotMatch(JSON.stringify(view.worlds[root]),/李小二|那雪正下得紧/)
+    }
+  }
+  const part = await api(guest,'archive/'+root+'?version='+pass.version+'&chapter=shelter&include=works')
+  assert.doesNotMatch(JSON.stringify(part),/陆虞候|门外说话|庙门为什么推不开/)
+  const line=part.objects.find(o=>o.id==='stone').passages[0]
+  const chapter=await api(guest,'read/'+root+'?chapter='+line.chapter)
+  assert.equal(chapter.paragraphs[line.paragraph], line.quote)
+  assert.match(line.quote,/拨将过来靠了门/)
+  log('✓ 古典选文跳读、对读的双章条件、收紧范围和器物原句定位，在线与离线一致')
 }
 
 async function readerDiscovery(api, reader, owner, writer) {

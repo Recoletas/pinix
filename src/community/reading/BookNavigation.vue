@@ -1,5 +1,5 @@
 <script setup>
-import InkIcon from '../InkIcon.vue'
+import InkIcon from '../shell/ui/InkIcon.vue'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { chapterAt, percent } from '../../services/reading/deviceBooks'
 const props = defineProps({

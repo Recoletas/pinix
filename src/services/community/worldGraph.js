@@ -1,0 +1,123 @@
+import { ties } from '../../../shared/publicConnections'
+
+// Only links whose endpoints survived the edition/chapter projection exist here.
+// knownBy is knowledge, never an edge. An event stays a node in its own right.
+export function worldGraph({ objects, facts = [], ties: groups = [], comic, pictures = [] }) {
+  const byId = new Map(objects.map((o) => [o.id, o]))
+  const nearby = new Map()
+  const edges = []
+  function add(a, b, detail = {}) {
+    if (!byId.has(a) || !byId.has(b) || a === b) return
+    // A chapter's first mention isn't necessarily evidence for the link.
+    const edge = { a, b, ...detail }
+    if (edge.at && edge.paragraph == null) {
+      const links = (p) => p.links.includes(a) && p.links.includes(b)
+      const panel = comic?.chapter === edge.at && comic.panels.find(links)
+      const event = [byId.get(a), byId.get(b)].find((o) => o.kind === 'event' && o.at === edge.at)
+      edge.paragraph =
+        panel?.paragraph ??
+        pictures.find((p) => p.chapter === edge.at && p.quote && links(p))?.after ??
+        event?.passages?.find((p) => p.chapter === edge.at)?.paragraph
+    }
+    if (!nearby.has(a)) nearby.set(a, new Map())
+    if (!nearby.has(b)) nearby.set(b, new Map())
+    const pairs = nearby.get(a)
+    const previous = pairs.get(b)
+    if (previous) {
+      if (
+        (edge.text || edge.label) &&
+        !previous.evidence.some(
+          (e) =>
+            e.label === edge.label &&
+            e.text === edge.text &&
+            e.at === edge.at &&
+            (!edge.directed || e.a === a),
+        )
+      )
+        previous.evidence.push(edge)
+      return
+    }
+    const line = { a, b, evidence: [edge] }
+    pairs.set(b, line)
+    nearby.get(b).set(a, line)
+    edges.push(line)
+  }
+  for (const { members, type, directed, at } of groups) {
+    const label = ties[type]
+    if (members.some((id) => !byId.has(id))) continue
+    if (members.length === 2) add(...members, { label, directed, at })
+    else {
+      // A group bond is not N*(N-1)/2 pairwise claims.
+      const id = Symbol(label)
+      byId.set(id, {
+        id,
+        kind: 'group',
+        name: label,
+        at,
+        text: members.map((k) => byId.get(k).name).join('、'),
+      })
+      for (const key of members) add(id, key, { at })
+    }
+  }
+  for (const f of facts)
+    if (f.object) add(f.subject, f.object, { text: f.text, at: f.at, paragraph: f.paragraph, directed: true })
+  for (const o of objects)
+    for (const id of o.related || []) {
+      const other = byId.get(id)
+      const event = [o, other].find((v) => v?.kind === 'event')
+      add(o.id, id, event ? { at: event.at, text: event.text } : undefined)
+    }
+  if (!edges.length) return
+  const rank = (o) => Number(o.kind === 'person')
+  const nodes = objects
+    .filter((o) => nearby.has(o.id))
+    .sort((a, b) => rank(b) - rank(a) || nearby.get(b.id).size - nearby.get(a.id).size)
+  return { byId, nodes, nearby, edges }
+}
+
+// Keep a small phone neighbourhood. Include direct neighbours before filling
+// free positions with their neighbours. Disconnected groups use the directory.
+export function neighbourhood(graph, id) {
+  const order = new Map([[id, null]])
+  for (const from of order.keys()) {
+    for (const key of graph.nearby.get(from).keys()) {
+      if (order.size === 7) break
+      if (!order.has(key)) order.set(key, from)
+    }
+    if (order.size === 7) break
+  }
+  const ring = [...order.keys()].slice(1)
+  // Neighbours of the same branch occupy adjacent positions on the ring.
+  const sequence = []
+  function arrange(parent) {
+    for (const key of ring)
+      if (order.get(key) === parent) {
+        sequence.push(key)
+        arrange(key)
+      }
+  }
+  arrange(id)
+  const n = sequence.length
+  const positions = new Map([
+    [id, n === 1 ? [0.24, 0.5] : n === 2 ? [0.5, 0.23] : [0.5, n === 3 ? 0.435 : 0.475]],
+  ])
+  sequence.forEach((key, i) => {
+    const theta = Math.PI * (n % 2 ? -0.5 : n === 4 ? 0.25 : 0) + (i * 2 * Math.PI) / n
+    const point =
+      n === 1
+        ? [0.76, 0.5]
+        : n === 2
+          ? [i ? 0.76 : 0.24, 0.73]
+          : [0.5 + 0.36 * Math.cos(theta), (n === 3 ? 0.535 : 0.49) + 0.335 * Math.sin(theta)]
+    positions.set(key, point)
+  })
+  // Leave out chords that would run through the focus node. Each
+  // connection remains reachable by selecting one of its endpoints.
+  const lines = graph.edges.filter(({ a, b }) => {
+    if (!order.has(a) || !order.has(b)) return false
+    if (a === id || b === id) return true
+    const steps = Math.abs(sequence.indexOf(a) - sequence.indexOf(b))
+    return steps === 1 || steps === n - 1
+  })
+  return { positions, lines }
+}

@@ -145,7 +145,7 @@ export function collect(anthropic, delta) {
   return { accept, finish }
 }
 
-export function requestBody(config, messages, { anthropic, stream, picture, tools, maxOutput }) {
+export function requestBody(config, messages, { anthropic, stream, picture, tools, maxOutput, answerOnly }) {
   const system = messages[0].role === 'system' ? messages[0].content : ''
   const body = {
     model: config.model,
@@ -161,5 +161,8 @@ export function requestBody(config, messages, { anthropic, stream, picture, tool
         ? { name, description, input_schema: parameters }
         : { type: 'function', function: { name, description, parameters } },
     )
+  // Keep the schema and call ids for prior results, reserving the last
+  // permitted model request for the answer.
+  if (body.tools && answerOnly) body.tool_choice = anthropic ? { type: 'none' } : 'none'
   return body
 }

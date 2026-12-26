@@ -104,10 +104,15 @@ export function checkSelection(world, sources, { priorText = false } = {}) {
         throw Error('速记已改动，请重新打开助手。')
       return
     }
-    await readTarget(tx, world.target, { priorText })
+    const { chapter } = await readTarget(tx, world.target, { priorText })
+    const revisions = new Map([[world.target.chapterId, chapter.value.revision]])
     for (const { passage } of sources) {
-      const row = await tx.read(chapterKey(world.target.bookId, passage.chapterId))
-      if (row?.value?.revision !== passage.revision) throw Error('引用的原文已更新，请重新核对。')
+      const { chapterId, revision } = passage
+      if (!revisions.has(chapterId)) {
+        const row = await tx.read(chapterKey(world.target.bookId, chapterId))
+        revisions.set(chapterId, row?.value?.revision)
+      }
+      if (revisions.get(chapterId) !== revision) throw Error('引用的原文已更新，请重新核对。')
     }
   })
 }

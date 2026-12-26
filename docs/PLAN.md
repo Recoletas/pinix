@@ -1,5 +1,13 @@
 # Pinix 计划
 
+## 世界与手机读写 · 2026-12-26
+
+[交付与复查](plan/pinix-reading-world-plan-20261224.md#world-result)　[十页手机实屏](screenshots/pinix-reading-world-20261226.pdf)　[组合验证](community-development.md#world-results)
+
+四个业务目录和应用壳分开维护。世界以阅读时能知道的信息为界，首页直接看地图与登场人物，档案从事件、物件或关系回原句。推荐按已读与主动偏好调整。查前文显示实际使用的工具和出处。
+
+接下来邀读者试三件事。找到林冲进庙时用的石头，解释曹操与刘备一条关系的原文依据，再自主挑选下一篇。分别记录在哪一步离开、是否能回到段落，以及推荐理由是否有帮助。另验实体机拼音和助手对无依据问题的表现。
+
 [读完一本，接下来读什么](plan/pinix-reading-world-plan-20261224.md)　R0–R5 实现和隔离验证见[实测](community-development.md#reading-results)与[六页手机实屏](screenshots/pinix-reading-world-20261225.pdf)。下一步请读者从章末走完一遍，分别观察返回、纠正推荐和保留短篇。
 
 <a id="visual-first"></a>
@@ -40,7 +48,7 @@
 3. [ ] 只把选中的两页编成一话，桥下邮局试稿保持独立。发布无圈子的原创漫画，再发小说插页。按格间分页后对白完整。从评论返回，换序后找到原格，未读者看不到后文图与摘录。读者改编另署名。
 4. [ ] 跨端往返后仍能单改一格和一句话，成图保留署名。改动原句只提示关联画格，原书和已发布版保持原样。
 
-**复用范围。** [FuriosoAdagio 的 PR #1](https://github.com/Recoletas/pinix/pull/1) 的原提交 `34cb29a` 已合入本地 `feat/pinix-ink-comics`。沿用现有 `@pinax/core` 与 `src/community/main.js`，复用分格、选镜和停笔恢复。私人画页、地点及原句来源随私稿保存，选用的原图随备份导出。详见[复用记录](reuse-ledger.md)。
+**复用范围。** [FuriosoAdagio 的 PR #1](https://github.com/Recoletas/pinix/pull/1) 的原提交 `34cb29a` 已合入本地 `feat/pinix-ink-comics`。沿用现有 `@pinax/core` 与 `src/community/shell/main.js`，复用分格、选镜和停笔恢复。私人画页、地点及原句来源随私稿保存，选用的原图随备份导出。详见[复用记录](reuse-ledger.md)。
 
 **三个接入点。** `groupStandaloneComicPages` 当前收齐同书所有散页，改为传入所选页序。`PublicationOptions.vue` 与 `isCircleRoot` 目前要求独立漫画选圈子，原创漫画应能直接创建世界。`plotKind` 当前把漫画统一归为场景插画，需按原场景、另一视角、情节改写和续篇区分与上游的关系。
 
@@ -86,7 +94,7 @@
 
 - [x] N0 单文件原型。三组故事、段后插图、文末接读与本地续读。见[试读路径](community-development.md#夜读原型-n0)。
 - [x] P0 前置修复。未读《米花町的猫头鹰不送死信》时，角色标签、检索、推荐和关注消息遵守同一档案揭示范围。
-- [x] N1–N3　按人物、关系和主题发现作品，沿原句接读，书架保留停读处。推荐页可从《本店不收成双的袜子》读到《三个纳特》再返回。
+- [x] N1–N3　按人物、关系和主题发现作品，沿原句接读，书架保留停读处。搜索《本店不收成双的袜子》，在章末可以接读《三个纳特》再返回。
 - [ ] N4　邀请读者自主试读，记录第一篇选择、文末接读和停下的原因。体验数据默认关闭。N5 互动体验等试读反馈再决定。
 
 ## 社区 MVP · 2026-12-20

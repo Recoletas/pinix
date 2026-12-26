@@ -1,5 +1,11 @@
 // These are the only pictures distributed with the public offline sampler.
 export const sampleArt = {
+  rivers: 'classic-snow.webp',
+  heroes: 'classic-plum.webp',
+  spring: 'classic-spring.webp',
+  lo: 'classic-cricket.webp',
+  passRoute: 'classic-pass-route.webp',
+  valleyRoute: 'classic-valley-route.webp',
   cover: 'winter.webp',
   map: 'winter-map.webp',
   market: 'winter-market.webp',

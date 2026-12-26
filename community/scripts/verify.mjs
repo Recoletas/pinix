@@ -42,6 +42,18 @@ const provider = createServer(async (req, res) => {
     setTimeout(() => res.end(JSON.stringify({ images: [page] })), 150)
     return
   }
+  const { tools, messages } = invocations.at(-1).request
+  if (tools && body.includes('对白还剩几分钟') && !messages.some(m => m.role === 'tool')) {
+    const tool_calls = ['六分钟', '六分钟|分钟'].map((query, i) => ({
+      id: 'timer-' + i,
+      type: 'function',
+      function: { name: 'find_in_book', arguments: JSON.stringify({ query }) },
+    }))
+    return res.end(JSON.stringify({
+      choices: [{ finish_reason: 'tool_calls', message: { role: 'assistant', content: null, tool_calls } }],
+      usage: { total_tokens: 172 },
+    }))
+  }
   const content = body.includes('邮票从门缝里滑进来')
     ? '**短标题：** 《第七封信》\n\n**正文：**\n\n一张邮票从门缝里滑进来。\n\n“这次，你先看。”'
     : body.includes('逐句判断')

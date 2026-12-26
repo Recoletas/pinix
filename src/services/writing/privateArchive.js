@@ -11,6 +11,7 @@ import { documentForText } from './manuscriptText'
 import { parseManuscriptText, validateManuscriptFile, decodeManuscriptBytes } from './writingManuscriptImport'
 import { library, makeEntry, chapterKey, keyFor, worldKey } from './privateLibrary'
 import { collectBookLedger, selectBookLedger } from '../../platform/storage/writingLedger'
+import { checkPrivateMap } from './privateAtlas'
 import { checkedPhoto } from './privatePictures'
 import { downloadBinaryFile, downloadTextFile } from '../../utils/download'
 import { sha256HexOfText, fileFingerprint } from '../storage/backupHash'
@@ -273,6 +274,7 @@ async function openArchive(file) {
       if (!/^[a-f0-9]{64}$/.test(photo.hash) || !/^image\/(jpeg|png|webp|avif|gif)$/i.test(photo.type))
         invalid()
     }
+    if (kind === 'worldbook') checkPrivateMap(value, photos)
     const ids = new Set()
     const references = photos.map((photo) => {
       const ref = rawPhoto(photo)

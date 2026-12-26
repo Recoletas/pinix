@@ -1,5 +1,6 @@
 import { pictureAnchor } from '@pinax/core/contracts/communityPictures'
 import { sampleArt } from './sampleArt.mjs'
+import { classics } from './classics/collection.mjs'
 import { fanSamples } from './fanSamples.mjs'
 import { bindings } from './discovery.mjs'
 import { issueIndex, responses, sceneAt } from './readingIssue.mjs'
@@ -8,6 +9,7 @@ import { createSampler } from './sampleProjection.mjs'
 import { splitParagraphs } from './content.mjs'
 // The public pictures have the same placements offline and in the seeded community.
 export const samplePlates = {
+  ...Object.fromEntries(classics.filter(w => w.images?.length).map(w => [w.version, w.images])),
   'green-marble-1': [
     { id: sampleArt.marble, placement: 'marble', width: 1536, height: 1024, caption: '女贞路四号' },
   ],
@@ -129,6 +131,7 @@ function illustration(id, source, title, body, tags, date) {
   }
 }
 export const editions = [
+  ...classics,
   ...originals,
   ...shorts,
   ...responses(shorts, samplePlates),

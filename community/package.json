@@ -14,7 +14,7 @@
     "verify:browser": "node --env-file-if-exists=.env scripts/verify.mjs --browser"
   },
   "dependencies": {
-    "@pinax/core": "file:../vendor/core/pinax-core-0.52.2-pinix.5.tgz",
+    "@pinax/core": "file:../vendor/core/pinax-core-0.52.2-pinix.7.tgz",
     "better-auth": "^1.7.30",
     "cors": "^2.8.6",
     "express": "^5.3.0",

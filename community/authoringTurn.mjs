@@ -2,6 +2,7 @@ import { createStoryAgentEngine } from '@pinax/core/agent/agentEngine'
 import { createAuthoringAgentTurn } from '@pinax/core/agent/authoringAgentTurn'
 import { assistantContextMessages } from '@pinax/core/agent/assistantConversationContext'
 import { writingMethodText } from '@pinax/core/agent/assistantWritingMethods'
+import { lookupInstruction } from './bookTools.mjs'
 function selectionContext(input) {
   const excerpts = [
     ['上文', input.before],
@@ -18,9 +19,9 @@ function selectionContext(input) {
   }
 }
 
-// A phone sends excerpts, not a readable desktop project. Expose only those
-// blocks to the completion provider, never the workspace catalogue or tools.
-function toMessages({ kernel, index, intent, formatInstructions }, picture, history) {
+// A granted search belongs to this question only. Keep the instruction off
+// saved messages and out of the next turn's history.
+function toMessages({ kernel, index, intent, formatInstructions }, { picture, lookup }, history) {
   const blocks = kernel.serialization.blocks
   const read = (kind) => blocks.find((block) => block.kind === kind)?.text
   const system = [
@@ -29,11 +30,13 @@ function toMessages({ kernel, index, intent, formatInstructions }, picture, hist
     picture && '结合附图中可见的细节，不从图片推断人物身份或画外事件。',
     formatInstructions,
     writingMethodText(JSON.parse(read('writing-methods'))),
+    lookup && lookupInstruction,
   ]
   const question = [
     ...index.byDomain.manuscript.map(({ title, text }) => title + '：' + text),
     read('writing-constraints'),
     intent,
+    lookup && '请先用工具查本书，再根据查到的原文回答。',
   ]
   return [
     { role: 'system', content: system.filter(Boolean).join('\n') },
@@ -62,7 +65,7 @@ export async function authoringTurn(input, config, signal, complete, healthz) {
     bridge: {
       healthz,
       async run(turn) {
-        const prompt = toMessages(turn, input.picture, history)
+        const prompt = toMessages(turn, input, history)
         turn.callbacks.onPromptComposed({ system: prompt[0].content, user: prompt.at(-1).content, history })
         let result
         try {

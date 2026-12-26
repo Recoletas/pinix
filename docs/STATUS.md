@@ -1,10 +1,12 @@
 # Pinax Mobile 状态
 
-更新时间 2026-12-25
+更新时间 2026-12-26
 
 ## 当前基线
 
-- 2026-12-25 · [读完一本，接下来读什么](plan/pinix-reading-world-plan-20261224.md)　`feat/pinix-ink-comics`。从[书架](http://127.0.0.1:5182/phone.html#/shelf)试读织补店，章末接读后可原位返回。世界目录独立于上次阅读。推荐理由可调整，生成由读者确认。见[实屏](screenshots/pinix-reading-world-20261225.pdf)和[实测](community-development.md#reading-results)。
+- 2026-12-26 · [随阅读展开的世界](plan/pinix-reading-world-plan-20261224.md#world-result)　`feat/mobile-world-experience` 从 `68acb4e` 开出。到[世界](http://127.0.0.1:5182/phone.html#/worlds)看《林教头风雪山神庙》的地图、《煮酒论英雄》的人物关系。四篇原著和三则对读见[选本](classical-editions.md)。作者私稿留在本机，未放入试读库。[十页实屏](screenshots/pinix-reading-world-20261226.pdf)　[验收记录](community-development.md#world-results)
+
+- 2026-12-25 · [读完一本，接下来读什么](plan/pinix-reading-world-plan-20261224.md)　`feat/pinix-ink-comics`。搜索《本店不收成双的袜子》，章末接读后可原位返回。世界目录独立于上次阅读。推荐理由可调整，生成由读者确认。见[实屏](screenshots/pinix-reading-world-20261225.pdf)和[实测](community-development.md#reading-results)。
 
 - 2026-12-24 · [手机写作](http://127.0.0.1:5182/phone.html#/writing) · [同稿实屏](screenshots/pinix-writing-world-20261224.pdf)　停笔句、章题、速记与键盘按同一份稿件复核。[随文助手](src/community.md#和助手讨论)可用个人 API。查书需作者开启，点出处能返回选段，替换后可直接撤销。
 
@@ -41,8 +43,8 @@
 
 - P0 前的已验收工作区封存为本地分支 `baseline/pinix-pre-p0-20261222`，Pinix `39cf6e936745`，Pinax `fd7af06228cc`。移动写作从后续修复分支 `fix/community-visible-tags-20261222` 开始。两端原分支与暂存区保留。
 
-- Pinix 社区开发树 `feat/fandom-community`，起点 `d679ff9139f441ed993bef45e4f6b6753dd8459f`。移动生产入口为 `src/community/main.js`，PWA 与 Android 同用 Vue 页面。原写作回归入口只在开发环境下通过 `--mode authoring-smoke` 加载。
-- 桌面 F 版、移动端、独立社区服务均固定 `@pinax/core 0.52.2-pinix.5`，独立 Core 提交 `1e6a963f5e62017975724c5ef0c060b1c8118d30`。服务依赖在 `community/` 独立安装。
+- Pinix 社区开发树 `feat/fandom-community`，起点 `d679ff9139f441ed993bef45e4f6b6753dd8459f`。移动生产入口为 `src/community/shell/main.js`，PWA 与 Android 同用 Vue 页面。原写作回归入口只在开发环境下通过 `--mode authoring-smoke` 加载。
+- 手机与社区服务固定 `@pinax/core 0.52.2-pinix.7`，独立 Core 提交 `fda8e359fed9113f62c25d86a392e5997dc0cc49`。服务依赖在 `community/` 独立安装。F 版依赖仍为 `0.52.2-pinix.5`。
 - [试用手册](src/community.md) · [本地服务与构建](community-development.md) · [端侧与服务职责](architecture.md) · [上游来源](reuse-ledger.md)
 - 本机开发树 `~/pinix-community`。社区 5182，文字试读 5197，图文理解 5198，试画 5199。仅监听回环地址。可用 `~/.local/share/pinix-dev/start-community.sh` 手动启动。Pinix 的 origin 独立，pinax-upstream 只作对照。
 
@@ -72,6 +74,7 @@
 
 | 项目 | 状态 |
 |---|---|
+| 2026-12-26 地图、关系、写作与查书 | [复测](community-development.md#world-results)　手机单测 200 项、Core 178 项、独立联调 38 组通过。Android 16 模拟器已装调试包复测。中文输入法仍待实体机。 |
 | 2026-12-25 书架、世界、接读和短篇 | [回放结果](community-development.md#reading-results)　双仓隔离验证 37 组，导入冒烟与 Android 调试构建通过。两款 Flash 个人接口均跑通查书和流式中止。 |
 | 2026-12-24 手机写作、助手与画页 | [结果与录像](community-development.md#ink-results)　20 文件 200 项和隔离双仓 36 组通过。Android 16 模拟器通过键盘、强停续画与隔离模型接口复测。本机千问查书成功，两个付费入口均返回 402。 |
 | 2026-12-24 世界与随手写 | [本机记录](community-development.md#world-check)含 320、390、430 宽度，图回第六段、帖回第七段，零章恢复、助手与稿件交替输入、跨圈回访及作者撤回。20 文件 200 项、生产构建、文档与架构检查通过。移动 9 组、发布 4 组、桌面 1 组、接力 4 组及 API 18 组共 36 组隔离联调通过。Android 构建、签名、覆盖安装、断网开章与地图首拖通过。实机选词和五人试读待验。 |
@@ -108,6 +111,7 @@
 1. 私稿「已保存」仅在当前安装或浏览器有效，清除应用数据前先导出备份。社区草稿「本地已存」依赖原账号和设备，显示「已保存」后才能跨设备继续。两者分别验收。
 2. 稿件中的文字与图片由作者选择公开。图片中已绘出的秘密无法按地点单独裁切，发布前需核对底图和题图。
 3. 本机图文模型能分辨暖灯和天窗日光，追问燃料时有时把原文当成可见证据。试画保留建筑细节的能力有限。作者自行判断，结果不会写入世界档案。
+4. 本机文本模型可能搜错词或归错说话人。查书记录按词关联实际出处，点编号回查原句。无匹配的回答不可作为已证实事实。
 
 ## 下一步领取
 

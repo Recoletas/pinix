@@ -1,12 +1,9 @@
-import { ref } from 'vue'
 import { App as CapacitorApp } from '@capacitor/app'
 import { Keyboard } from '@capacitor/keyboard'
 import { StatusBar, Style } from '@capacitor/status-bar'
 import { isNativePlatform } from '../runtime.js'
 
-export const keyboardVisible = ref(false)
-
-export async function installMobileLifecycle(router, storageMirror) {
+export async function installMobileLifecycle(router, storageMirror, onKeyboard) {
   if (!isNativePlatform()) return () => {}
   document.documentElement.classList.add('pinax-native')
   await StatusBar.setOverlaysWebView({ overlay: false }).catch(() => {})
@@ -27,12 +24,12 @@ export async function installMobileLifecycle(router, storageMirror) {
       else await CapacitorApp.minimizeApp()
     }),
     Keyboard.addListener('keyboardWillShow', ({ keyboardHeight }) => {
-      keyboardVisible.value = true
+      onKeyboard?.(true)
       document.documentElement.classList.add('pinax-keyboard-open')
       document.documentElement.style.setProperty('--pinax-keyboard-height', `${keyboardHeight}px`)
     }),
     Keyboard.addListener('keyboardWillHide', () => {
-      keyboardVisible.value = false
+      onKeyboard?.(false)
       document.documentElement.classList.remove('pinax-keyboard-open')
       document.documentElement.style.removeProperty('--pinax-keyboard-height')
     })

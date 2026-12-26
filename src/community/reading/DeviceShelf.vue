@@ -1,5 +1,5 @@
 <script setup>
-import InkIcon from '../InkIcon.vue'
+import InkIcon from '../shell/ui/InkIcon.vue'
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
 import { useRouter } from 'vue-router'
 import { showConfirmDialog } from 'vant'
@@ -11,9 +11,9 @@ import {
   percent,
 } from '../../services/reading/deviceBooks'
 import { encodings, probeText, textSample } from '../../services/reading/textIndex'
-import { notice } from '../state'
+import { notice } from '../shell/runtime/navigation'
 import { caretOffset } from './useBookWindow'
-import Sheet from '../Sheet.vue'
+import Sheet from '../shell/ui/Sheet.vue'
 
 const emit = defineEmits(['items'])
 const router = useRouter()

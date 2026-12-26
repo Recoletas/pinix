@@ -259,11 +259,11 @@ export async function verifyOfflineWriting({ browser, page, base, capture }) {
     await fresh.getByRole('dialog', { name: '导入本机' }).getByRole('button', { name: '关闭' }).click()
     await fresh.locator('.continue').click()
     await restored.waitFor()
-    const account = await fresh.request.post(base + '/api/community/join', {
+    const join = async email => fresh.request.post(base + '/api/community/join', {
       headers: { 'X-Pinix-Browser': 'guest' },
-      data: { name: '试写者', email: 'private@example.org', password: crypto.randomUUID(), invite: 'atlas' },
+      data: { name: email.split('@')[0], email, password: crypto.randomUUID(), invite: 'atlas' },
     })
-    assert.equal(account.status(), 200)
+    assert.equal((await join('private@example.org')).status(), 200)
     await restored.evaluate((el) => el.setSelectionRange(2, 2))
     await tap('助手')
     const compose = fresh.getByLabel('问助手')
@@ -385,6 +385,40 @@ export async function verifyOfflineWriting({ browser, page, base, capture }) {
     await settings.getByRole('button', { name: '退出登录' }).click()
     await fresh.locator('.manuscript-dock').waitFor({ state: 'detached' })
     assert.equal(await restored.inputValue(), before + line)
+
+    // A different account must opt in afresh. Two calls can cite the same
+    // line, but the model only gets one copy and one chapter reference.
+    assert.equal((await join('lookup@example.org')).status(), 200)
+    await fresh.reload()
+    await restored.evaluate(el => el.setSelectionRange(1, 1))
+    await tap('助手')
+    await tap('助手操作')
+    await tap('展开助手')
+    await tap('添加引用或图片')
+    const grant = fresh.getByLabel('查本书', { exact: true })
+    assert.equal(await grant.isChecked(), false)
+    await grant.check()
+    await tap('完成')
+    await ask.fill('对白还剩几分钟？')
+    await fresh.getByLabel('本次密钥').fill('fixture-private')
+    const requestBack = fresh.waitForRequest(r => r.url().endsWith('/trial') &&
+      r.method() === 'POST' && !!r.postDataJSON()?.lookup?.length)
+    await tap('发送提问')
+    const exchange = (await requestBack).postDataJSON()
+    assert.equal(exchange.history.length, 0)
+    const [first, second] = exchange.lookup.filter(row => row.role === 'tool').map(row => JSON.parse(row.parts[0].output))
+    assert.equal(first.excerpts[0].excerpt, line)
+    assert.match(first.excerpts[0].chapter, /1|一/u)
+    assert.equal(second.excerpts.length, 0)
+    assert.deepEqual(second.matches[1].found, [first.excerpts[0].id])
+    assert.doesNotMatch(JSON.stringify(exchange.lookup), /chapterId|revision|bookId|竹笛/u)
+    await fresh.locator('.reply .turn-meta > summary').click()
+    await fresh.getByText('344 tokens', { exact: false }).first().waitFor()
+    // Both terms share R1, but "分钟" starts one character after "六分钟".
+    const minute = fresh.getByRole('button', { name: '定位「分钟」R1', exact: true })
+    await minute.click()
+    await minute.waitFor({ state: 'hidden' })
+    assert.equal(await restored.evaluate(el => el.value.slice(el.selectionStart, el.selectionEnd)), '分钟')
   } finally {
     page.off('request', watch)
     await isolated.close()
@@ -449,6 +483,24 @@ export async function verifyPrivateWorld({ browser, page, base, capture }) {
   await click('返回')
   assert.equal(await note.inputValue(), text)
   await click('返回写作')
+  await page.getByRole('link', { name: '世界', exact: true }).click()
+  await page.getByRole('button', { name: '雾港' }).click()
+  await click('新建')
+  await page.getByLabel('设定名称').fill('渡鸦')
+  await click('人物')
+  await page.locator('.entry-form summary').filter({ hasText: '关联设定' }).click()
+  await page.locator('.peers label').filter({ hasText: '桥下邮局' }).click()
+  await page.locator('.entry-form button.action').click()
+  await page.locator('.private-body article h2').filter({ hasText: '渡鸦' }).waitFor()
+  await click('编辑')
+  await page.getByLabel('设定名称').fill('信差')
+  await click('保存')
+  await page.locator('.private-body article h2').filter({ hasText: '信差' }).waitFor()
+  await click('首页')
+  await page.locator('.connections .vertex').filter({ hasText: '信差' }).waitFor()
+  const map = await markPrivateMap(page, click, '桥下邮局')
+  await capture('private-map')
+  await page.goto(base + '/#/writing')
   await click('写作选项')
   const download = page.waitForEvent('download')
   await click('备份私稿和参考图')
@@ -464,6 +516,9 @@ export async function verifyPrivateWorld({ browser, page, base, capture }) {
     assert.deepEqual(await zip.file('images/'+picture.hash).async('nodebuffer'), originals[index])
   assert.deepEqual(book.chapterIds, [])
   assert(book.worldbookId)
+  const world = data.items.find((i) => i.kind === 'worldbook' && i.value.id === book.worldbookId).value
+  assert.deepEqual(await zip.file('images/' + world.pinixMap.hash).async('nodebuffer'), map)
+  assert.equal(world.pinixMap.nodes[0].entryId, world.entries.find(e => e.name === '桥下邮局').id)
   data.items = data.items.filter((i) => !(i.kind === 'worldbook' && i.value.id === book.worldbookId))
   zip.file(manifest, JSON.stringify(data))
 
@@ -488,7 +543,9 @@ export async function verifyPrivateWorld({ browser, page, base, capture }) {
     await tap('确认导入')
     await fresh.getByRole('link', { name: '世界', exact: true }).click()
     await fresh.getByRole('button', { name: '雾港' }).click()
-    await fresh.getByText('桥下邮局', { exact: true }).first().click()
+    await fresh.locator('.connections .vertex').filter({ hasText: '信差' }).waitFor()
+    await tap('地图')
+    await fresh.locator('.author-map .atlas-pin').filter({ hasText: '桥下邮局' }).tap()
     await fresh.getByRole('button', { name: /漫画/ }).last().click()
     await tap('继续画')
     assert.equal(await fresh.getByLabel('对白',{exact:true}).inputValue(), words)
@@ -524,4 +581,17 @@ export async function verifyPrivateWorld({ browser, page, base, capture }) {
   } finally {
     await fresh.close()
   }
+}
+
+export async function markPrivateMap(page, click, name) {
+  const map = await readFile(new URL('../../public/winter-map.webp', import.meta.url))
+  const picked = page.waitForEvent('filechooser')
+  await click('添加地图')
+  await (await picked).setFiles({ name: '地图.webp', mimeType: 'image/webp', buffer: map })
+  await click('标记地点')
+  await page.locator('.author-map nav button').filter({ hasText: name }).click()
+  await page.locator('.author-map .surface').tap({ position: { x: 90, y: 68 } })
+  await click('保存位置')
+  await page.locator('.author-map .atlas-pin').first().waitFor()
+  return map
 }

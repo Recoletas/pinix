@@ -22,6 +22,36 @@ export function chapterWindow(work, seen, limits = []) {
 
 export function readerArchive(work, seen, link = (id) => id) {
   const archive = archiveAt(work, seen)
+  // Relationship slots refer to this edition, never to a display name or another book.
+  // Reuse the same visibility rules as discovery, including delayed identities.
+  if (work.entities?.some((e) => e.kind === 'relationship')) {
+    const open = (id) => seen(work, id)
+    const { visible, safeName } = visibility(work, work, archive.objects, open, open)
+    const ties = []
+    projectEntities(work.entities, visible, open, safeName, (pair) => {
+      const members = pair.participants.map((index) => work.entities[index].object)
+      if (members.every((id) => visible.get(id)?.kind === 'person') && new Set(members).size === members.length)
+        ties.push({ members, type: pair.type, directed: pair.directed, at: pair.at })
+    })
+    if (ties.length) archive.ties = ties
+  }
+  if (work.sample) {
+    // The catalogue keeps chapter hashes, not bodies. Only a collated sample can
+    // provide a second textual source alongside its illustrated passages.
+    const anchors = new Map((work.facts || []).map(f => [f.id, f.paragraph]))
+    for (const fact of archive.facts) {
+      const paragraph = anchors.get(fact.id)
+      if (Number.isInteger(paragraph) && fact.at && seen(work, fact.at)) fact.paragraph = paragraph
+    }
+    const sources = new Map((work.objects || []).map(o => [o.id, o.citation]))
+    for (const object of archive.objects) {
+      const source = sources.get(object.id)
+      if (!source || !seen(work, source.chapter)) continue
+      const passages = (object.passages ||= [])
+      if (!passages.some(p => p.chapter === source.chapter && p.paragraph === source.paragraph))
+        passages.unshift({ ...source })
+    }
+  }
   const pictures = []
   const locations = new Map()
   const placements = new Map((work.images || []).map((p) => [p.placement, p]))
@@ -119,7 +149,7 @@ const nameKey = (name) =>
 const names = (entry) => [entry.name, ...(entry.aliases || [])].filter(Boolean).map(nameKey)
 
 // A free-form tag can name a person before their entry, alias or later identity is visible.
-export function discoveryFields(row, root, objects, revealed, seen = revealed) {
+function visibility(row, root, objects, revealed, seen) {
   const visible = new Map(objects.map((o) => [o.id, o]))
   const known = new Set()
   const withheld = new Set()
@@ -143,6 +173,11 @@ export function discoveryFields(row, root, objects, revealed, seen = revealed) {
     for (const name of held) if (name && key.includes(name)) return false
     return known.has(key) || !hidden.some((name) => key.includes(name))
   }
+  return { visible, safeName, delayed }
+}
+
+export function discoveryFields(row, root, objects, revealed, seen = revealed) {
+  const { visible, safeName, delayed } = visibility(row, root, objects, revealed, seen)
   const entities = projectEntities(row.entities || [], visible, seen, safeName)
   const tags = row.tags.filter(
     (tag) => safeName(tag) && (!Object.hasOwn(row.tagAt || {}, tag) || seen(row.tagAt[tag])),
@@ -195,6 +230,7 @@ export function summary(row, discovery, seen, read = seen) {
     authorId,
     ai,
     cover,
+    ...(sample && row.setting && { setting: row.setting }),
     ...discovery,
     complete,
     date,

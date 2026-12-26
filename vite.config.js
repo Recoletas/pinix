@@ -26,7 +26,12 @@ const buildInfo = resolveBuildInfo({ version: pkgInfo.version, root: __dirname }
 
 export default defineConfig(({ mode, command }) => ({
   base: mode === 'mobile' || mode === 'ime-probe' ? './' : '/',
-  optimizeDeps: { entries: [mode === 'authoring-smoke' ? 'src/main.js' : 'src/community/main.js'] },
+  optimizeDeps: {
+    // The ledger journeys import services from Playwright after the welcome screen has mounted.
+    entries: mode === 'authoring-smoke'
+      ? ['src/main.js', 'src/services/memory/ledger/{ledgerProjection,knowledgeLedger}.js']
+      : ['src/community/shell/main.js'],
+  },
   cacheDir: mode === 'authoring-smoke' ? 'node_modules/.vite-authoring' : 'node_modules/.vite',
   plugins: [
     vue(),
@@ -51,14 +56,14 @@ export default defineConfig(({ mode, command }) => ({
       apply: 'serve',
       transformIndexHtml: {
         order: 'pre',
-        handler: (html) => html.replace('/src/community/main.js', '/src/main.js'),
+        handler: (html) => html.replace('/src/community/shell/main.js', '/src/main.js'),
       },
     },
     mode === 'ime-probe' && {
       name: 'android-ime-comparison',
       transformIndexHtml: {
         order: 'pre',
-        handler: (html) => html.replace('/src/community/main.js', '/scripts/ime-probe/main.js'),
+        handler: (html) => html.replace('/src/community/shell/main.js', '/scripts/ime-probe/main.js'),
       },
     },
     mode !== 'mobile' && mode !== 'ime-probe' &&
@@ -109,8 +114,9 @@ export default defineConfig(({ mode, command }) => ({
     },
   },
   build: {
+    manifest: mode === 'production' || mode === 'mobile',
     // Keep the community shell and its lazy pages within the mobile JS budget.
-    ...(mode === 'production' && { minify: 'terser', terserOptions: { maxWorkers: 3, ecma: 2020, module: true, compress: { passes: 3 } } }),
+    ...((mode === 'production' || mode === 'mobile') && { minify: 'terser', terserOptions: { maxWorkers: 3, ecma: 2020, module: true, compress: { passes: 3 } } }),
     // The mobile reader already uses matchAll and optional chaining in its runtime.
     target: mode === 'authoring-smoke' ? 'modules' : 'es2020',
     outDir: mode === 'ime-probe' ? 'out/ime-probe/public' : mode === 'mobile' ? nativeConfig.webDir : 'dist',
@@ -122,7 +128,7 @@ export default defineConfig(({ mode, command }) => ({
       }),
       output: {
         // Combine small helpers without pulling the editor, atlas or story composer into the reader.
-        ...(mode === 'production' && { experimentalMinChunkSize: 6000 }),
+        ...((mode === 'production' || mode === 'mobile') && { experimentalMinChunkSize: 2400 }),
         manualChunks: {
           // Vue 核心
           'vue-vendor': ['vue', 'vue-router'],

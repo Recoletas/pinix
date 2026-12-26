@@ -57,14 +57,17 @@ export function relationship({ type, participants, directed }, people) {
   }
 }
 
-export function projectEntities(entries, visible, unlocked, safeName) {
+export function projectEntities(entries, visible, unlocked, safeName, onPair) {
   const publicItems = []
   const exposed = []
   for (const [i, e] of entries.entries()) {
     if (e.at && !unlocked(e.at)) continue
     if (e.kind === 'relationship') {
       const pair = relationship(e, exposed)
-      if (pair) publicItems.push(pair)
+      if (pair) {
+        publicItems.push(pair)
+        onPair?.(e)
+      }
       continue
     }
     if ((e.object && !visible.has(e.object)) || !safeName(e.name)) continue

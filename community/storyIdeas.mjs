@@ -1,0 +1,55 @@
+import { moodOf } from './readingTaste.mjs'
+
+const hooks = {
+  一物两用: [
+    '席上有人失手打翻酒杯，只有端菜的人听懂了这个信号。',
+    '白天用来晾衣服的竹竿，到了夜里救下了全船的人。',
+  ],
+  寻踪: [
+    '沿河去找一间茶馆。船夫见了我手里的地图，却把船钱退了。',
+    '修复古画时，画师认出了画中人昨天才在院里栽下的树。',
+  ],
+  怪客上门: ['深夜来投宿的人，带着一把已经生锈的房门钥匙。', '打烊时，门外来了一个要赎回自己影子的人。'],
+  不可能的物证: ['失踪的船没有回来。今天清早，岸上却多了一排湿脚印。', '停电那晚，监控拍到了明天的失窃案。'],
+  迟到的归还: [
+    '拆掉老车站那天，一件寄存了四十年的行李终于等到了主人。',
+    '婚礼前一晚，失物招领处打来电话，说找到了我小时候放走的风筝。',
+  ],
+  熟人间的默契: [
+    '两位老朋友在婚礼上装作互不相识。想读个温柔的结局。',
+    '我没告诉爸爸今天回家，碗里却已经盛好了饭。',
+  ],
+}
+function subject(book) {
+  return moodOf(book) || book.entities?.find((e) => e.kind === 'theme')?.name || book.tags[0]
+}
+
+// Pick motifs from the same visible editions used for ranking. A prompt
+// never incorporates reading history, a private excerpt or a person's name.
+export function storyIdeas(feed, { paused, trail = [] }) {
+  if (paused || !trail.length) return []
+  const books = new Map(feed.map((book) => [book.version, book]))
+  const muted = new Set()
+  const topics = new Map()
+  for (const { version, choice } of trail) {
+    const book = books.get(version)
+    if (!book) continue
+    const topic = subject(book)
+    if (!topic) continue
+    if (choice === 'less') muted.add(topic)
+    else if (!topics.has(topic)) topics.set(topic, book.title)
+  }
+  const choices = []
+  for (const [topic, title] of topics) {
+    if (muted.has(topic)) continue
+    const pair = Object.hasOwn(hooks, topic)
+      ? hooks[topic]
+      : [
+          '想读一篇关于「' + topic + '」的短篇。从一场两人都想赢的比赛写起。',
+          '写「' + topic + '」。把同一天写两遍，让第二个人说出第一个人没注意的事。',
+        ]
+    choices.push(pair.map((text) => ({ text, title, topic })))
+    if (choices.length === 3) break
+  }
+  return [0, 1].flatMap((i) => choices.map((pair) => pair[i]))
+}

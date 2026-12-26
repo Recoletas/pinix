@@ -345,7 +345,9 @@ async function trial(req, res, stream) {
               stream(content)
             }
           : null
-      return completeText({ selected, config: modelConfig, input, signal, messages, onDelta })
+      const balance = allowance(limit, selected)
+      const answerOnly = !(input.key ? balance.remaining : balance.free)
+      return completeText({ selected, config: modelConfig, input, signal, messages, onDelta, answerOnly })
     }
     const result =
       input.mode === 'ask'

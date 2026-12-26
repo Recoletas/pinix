@@ -1,31 +1,12 @@
-import { createComicPageRepository } from '@pinax/core/media/comicPageStore'
+import { createComicPageCodec } from '@pinax/core/media/comicPageCodec'
 import { createComicScriptService } from '@pinax/core/media/comicScriptService'
-import { createNarrativeAssetModule } from '@pinax/core/media/narrativeAssets'
+import { normalizeSourceRefs } from '@pinax/core/media/contentReferences'
 import { comicFrames } from '../media/comicFrames'
 import { readComicPosition } from '../media/comicPositions'
 import { library, keyFor, makeEntry } from './privateLibrary'
 import { photoReference } from './privatePictures'
 
-// Only the pure normalizer is used. This editor has no legacy asset store.
-const normalizeSourceRefs = createNarrativeAssetModule({}).normalizeSourceRefs
-
-// The Core synchronous port sees only the page loaded inside this transaction.
-// Both the private row and its image references are committed by writingStorage.
-function repository(current) {
-  let serialized
-  const storage = {
-    getItem: () => serialized ?? JSON.stringify(current ? [current] : []),
-    setItem: (_, data) => {
-      serialized = data
-    },
-  }
-  return createComicPageRepository({
-    storageKeys: { COMIC_PAGES: 'page' },
-    getStorage: () => storage,
-    normalizeSourceRefs,
-    emitChanged() {},
-  })
-}
+const { createComicPage, prepareComicPage, normalizeComicPanelDirection } = createComicPageCodec(normalizeSourceRefs)
 
 export function comicPosition(row, explicit) {
   const hint = row.cursor && {
@@ -66,7 +47,7 @@ export function restorePage(bookId, value, photos, cursor) {
     !panels.some((p) => p.id === cursor?.panelId)
   )
     throw Error('画页和原图或停笔位置不符，未导入。')
-  const page = repository().createComicPage(value)
+  const page = createComicPage(value)
   return makeEntry('comic', { ...page, links: value.links }, bookId)
 }
 
@@ -120,7 +101,6 @@ export function attachImage(row, panelId, photo, asReference = false) {
 }
 
 export function readShots(text, source) {
-  const { normalizeComicPanelDirection } = repository()
   const script = createComicScriptService({ normalizeComicPanelDirection }).parseComicScript(text)
   if (!script) throw Error('模型没有返回四个完整镜头。可以调整选段，或手动排格。')
   const quotes = Array.from(source.matchAll(/[“「『"]([^”」』"\n]+)[”」』"]/gu), (m) => m[1])
@@ -141,7 +121,7 @@ export function readShots(text, source) {
 }
 
 export function draftPage(bookId, { title, card, passage, photo, reference, shots, script } = {}) {
-  const page = repository().createComicPage({
+  const page = createComicPage({
     projectId: bookId,
     title: script?.title || title || card?.name || passage?.name || '新画页',
     ...(script && {
@@ -190,8 +170,7 @@ export function writePage(row, expected, originals) {
       if (!originals?.has(photo.hash) && !(await tx.referenced(photo.hash)))
         throw Error('原图已移除，请重新选图。')
     }
-    const repo = repository(old?.value)
-    const value = repo.saveComicPage({ ...materialize(row.value), revision: (expected || 0) + 1 })
+    const value = prepareComicPage({ ...materialize(row.value), revision: (expected || 0) + 1 }, old?.value)
     return tx.save({ ...row, opened: Date.now(), value: { ...value, links: row.value.links } }, old)
   }, originals)
 }

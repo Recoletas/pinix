@@ -2,10 +2,13 @@
 
 ## Pinix 社区
 
-- 入口 `src/community/main.js`，导航 `Community.vue`、`dock.js`，主题 `community.css`，浮层 `Sheet.vue`。推荐见 `Home.vue`、`FrontIssue.vue`，书架见 `Bookshelf.vue`、`reading/DeviceShelf.vue`。
-- 世界选书和已读范围见 `ReadingMoments.vue`。正文资料和世界共用 `WorldScene.vue`。地点、图册和人物事件分别见 `SceneMap.vue`、`SceneGallery.vue`、`WorldRecord.vue`。底图及标注在 `Atlas.vue`、`atlasLabels.js`。
-- 正文、回读定位、段评见 `Reader.vue`、`useReaderViewport.js`、`Comments.vue`。可见范围和资料关联见 `community/content.mjs`、`community/readingReferences.mjs`。
-- 私稿见 `writing/Library.vue`、`writing/Manuscript.vue`、`writing/ManuscriptDock.vue`。社区投稿见 `Write.vue`、`useDraft.js`、`Trial.vue`、`ArchiveEditor.vue` 和 `DraftMedia.vue`。
+以下路径以 `src/community/` 为起点。跨目录复用的组件都在业务域的 `public/` 中。
+
+- `shell/main.js` 启动应用，`shell/Community.vue` 组装页面与底栏，`shell/dock.js` 保存位置。`shell/runtime/` 管理会话、主题与阅读范围，`shell/ui/` 提供图标和面板。
+- `reading/Home.vue` 与 `reading/FrontIssue.vue` 呈现推荐。在线阅读见 `reading/Reader.vue`，书架与本机书见 `reading/Bookshelf.vue`、`reading/DeviceShelf.vue`。
+- `world/ReadingMoments.vue` 选择世界与阅读范围，`world/WorldScene.vue` 连接世界首页、档案与正文。`world/public/Atlas.vue` 和 `world/public/RelationGraph.vue` 共用 `world/worldCamera.js`。
+- `studio/Library.vue` 管理作品，`studio/editor/Manuscript.vue` 与 `studio/submission/Submission.vue` 共用正文输入逻辑。`studio/assistant/ManuscriptDock.vue` 负责原位问答，`studio/art/ComicDesk.vue` 负责画格。发布与接力分别在 `studio/publish/` 和 `studio/relay/`。
+- `social/public/Comments.vue` 管理段评，`social/Messages.vue` 处理消息与定位。公开范围由仓库根目录下的 `community/content.mjs`、`community/readingReferences.mjs` 共同约束。
 - 服务见 `community/server/`，隔离验收见 `community/scripts/`，使用步骤见[阅读与创作](community.md)。
 
 > 目标是快速找到行为负责人，不在这里复述实现细节。

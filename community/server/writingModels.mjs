@@ -4,7 +4,7 @@ import { readCompletionStream } from '../../shared/pinaxCompletionStream.js'
 import { z } from 'zod'
 import { env, check } from './database.mjs'
 import { availableModels } from './visualModels.mjs'
-import { bookTools, lookupInstruction } from '../bookTools.mjs'
+import { bookToolsFor, lastBookStep } from '../bookTools.mjs'
 import { collect, requestBody, usageOf } from '../modelProtocol.mjs'
 
 // URLs and secrets belong to the operator. Phones can only select a published profile.
@@ -147,18 +147,18 @@ export async function modelHealth({ signal }) {
 
 // The kit completion endpoint is text-only. Structured tool turns use the
 // operator's published API, with explicit opt-in for non-local kit profiles.
-async function toolStep(selected, config, input, signal, messages) {
+async function toolStep(selected, config, input, signal, messages, answerOnly) {
   check(
     selected.tools ?? (!runtime || localHost(selected.url)),
     '此服务只提供文字回复，请改用手动引用。',
     422,
   )
   const anthropic = selected.api === 'anthropic-messages'
-  messages[0].content += '\n' + lookupInstruction
   const body = requestBody(config, [...messages, ...input.lookup], {
     anthropic,
     stream: false,
-    tools: bookTools,
+    tools: bookToolsFor(input.lookup),
+    answerOnly: answerOnly || lastBookStep(input.lookup),
     maxOutput: 1200,
   })
   const response = await fetch(selected.url, {
@@ -180,10 +180,10 @@ async function toolStep(selected, config, input, signal, messages) {
   return { ...result, tokens: result.usage?.totalTokens }
 }
 
-export async function completeText({ selected, config, input, signal, messages, onDelta }) {
+export async function completeText({ selected, config, input, signal, messages, onDelta, answerOnly }) {
   // The desktop kernel would otherwise use its global model, which can be a paid provider.
   check(config?.model === selected.model, '本次未指定所选模型。', 409)
-  if (input.lookup) return toolStep(selected, config, input, signal, messages)
+  if (input.lookup) return toolStep(selected, config, input, signal, messages, answerOnly)
   const temperature = {
     check: 0,
     continue: input.kind === 'manuscript' && input.after ? 0.4 : 0.8,

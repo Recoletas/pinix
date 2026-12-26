@@ -14,6 +14,19 @@ const mystery = { name: '推理' }
 const card = (people, themes = [], relationships = []) => ({ people, themes, relationships })
 
 export const issueIndex = {
+  'classic-pass': card([
+    person('林冲','','lin'), person('李小二','','li','support','road'),
+    person('老军','','keeper','support','road'), person('陆虞候','','lu','support','door'),
+  ], [{name:'武侠'}]),
+  'classic-feast': card([
+    person('刘备','','liu'), person('曹操','','cao'),
+    person('关羽','','guan','support','brothers'), person('张飞','','zhang','support','brothers'),
+  ], [{name:'权谋'}]),
+  'classic-valley': card([person('渔人','','boatman')],[{name:'山水'}]),
+  'classic-cricket': card([
+    person('成名','','cheng'), person('成子','','boy','support','wall'),
+    person('成妻','','wife','support','paper'),
+  ], [{name:'志怪'}], pair('family','wall')),
   'hogsmeade-mending': card([dobby], [war]),
   'three-coins': card([dobby], [war]),
   'mending-gloves': card([{ ...dobby, role: 'cameo' }], [war]),

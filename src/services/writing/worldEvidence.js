@@ -2,7 +2,7 @@ import { storyTimeMatch } from '@pinax/core/memory/ledger/storyInterval'
 import { loadCalendarAt, normalizeStoryClock } from '@pinax/core/memory/ledger/worldCalendars'
 import { passageUnitOf, validQuotedAnchor } from '@pinax/core/memory/ledger/manuscriptEvidence'
 import { worldbookEntityKey } from '../project/knowledgeReadModel/identity'
-import { saveWorldStatement, listWorldStatements } from '../memory/ledger/factLedger'
+import { listWorldStatements } from '@pinax/core/memory/ledger/worldClaims'
 import { readCharacterKnowledge, recordKnowledgeEvent } from '../memory/ledger/knowledgeLedger'
 import { library } from './privateLibrary'
 import { readTarget } from './manuscriptWorld'
@@ -48,7 +48,8 @@ export function recordWitness(world, claim, observer) {
   )
 }
 
-export function recordLine(world, entry, { authority, text, actorId, channel }) {
+export async function recordLine(world, entry, { authority, text, actorId, channel }) {
+  const { saveWorldStatement } = await import('./statementWriter')
   const { ctx, target } = world
   return library.editWorld(target, async ({ tx, row }) => {
     const { result } = requireResult(

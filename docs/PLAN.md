@@ -2,7 +2,7 @@
 
 ## 本机阅读与随文助手 · 2026-12-26
 
-[同书复查](plan/pinix-reading-world-plan-20261224.md#private-reading-result)　[按书整理](plan/pinix-reading-world-plan-20261224.md#personal-api-result)　[选读与定制](plan/pinix-reading-world-plan-20261224.md#reading-choice-result)　同一组作品已按可见题材与叙事特点重排。下一步观察首次读者能否从推荐找到感兴趣的第一章、回到原句，以及是否愿意保存自己定制的短篇。
+[同书复查](plan/pinix-reading-world-plan-20261224.md#private-reading-result)　[按书整理](plan/pinix-reading-world-plan-20261224.md#personal-api-result)　[选读与定制](plan/pinix-reading-world-plan-20261224.md#reading-choice-result)　书架试读会先排除架上同名作品。同一组作品已按可见题材与叙事特点重排。下一步观察首次读者能否从推荐找到感兴趣的第一章、回到原句，以及是否愿意保存自己定制的短篇。
 
 ## 世界与手机读写 · 2026-12-26
 

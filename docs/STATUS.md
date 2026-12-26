@@ -4,6 +4,8 @@
 
 ## 当前基线
 
+- 2026-12-26 · 书架　沿用 `e97f5dd` 的在架书名集合，本机导入和在线读过的同名作品不再重复出现在「试读」。两个版本仍可各自留在架上。
+
 - 2026-12-26 · [问书构图](plan/pinix-reading-world-plan-20261224.md#question-views)　`feat/reading-private-world` 基于 `a597caa`。在「世界 → 问书」确认发送后，本机按核实到的原句排经过或显示同段人物。问答不写入世界档案。两种协议用固定工具回执验证，实际模型是否恰当选图仍需试读。[实屏第 6、7 页](screenshots/pinix-study-20261226.pdf)
 
 - 2026-12-26 · [选读与定制](plan/pinix-reading-world-plan-20261224.md#reading-choice-result)　`feat/reading-private-world` 基于 `2e4f771`。同一组七篇作品对照了读完、多看、少看、暂停和撤销。定制只发送确认的文字，结果可私存。[手机实屏](screenshots/pinix-reading-choice-20261226.pdf)　首次读者试用、次日回访和两款 Flash 对读尚未实测。

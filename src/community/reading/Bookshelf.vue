@@ -30,11 +30,6 @@ const saved = computed(() => !temporary.value && props.tab === '收藏')
 const title = computed(() => (saved.value ? '收藏' : '书架'))
 const list = computed(() => managing.value || options.shelfList)
 const browsing = computed(() => !saved.value && !searching.value && !managing.value)
-const samples = computed(() =>
-  browsing.value && !local.value && !temporary.value
-    ? illustratedWorks(data.value.feed).filter((w) => !lastRead(w)).slice(0, 3)
-    : [],
-)
 const matches = (value) => value?.toLocaleLowerCase().includes(query.value.trim().toLocaleLowerCase())
 
 function localBooks(rows) {
@@ -63,7 +58,7 @@ function cloudBook(row, time) {
     unread: time && more ? more : 0,
   }
 }
-const books = computed(() => {
+const shelf = computed(() => {
   const rows = []
   if (!saved.value && !temporary.value) {
     for (const row of onDevice.value) {
@@ -89,18 +84,25 @@ const books = computed(() => {
     titles.add(row.title)
   }
   for (const entry of rows) entry.duplicate = duplicate.has(entry.row.title)
-  return rows.sort((a, b) =>
+  rows.sort((a, b) =>
     options.shelfByTitle
       ? a.row.title.localeCompare(b.row.title, 'zh-CN', { numeric: true })
       : b.time - a.time,
   )
+  return { rows, titles }
+})
+// Suppress repeated suggestions locally. A matching title never merges two editions.
+const samples = computed(() => {
+  if (!loaded.value || !browsing.value || local.value || temporary.value) return []
+  const { titles } = shelf.value
+  return illustratedWorks(data.value.feed).filter((w) => !titles.has(w.title)).slice(0, 3)
 })
 const results = computed(() =>
   query.value
-    ? books.value.filter(
+    ? shelf.value.rows.filter(
         ({ row }) => matches(row.title) || matches(row.author) || (row.device && matches('本机')),
       )
-    : books.value,
+    : shelf.value.rows,
 )
 function toggle(key) {
   options[key] = !options[key]
@@ -171,7 +173,7 @@ watch([local, query, () => props.tab, () => options.shelfByTitle], () => {
         <button @click="toggle('shelfList')">
           <InkIcon name="squares-four" v-if="list" /><InkIcon name="list" v-else />{{ list ? '切换为网格' : '切换为列表' }}
         </button>
-        <button v-if="books.length" @click="managing = true"><InkIcon name="list-checks" />管理书籍</button>
+        <button v-if="shelf.rows.length" @click="managing = true"><InkIcon name="list-checks" />管理书籍</button>
         <hr />
         <button v-if="!preview" @click="me ? router.push('/profile/' + me.id) : signedIn()">
           <InkIcon name="user-circle" />{{ me?.name || '登录' }}
@@ -342,8 +344,8 @@ watch([local, query, () => props.tab, () => options.shelfByTitle], () => {
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   overflow: hidden;
-  font-weight: 540;
-  font-size: 14px;
+  font-weight: 560;
+  font-size: clamp(13px, 3.34vw, 14px);
   line-height: 1.5;
 }
 .caption small {

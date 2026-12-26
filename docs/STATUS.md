@@ -4,6 +4,8 @@
 
 ## 当前基线
 
+- 2026-12-26 · [长篇与私人世界](plan/pinix-reading-world-plan-20261224.md#long-result)　移动仓 `feat/reading-world-delta` 从 `42fefa13de05` 到 `4f0cc45`。用[手机预览](http://127.0.0.1:5182/phone.html#/)导入 TXT，点人物核对原句。结构化整理需先验证个人连接。两款 Flash 56 次中 23 次截断，首轮整章整理 0/4，已收短提示，尚未付费复测。[实测](plan/pinix-reading-world-eval-20261226.md)　[七页实屏](screenshots/pinix-long-reading-20261226.pdf)　交付版 Web 与 Android USB 总脚本 1,412,278 和 1,400,196 字节。Android 16 模拟器通过，实体机与首次读者待验。
+
 - 2026-12-26 · [移动构建](plan/pinix-reading-world-plan-20261224.md#long-step-zero)　Step 0 后 Web 和 Android USB 各剩 89,458 和 87,218 字节。两端共用原生 IndexedDB 库，沿用旧版表结构。
 
 - 2026-12-26 · [第一章的世界](plan/pinix-reading-world-plan-20261224.md#private-reading-result)　从 `7f0883e` 继续，人物还未同段出现时可直接回看已读原句。Android 16 模拟器验证书架改名、打开原文和返回线索。
@@ -12,13 +14,13 @@
 
 - 2026-12-26 · [问书构图](plan/pinix-reading-world-plan-20261224.md#question-views)　`feat/reading-private-world` 基于 `a597caa`。在「世界 → 问书」确认发送后，本机按核实到的原句排经过或显示同段人物。问答不写入世界档案。两种协议用固定工具回执验证，实际模型是否恰当选图仍需试读。[实屏第 6、7 页](screenshots/pinix-study-20261226.pdf)
 
-- 2026-12-26 · [选读与定制](plan/pinix-reading-world-plan-20261224.md#reading-choice-result)　`feat/reading-private-world` 基于 `2e4f771`。同一组七篇作品对照了读完、多看、少看、暂停和撤销。定制只发送确认的文字，结果可私存。[手机实屏](screenshots/pinix-reading-choice-20261226.pdf)　首次读者试用、次日回访和两款 Flash 对读尚未实测。
+- 2026-12-26 · [选读与定制](plan/pinix-reading-world-plan-20261224.md#reading-choice-result)　`feat/reading-private-world` 基于 `2e4f771`。同一组七篇作品对照了读完、多看、少看、暂停和撤销。定制只发送确认的文字，结果可私存。[手机实屏](screenshots/pinix-reading-choice-20261226.pdf)　首次读者试用和次日回访待验。定制题面见[双模型实测](plan/pinix-reading-world-eval-20261226.md#calls)。
 
 - 2026-12-26 · [模型分工与按书确认](plan/pinix-reading-world-plan-20261224.md#personal-api-result)　`feat/reading-private-world` 基于 `05531ab`。设置管理个人连接与任务。阅读器只发送核对过的选段，回执与纪事在本机书库按身份保存。[验收路径](community-development.md#study-checks)
 
 - 2026-12-26 · [本机书与随文对读](plan/pinix-reading-world-plan-20261224.md#private-reading-result)　`feat/reading-private-world` 从 `5552a797fd83` 开出。阅读、世界、写作共用原句回读，新增作者开场与三篇当代试读。已读范围与整理记录留在原书库。[验收路径](community-development.md#private-checks)　[手机实屏](screenshots/pinix-private-world-20261226.pdf)
 
-- 2026-12-26 · [世界自动构图](plan/pinix-reading-world-plan-20261224.md#world-composition) · 组合验证　`feat/mobile-world-composition` 基于 `4bb702be35f7`。[手机试读](http://127.0.0.1:5187/phone.html#/world/winter)中点「温斯顿 → 原句」，返回两次回到钟表街。共用阅读范围、地图、关系图和画格，仅在本机记录按书固定的视图。网页、38 组联调和 Android 16 断网模拟器通过，见[复测](community-development.md#composition-checks)与[实屏](screenshots/pinix-world-composition-20261226.pdf)。下一步由阅读模块接入私人 TXT 已读区间。未做真机验收。
+- 2026-12-26 · [世界自动构图](plan/pinix-reading-world-plan-20261224.md#world-composition) · 组合验证　`feat/mobile-world-composition` 基于 `4bb702be35f7`。[手机试读](http://127.0.0.1:5187/phone.html#/world/winter)中点「温斯顿 → 原句」，返回两次回到钟表街。共用阅读范围、地图、关系图和画格，仅在本机记录按书固定的视图。网页、38 组联调和 Android 16 断网模拟器通过，见[复测](community-development.md#composition-checks)与[实屏](screenshots/pinix-world-composition-20261226.pdf)。私人 TXT 已读区间见[同书复查](plan/pinix-reading-world-plan-20261224.md#private-reading-result)。未做真机验收。
 
 - 2026-12-26 · [随阅读展开的世界](plan/pinix-reading-world-plan-20261224.md#world-result)　`feat/mobile-world-experience` 从 `68acb4e` 开出。到[世界](http://127.0.0.1:5182/phone.html#/worlds)看《林教头风雪山神庙》的地图、《煮酒论英雄》的人物关系。四篇原著和三则对读见[选本](classical-editions.md)。作者私稿留在本机，未放入试读库。[十页实屏](screenshots/pinix-reading-world-20261226.pdf)　[验收记录](community-development.md#world-results)
 
@@ -131,7 +133,7 @@
 
 ## 下一步领取
 
-- Codex · `feat/reading-world-delta` · 独立工作树从 `42fefa13de05` 开始 [Step 0 与 P7 至 P9](plan/pinix-reading-world-plan-20261224.md#long-step-zero)。写入构建、阅读、世界、连接与移动界面，沿用本机书库和模型请求的原有存储边界。无公共接口迁移。
+- [长篇复测](plan/pinix-reading-world-eval-20261226.md)　先用 S1、S6 检验整章整理，再核算每条有效建议的用量。另取三部独立题材作品评测人名。实体机补测首查、触摸与返回。
 
 - [读者试用](plan/pinix-reading-world-plan-20261224.md)　分别观察是否找到下一篇、是否能回原处、推荐原因是否可信，以及读者愿意留下哪些生成结果。
 - [世界与画页](PLAN.md#comic-world)　逐格核对已接通。下一批按话发布、按格接读，之后做跨端编辑。

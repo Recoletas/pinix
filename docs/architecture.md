@@ -20,7 +20,7 @@
 
 写作首页从私稿库读取上次的光标位置。编辑器和底栏共用同一选区，打开模型、引用或完整讨论时保留输入。助手建议经 Core 的 `validateAssistantChanges`、`trialRevision` 和原稿编辑事务采纳。普通问答没有写权限。
 
-`useTrialSession.js` 按选中的模型分发本轮。个人配置走 `personalTurn.js` 和 `providerTransport.js`，网页直接请求，Android 走 `PinixModelConnection`。模型目录按账号与服务分开。密钥绑定账号、供应商、协议及目标地址，网页只驻留在内存，Android 使用 SecureStorage。社区请求继续走 `/trial` 和服务端配额。个人地址和密钥不进入社区请求。
+`useTrialSession.js` 按选中的模型分发本轮。个人配置走 `personalTurn.js` 和 `providerTransport.js`，网页直接请求，Android 走 `PinixModelConnection`。模型目录按账号与服务分开。密钥绑定账号、供应商、协议及目标地址，网页默认仅在本页内存中使用。读者主动确认个人设备后，`src/platform/network/browserSecret.js` 将不可导出的 AES-GCM 密钥和密文存入独立的 `pinix-credentials`，同源脚本仍可调用。忘记时清除持久凭证并使其他标签页失效。Android 使用 SecureStorage。社区请求继续走 `/trial` 和服务端配额。个人地址和密钥不进入社区请求。
 
 两条路径共用 `community/authoringTurn.mjs`、`manuscriptPrompts.mjs` 与 `modelProtocol.mjs`。工具声明在 `community/bookTools.mjs`。经「查本书」授权，`bookLookup.js` 通过 Core 的工具循环在设备执行检索。上文只读到当前章，引文带原稿版本和位置。授权、密钥、检索索引与查书详情不写入私稿备份。
 
@@ -85,6 +85,10 @@
 | `src/platform/storage/readingFiles.js` | 通过 `idb` 打开的 IndexedDB 库 `pinix-reading`（原生版本 20）。书目、指纹、停读位置、书签和排版在 `books`。分块目录在 `texts`，浏览器在同一行存文件 Blob，Android 仅在 `Directory.Data/reading/<id>.txt` 保存一份原件。提交时一并登记书目与目录。 |
 | `src/services/reading/textIndex.js`、`deviceBooks.js` | 固定批次读原字节，按顺序合并各批 SHA-256 摘要计算内容指纹。去掉开头 BOM，换行统一为 LF。偏移按 UTF-16 计数。换编码后按前后文重定位，无法唯一匹配时先征得确认。 |
 | `src/community/reading/useBookWindow.js` | 用正文行偏移和可视位置读相邻块。滚动合并保存，主动跳读立即保存。阅读位置与写作光标分别维护。 |
+| `src/services/reading/readingPositions.js`、`readingClues.js` | 按可见片段复用分词与出现位置。`bookWorld.js` 聚合同一对人物的多处原句。回看、跳读和撤销后依据本轮区间重新投影。 |
+| `src/services/reading/readingStudy.js`、`worldDelta.js` | 问书核对 `reading_evidence`，已验证的整理连接才发送 `world_delta`。原生工具和严格 JSON 共用字段与出处校验。名册只含已确认、已读、允许发送的条目。 |
+| `src/services/reading/worldRecords.js`、`readingFiles.studies` | 按书和账号分别存摘句、变化、已处理区间与人工决定。揭晓位置、引文和名册依据都可见时才能显示或带入下一轮。问答只在当次会话保留。 |
+| `src/community/reading/StudyPanel.vue`、`WorldChanges.vue`、`BookWorld.vue` | 预览将发的片段、名册和消耗，显示原句，处理别名合并、分开与撤销。书内整理和作者公开档案独立。[结构和验证](plan/pinix-reading-world-eval-20261226.md) |
 | `ReadingNote.vue`、`ReadingOrigin.vue` | 作者保存时才创建速记。想法是速记正文，书名、章节、位置和可选摘录在 `readingOrigin`。速记备份可带走来源，设备副本和阅读进度不打包。 |
 
 ## 本机写作
@@ -97,7 +101,7 @@
 | `src/community/studio/editor/useManuscriptHistory.js` | 每篇私稿单独使用 VueUse `useManualRefHistory`。普通输入、确认的整次组词、标点、速记插入和试改分别提交。记录只在编辑期间驻留内存，含改动前后的选区和滚动位置。回退时由 `useManuscript` 恢复已保存的段落身份和来源，再走原有保存事务。 |
 | `src/services/writing/privateLibrary.js` | 为 Core 的书、章和速记服务提供同一事务。章节带 `expectedRevision`。冲突时允许把当前文字另存为速记。章序保存在作品上，单纯改稿不重写作品和邻章。 |
 | `src/services/writing/manuscriptText.js` | 用编辑前的选区、相邻段落和 jsdiff 对齐文本。保留可确定的段落、单元和场景身份。失去位置的关联留在 `editorDocument.meta.detachedReferences`，速记来源留在章节 `noteOrigins`。 |
-| `src/platform/storage/writingStorage.js` | IndexedDB 库 `pinix-writing`（原生版本 30） 的 `items` 和 `heads` 同事务写入。正文修订号与存储序号 `seq` 独立，移动光标只增加后者。删除保留带序号的删除记录。 |
+| `src/platform/storage/writingStorage.js` | IndexedDB 库 `pinix-writing`（原生版本 30）的 `items` 和 `heads` 同事务写入。正文修订号与存储序号 `seq` 独立，移动光标只增加后者。删除保留带序号的删除记录。 |
 | `src/platform/storage/nativeWritingFiles.js` | Android 在私有目录 `writing/` 按项写临时文件，改名后清除旧版。启动比较文件名中的序号和数据库摘要，只恢复较新的项。数据库与恢复文件都写完才确认保存。 |
 | `privatePictures.js`、`privateArchive.js` | 图片按 SHA-256 去重，最后一个引用移除时回收。Android 原件只在 `Directory.Data`，PWA 只在 `photos` 表存 Blob。ZIP 清单 `pinix-writing.json` 按内容选用 v1（私稿）、v2（含设定）、v3（含插图位置）。原件为 `images/<SHA-256>`，恢复前核对长度和指纹。 |
 | `chapterPictures.js`、`useReleaseImages.js` | 章节附件的 `placements` 按原句与相邻段指纹定位。节点 ID 只提示改后段落，作者确认后刷新。发布时在脱敏后的段落重建锚点、转换章节和档案 ID，使用 Core 的 `archiveAt` 和 `visiblePictures` 计算各阅读进度的插图。 |

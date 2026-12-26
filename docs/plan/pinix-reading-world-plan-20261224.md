@@ -4,7 +4,9 @@
 
 **阅读场景**　隔了半个月，读者重新打开手机里的长篇，想起一件事，忘了是谁说的。选中人名看上次出场，对照两处原话，顺着地点认出当时的情形，合上后仍在刚读到的那一行。查原句全程可以离线。要问原因或整理关系，再由读者选择模型和发送范围。
 
-**下一阶段 · 计划**　[总览](#long-reading)　·　[Step 0 瘦身](#long-step-zero)　·　[第一周与两款 Flash](#long-first)　·　[整理世界](#long-facts)　·　[手机精修](#long-craft)　·　[网页密钥](#long-key)　·　[前情](#long-recap)　·　[跨章问书](#long-questions)　·　[地图与画页](#long-visual)　·　[写作](#long-writing)　·　[选读](#long-picks)　·　[验收](#long-review)
+**12 月 26 日试用**　[Step 0 与 P7 至 P9 的结果](#long-result)　[实测与逐笔用量](pinix-reading-world-eval-20261226.md)　[手机预览](http://127.0.0.1:5182/phone.html#/)　[七页实屏](http://127.0.0.1:5184/pinix-long-reading-20261226.pdf)
+
+**交付顺序**　[总览](#long-reading)　·　[Step 0 瘦身](#long-step-zero)　·　[第一周与两款 Flash](#long-first)　·　[整理世界](#long-facts)　·　[手机精修](#long-craft)　·　[网页密钥](#long-key)　·　[前情](#long-recap)　·　[跨章问书](#long-questions)　·　[地图与画页](#long-visual)　·　[写作](#long-writing)　·　[选读](#long-picks)　·　[验收](#long-review)
 
 **设计与现状**　[P0 至 P6](#next-reading)　·　[私人导书](#private-reading)　·　[世界与推荐](#art-direction)　·　[世界自动构图](#world-composition)　·　[模型与用量](#provider-tasks)　·　[ChatGPT 如何构图](#intelligent-ui)　·　[Pinix 回复设计](#answer-layout)　·　[验收](#next-acceptance)
 
@@ -632,7 +634,7 @@ OpenAI 在 2026 年 12 月 18 日的[工程文章](https://openai.com/index/how-
 
 **计划 · 2026.12.26**　本期用一段长篇续读体验串起检索、世界和写作。从书架继续读，看到林晚说「你不必再等我了」，想起很久以前她托沈砚办过一件事。点「前情」看见上次约定，点两人之间的线找回当初交票的原句。合上时，下一行还是刚才没读完的那一句。
 
-### 28.1　这一幕现在卡在哪里
+### 28.1　施工前的复现结果
 
 12 月 26 日在 Pinix 移动工作树做了一次内存复查。用 `indexText` 和 `openText` 打开 100 章合成 TXT，预先标出林晚、沈砚两个人名，避免把漏识别人名和漏找原句混在一起。仅调用 `bookWorld` 和 `studyPlan`，没有请求模型。下表中的人物与对白是检验材料，与正式试读作品无关。
 
@@ -644,7 +646,7 @@ OpenAI 在 2026 年 12 月 18 日的[工程文章](https://openai.com/index/how-
 
 把前 70 章标为已读时，林晚的个人记录命中 8、42、70 章。关系线只剩第 70 章一处依据。问“「八号票」最早是谁交给谁的？”并选择近三章，待发材料来自第 68 至 70 章，没有「八号票」。改成只读前十章和第 70 章，个人记录正确地只剩 8、70 两章。
 
-**两处原因。** `src/services/reading/bookWorld.js` 用同一对人名作键，后一次同段记录会覆盖前一次。`readingStudy.js` 在查词前已裁到本章或近三章。[P8](#long-facts)保留多次来往，[P10](#long-questions)用本机检索找到远处的证据。
+**基线 `42fefa13de05`。** `src/services/reading/bookWorld.js` 用同一对人名作键，后一次同段记录会覆盖前一次。`readingStudy.js` 在查词前已裁到本章或近三章。[P8](#long-facts)已保留多次来往，[P10](#long-questions)计划用本机检索找到远处的证据。
 
 ### 28.2　交付顺序与取舍
 
@@ -785,13 +787,13 @@ OpenAI 在 2026 年 12 月 18 日的[工程文章](https://openai.com/index/how-
 
 ### 30.1　先分开问答和整理
 
-现有 `studyEvidence.js` 的 `reading_evidence` 最多核对 6 项 `ref / term / quote / note`，纯文字整理要求摘三句。点「更新到这里」后，`BookWorld.vue` 能显示纪事，但纯引文没有关系方向和变更对象。两条路径继续使用同一套连接、已读裁剪、发送预览、用量回执和取消机制。
+`studyEvidence.js` 的 `reading_evidence` 负责问书和原句摘录。`worldDelta.js` 的 `world_delta` 负责结构化整理。两条路径共用连接、已读裁剪、发送预览、用量回执和取消机制。
 
 - **问书**沿用 `reading_evidence`。回答「他把票给了谁」，给出原句和适合这次问题的视图。只在当前阅读会话有效。
 - **整理世界**使用单独的 `world_delta` 协议。手动与随读都只处理授权的新增片段，附上[可见名册](#long-roster)。读者主动重做时另选范围。
 - **输出方式**由[接口实测](#long-probe)决定。优先使用原生工具。工具不可用或同题对照显示受约束输出更稳，且该端点确实支持严格 JSON Schema 时，可改走后者。两条路径使用同一份字段定义、同一套本机校验和同一种入库结果。两者都不可用时，在确认前明确标为「摘录原句」。自由文字不生成正式关系。
 
-`community/modelProtocol.mjs` 的 `requestBody` 目前支持工具参数。P8 从 `readingStudy.js` 经 `providerClient.js` 将所选响应约束传给它，分开记录工具与严格 Schema 能力。以[结构化输出与 JSON 模式的区别](https://developers.openai.com/api/docs/guides/structured-outputs)核对实际端点。[DeepSeek JSON Output](https://api-docs.deepseek.com/zh-cn/guides/json_mode/) 的 `json_object` 只要求合法 JSON，不能据此推断支持严格字段约束。工具参数和受约束响应均须完整结束且只有一个结果。拒答、截断、结构不合或网关忽略约束时，保留本机线索和本次用量，标明本次未整理。更换方式或改做摘录由读者重新确认，不自动补发。
+`community/modelProtocol.mjs` 的 `requestBody` 接收工具或严格响应格式。由 `readingStudy.js` 经 `providerClient.js` 将所选响应约束传给它，分开记录工具与严格 Schema 能力。以[结构化输出与 JSON 模式的区别](https://developers.openai.com/api/docs/guides/structured-outputs)核对实际端点。[DeepSeek JSON Output](https://api-docs.deepseek.com/zh-cn/guides/json_mode/) 的 `json_object` 只要求合法 JSON，不能据此推断支持严格字段约束。工具参数和受约束响应均须完整结束且只有一个结果。拒答、截断、结构不合或网关忽略约束时，保留本机线索和本次用量，标明本次未整理。更换方式或改做摘录由读者重新确认，不自动补发。
 
 | 来源 | 可以呈现 | 允许进入哪里 |
 | --- | --- | --- |
@@ -817,7 +819,7 @@ OpenAI 在 2026 年 12 月 18 日的[工程文章](https://openai.com/index/how-
 
 ### 30.2　从一张车票开始验协议
 
-下例为拟议回执。`R1` 来自第 8 章，`R2` 来自第 42 章。只有两段都在本次确认范围时才可同时出现。两条动作要能各自找到自己的原文。
+下例符合 `world_delta` v1。每个字段都要提供，未使用的字符串填空串。`R1` 来自第 8 章，`R2` 来自第 42 章。只有两段都在本次确认范围时才可同时出现。两条动作要能各自找到自己的原文。
 
 ```json
 {
@@ -826,8 +828,8 @@ OpenAI 在 2026 年 12 月 18 日的[工程文章](https://openai.com/index/how-
     { "id": "E2", "ref": "R2", "quote": "沈砚和林晚约好，明天一起去北桥换票。" }
   ],
   "changes": [
-    { "kind": "relation", "subject": "林晚", "action": "委托保管", "object": "沈砚", "item": "八号票", "basis": ["E1"] },
-    { "kind": "event", "subject": "沈砚", "action": "约定换票", "object": "林晚", "place": "北桥", "status": "约定", "basis": ["E2"] }
+    { "kind": "relation", "subject": "林晚", "subjectRef": "", "action": "委托保管", "object": "沈砚", "objectRef": "", "item": "八号票", "place": "", "status": "明示", "basis": ["E1"] },
+    { "kind": "event", "subject": "沈砚", "subjectRef": "", "action": "约定换票", "object": "林晚", "objectRef": "", "item": "", "place": "北桥", "status": "约定", "basis": ["E2"] }
   ]
 }
 ```
@@ -843,16 +845,16 @@ OpenAI 在 2026 年 12 月 18 日的[工程文章](https://openai.com/index/how-
 
 ### 30.3　归并、修正与撤销
 
-**拟议数据约定。** 在 `src/platform/storage/readingFiles.js` 的 `study` 事务中，沿用 `[book+owner]` 联合主键扩展整理结果。原有 `notes` 缺少结构化字段时仍按原句展示。书籍与解码版本从现有书目取得，`R1`、`E1`、`K1` 只在本次请求有效。落盘时换成本书的原句位置和对象引用，并保留归并所用的别名依据。
+**数据约定。** 在 `src/platform/storage/readingFiles.js` 的 `study` 事务中，沿用 `studies` 的 `[book, owner]` 联合主键扩展整理结果。原有 `notes` 缺少结构化字段时仍按原句展示。书籍与解码版本从现有书目取得，`R1`、`E1`、`K1` 只在本次请求有效。落盘时换成本书的原句位置和对象引用，并保留归并所用的别名依据。
 
-| 信息 | 建议字段 | 使用方式 |
+| 信息 | 存储字段 | 使用方式 |
 | --- | --- | --- |
-| 谁、做了什么 | `kind`、`subject`、`action`、`object`、按需记 `subjectRef`、`objectRef`、`item`、`place`、`status` | 指向书内对象或有定位的原词。保留谁把票交给谁的方向。同名未确定时不合并 |
-| 依据 | `sources[]`，每项含 `from`、`to` 和原词 | 使用换行规范化后的 UTF-16 位置。逐项回读原句，旧版文字不符时撤下相关结论 |
-| 两种时间 | `occurredAt`、`revealed` | 前者可缺，表示故事中何时发生。后者表示读者最早能知道的正文位置，至少覆盖所有所依赖的材料。默认按揭露顺序看 |
+| 谁、做了什么 | `kind`、`subject`、`action`、`object`、`item`、`place`、`status`、`via` | 人名保留原词与施受方向。名册编号 `subjectRef`、`objectRef` 只在当次有效。入库前换成称呼、已确认名称及依据 |
+| 依据 | `sources[]`，每项含 `offset`、`end` 与 `quote` | 使用换行规范化后的 UTF-16 位置。逐项回读原句，文字不符时撤下相关结论 |
+| 揭晓位置 | `revealed` | 采用本次材料的末尾位置，回看时还要检查所有原句和名册依据。故事内的时间只保留在原文中 |
 | 更正与变化 | `id`、`supersedes`、`origin` | 新得知的变化指向前一条，读者更正优先。更早的阅读位置仍能看到当时的说法 |
 
-**落盘顺序。** `readingStudy.js` 的 `settle` 目前收到有效摘句就会把该批材料加入 `done`。保留原覆盖记录，另记结构化整理的版本与已处理区间。旧摘句不标成新世界已整理，也不自动补发旧章节。重做由读者选择。只为协议完整、材料未变且通过校验的范围更新进度。部分无效时保留合格条目，未确认的区间允许手动重做。区分「核对过，没有新变化」和「提取失败」。手动和随读共用一份处理记录，相同回执只入账一次，不重复创建关系。
+**落盘顺序。** `readingStudy.js` 的 `settle` 分别维护摘句进度和 `world.done`。只给通过本轮协议及原句核对的材料追加已处理区间。旧摘句仍能查，重做由读者选择。`worldRecords.js` 按动作、参与者与出处去重。需要核对的区间可以重做，截断和拒答不写入进度。
 
 **纠正一次，下次仍有效。** 同名只作查找线索。有直接说明或多句相互印证时才建议合并「访客」与「陆师傅」。点开依据再选「合并」或「分开」。若还要并入林松年，需另有可见依据。读者可撤销一次合并，保留每个原词的出场记录。人工决定只影响可见时间内的相关对象。默认按原词查找，别名被拒后不反复弹出。问答正文和模型推测不参与下一轮的事实检索。
 
@@ -911,7 +913,7 @@ OpenAI 在 2026 年 12 月 18 日的[工程文章](https://openai.com/index/how-
 | 切换身份、地址或协议 | 切号清空当前内存，隔离其他身份。新目标须重新填入密钥，保存新目标后移除旧绑定。切回旧地址不得找回旧密钥 |
 | 不支持持久化、配额不足或清除站点数据 | 提示未保存或需要重填。写入失败保留原设置并提示重试，不写明文。删除失败明确告知尚未清除 |
 
-**实现边界。** `useWritingModels.js` 当前只在密钥值改变时调用 `changeKey`，需同时识别保存方式的变化。沿用 `src/platform/network/personalProvider.js` 的 `slot(scope, p)`，将身份、连接 ID、协议、最终请求地址和格式版本绑定到凭证。使用 [Web Crypto](https://www.w3.org/TR/webcrypto/) 生成不可导出的 AES-GCM 密钥，保存在独立 IndexedDB 记录中。每次写入使用新的 [96 位随机向量](https://developer.mozilla.org/en-US/docs/Web/API/AesGcmParams)，以绑定信息作附加认证数据。加密密钥、向量与密文一并写入或移除。模型目录和 `localStorage` 不放 API 密钥。
+**实现边界。** `useWritingModels.js` 在密钥或保存方式改变时更新凭证。沿用 `src/platform/network/personalProvider.js` 的 `slot(scope, p)`，将身份、连接 ID、协议、最终请求地址和格式版本绑定到凭证。使用 [Web Crypto](https://www.w3.org/TR/webcrypto/) 生成不可导出的 AES-GCM 密钥，保存在独立 IndexedDB 记录中。每次写入使用新的 [96 位随机向量](https://developer.mozilla.org/en-US/docs/Web/API/AesGcmParams)，以绑定信息作附加认证数据。加密密钥、向量与密文一并写入或移除。模型目录和 `localStorage` 不放 API 密钥。
 
 **信任范围。** 按 [OWASP 的浏览器存储说明](https://cheatsheetseries.owasp.org/cheatsheets/HTML5_Security_Cheat_Sheet.html)，不可导出仍允许同源脚本使用密钥。能操作当前浏览器的人和被注入的脚本都可能借用额度。密钥只用于主动请求或本次运行已授权的任务，直接送往所选供应商。不得进入 Pinix 服务端、同步、诊断、备份、日志或推荐。
 
@@ -1012,3 +1014,18 @@ OpenAI 在 2026 年 12 月 18 日的[工程文章](https://openai.com/index/how-
 **暂停条件。** 未读内容参与提示或外发、撤回后继续调用、未经确认写入私稿或合并身份、凭证泄漏、升级丢失书签或原稿时，先停用受影响的入口，保留离线阅读与本机查词。核对失败样本和受影响范围后再继续。
 
 **验证落点。** 沿用移动仓 `community/scripts/offlineReading.mjs`、`offlineWriting.mjs` 和 `verify.mjs` 的现有旅程。固定回执验协议和权限，真实模型验措辞与判断，真机验输入和触摸。网页与 Android 分别记录 `npm run verify:full`、`VITE_PINIX_USB=true npm run build:mobile` 的结果，APK 安装和真实设备体验单列。每批只交对应的前后画面、失败样例、修复结果和未验证项，不为截图增加一套产品页面。
+
+<a id="long-result"></a>
+
+## 38　Step 0 与 P7 至 P9 交付结果 · 2026-12-26
+
+[本机手机预览](http://127.0.0.1:5182/phone.html#/)　[同稿前后对照](http://127.0.0.1:5184/pinix-long-reading-20261226.pdf)　[实测、局限与 56 次用量](pinix-reading-world-eval-20261226.md)
+
+| 范围 | 交付结果 | 仍待验证 |
+| --- | --- | --- |
+| Step 0 | `3a9b63c` 先腾出 Web 89,458 B、Android 87,218 B。`4f0cc45` 完成功能后各余 37,722 B、49,804 B | 继续按全部脚本记账，Web 已少于 40,000 B |
+| P7 | 31.46 万字长篇只在本机处理。第 51 至 60 章额外复查，38 项从找到 22 项到找到 37 项。615 章压力稿两人对照读块由 43 次降至 0 次 | 真实稿冷查慢约 13 ms。跨题材六章是自写对照，待补三部独立作品 |
+| P8 | 问书、摘句与结构化变化分开。读者能复查每条出处，确认或撤销别名。工具和严格 JSON 共用一套本机校验 | 初版付费整理仅 4/12 完整，均为短片段。整章截断、规则样本不足，保留建议态。收短后的新版提示尚未付费复测 |
+| P9 | 推荐可直接导入 TXT，三列封面标题只出现一次。档案卡、关系图、正文人名提示和可信浏览器免口令保存已接入 | 已做手机视口和 Android 16 模拟器验证。实体机和首次读者体验待验 |
+
+下一次优先对照报告中 S1、S6 两个完整章节，记录能否结束、有效建议数和每条可用建议消耗。P10 至 P13 保留规划，顺序取决于续读与写作的实际试用。

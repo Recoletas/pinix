@@ -5,6 +5,8 @@
 | 来源 | 复用方式 |
 | --- | --- |
 | `idb@7.1.1`、`@pinax/core` 账本 | 复用已有依赖打开本机原库并等待事务提交。`deviceDatabase` 管理版本与回滚，`ledgerPort` 把 Core 用到的点查和范围查询绑定到同一手稿事务。上游许可见 [idb](../public/third-party/idb-LICENSE.txt)。 |
+| `studyEvidence`、`providerTurn`、`modelProtocol`、`worldGraph` | 问书与世界变化共用已读裁剪、请求传输、引文定位与图谱展示。世界变化单独验证 schema，沿用 `studies` 事务记账。 |
+| Web Crypto、`idb`、Capacitor SecureStorage | 浏览器凭证按连接主动选择，在单独的 IndexedDB 库实现，沿用原有连接身份和失效通知。Android 使用原生凭证。 |
 | `bookWorld`、`DeviceShelf` | 沿用 `7f0883e` 的首处原句、已读区间和定位行为。书籍面板在书架主层使用已有的 Sheet，沿用底栏和顶栏的层级。 |
 | `Bookshelf` | 在本机复用书架区分版本时收集的书名集合，过滤试读区。书名不传给推荐接口。 |
 | `worldGraph`、`RelationGraph`、`SourceLines` | 从移动仓 `a597caa` 复用世界的人物图、视野与已读书签，按已验证的引文取局部关系或按原稿位置排列。无新图引擎或模型调用。 |
@@ -63,7 +65,7 @@
 
 ## 随身写作 · 2026-12-23
 
-- 本机书籍导入复用 `@pinax/core/domain/encodingDetector`、`chapterDetector.findChapterMarks`、Dexie、Capacitor Filesystem 和现有阅读排版。只读文件的目录和定位由 `src/services/reading` 管理。保存想法走现有速记事务。
+- 本机书籍导入复用 `@pinax/core/domain/encodingDetector`、`chapterDetector.findChapterMarks`、`idb`、Capacitor Filesystem 和现有阅读排版。只读文件的目录和定位由 `src/services/reading` 管理。保存想法走现有速记事务。
 - 稿件内工具栏和展开对话共用 `useManuscriptTrial`、`useDiscussion` 和 `useTrialSession`。本轮引用快照只留在当前会话。底栏变高时复用 `selectionBand.js` 的行位置测量，只滚动聚焦中的正文，保留原生输入。沿用 Pinax Core 写作回合和原有模型权限。
 - 移动私稿 ZIP 复用依赖树里的 `fflate`、`unzipit`、`crc-32`，直接声明依赖。工作区 ZIP 的文件白名单、架构和哈希检查共用 `inspectWorkspaceEntries`。原工作区工具保留按需加载的 JSZip，未提高移动构建预算。
 - 展开的助手沿用 Vant Popup、Pinax 的 `trapFocusWithin` 和既有 `Trial`、`Discussion` 会话。稿件与助手共用 `usePageViewport`，系统返回沿用 `pinax:mobile-back`。模型授权、计费和稿件事务维持原有归属。
@@ -86,7 +88,7 @@
 
 - 对照 Pinax F 基线 `fd7af06228cc`。从固定的 `@pinax/core 0.52.2-pinix.5` 装配 `createBookService`、`createChapterService`、`createNoteService` 与 `applyChapterPatch`。输入对照包直接使用仓库内 `WritingNotebookEditor.vue`。
 - 沿用 F 版 `src/services/agents/authoring/assistantChangeDiff.js` 使用的 [jsdiff](https://github.com/kpdecker/jsdiff) 9.0.0，使用 `diffArrays` 对齐段落。许可为 BSD-3-Clause，见[随包原文](../public/third-party/jsdiff-LICENSE.txt)。移动端负责编辑前位置、场景和引用归属。
-- 复用 Dexie、Capacitor Filesystem、Vant、`writingManuscriptImport.js`、`inspectWorkspaceBackup`、图片尺寸与备份指纹函数。原生另存由 [Capacitor 本地插件](https://capacitorjs.com/docs/android/custom-code)对接 Android 文档选择器，无新增存储权限。正式包和输入对照包使用不同应用 ID。
+- 复用 `idb`、Capacitor Filesystem、Vant、`writingManuscriptImport.js`、`inspectWorkspaceBackup`、图片尺寸与备份指纹函数。原生另存由 [Capacitor 本地插件](https://capacitorjs.com/docs/android/custom-code)对接 Android 文档选择器，无新增存储权限。正式包和输入对照包使用不同应用 ID。
 
 ## 社区分支 · 2026-12-17
 

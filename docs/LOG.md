@@ -1,5 +1,11 @@
 # Pinax Mobile 日志
 
+## 2026-12-26 · Pinix 长篇阅读与私人世界
+
+[移动仓 `4f0cc45`](plan/pinix-reading-world-plan-20261224.md#long-result) 保留同一对人物的多处原句。问书与整理分别核对引文和变化，读者确认称呼后才带入名册。首页增加首次导书，关系图分开同段与有方向的来往。浏览器可按连接选择记住密钥。
+
+[实测与逐次用量](plan/pinix-reading-world-eval-20261226.md)　两款 Flash 共 56 次、153,309 token，23 次截断。初版整理的 54 个检查项找回 13 项，继续保留建议态。私稿只做本机识别。Web、Android USB、隔离联调与 Android 16 模拟器通过。
+
 ## 2026-12-26 · 移动端存储依赖精简
 
 [Step 0](plan/pinix-reading-world-plan-20261224.md#long-step-zero) 用 `idb` 操作原书库、手稿和 Core 账本，保留离线读写、同事务回滚、旧版互读及九个延迟入口。Web 与 Android USB 全部脚本分别减少 86,254 与 85,439 字节，原预算不变。

@@ -4,12 +4,12 @@ import { isCentral } from './discovery.mjs'
 // manuscript text, a future chapter, or another edition of an author's work.
 const moods = new Map()
 for (const [label, ids] of [
-  ['一物两用', 'classic-pass classic-feast'],
+  ['一物两用', 'ascension classic-pass classic-feast'],
   ['寻踪', 'classic-valley classic-cricket'],
   ['怪客上门', 'hogsmeade-mending horse-at-dawn droid-memory'],
-  ['不可能的物证', 'winter beika-owl baker-street-tea bronze-negative express-ticket liyue-invoice'],
+  ['不可能的物证', 'tomorrow winter beika-owl baker-street-tea bronze-negative express-ticket liyue-invoice'],
   ['迟到的归还', 'hibernation-ticket owl-post garden-key'],
-  ['熟人间的默契', 'conan-birthday shire-shortcut karasuno-gym'],
+  ['熟人间的默契', 'table conan-birthday shire-shortcut karasuno-gym'],
 ]) {
   for (const id of ids.split(' ')) moods.set(id + '-1', label)
 }

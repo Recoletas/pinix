@@ -7,7 +7,9 @@ export {
 } from '@pinax/core/contracts/communityPublication'
 import { archiveAt } from '@pinax/core/contracts/communityPublication'
 import { visiblePictures } from '@pinax/core/contracts/communityPictures'
-import { projectEntities } from './discovery.mjs'
+import { bindings, projectEntities } from './discovery.mjs'
+import { worldGraph } from '../src/services/community/worldGraph.js'
+import { worldComposition } from '../src/services/community/worldComposition.js'
 import { sampleArt, winterBells } from './sampleArt.mjs'
 
 // Intersect actual reading with every applicable cutoff before archiveAt applies
@@ -79,7 +81,30 @@ export function readerArchive(work, seen, link = (id) => id) {
     }
   }
   const comic = sampleComic(work, archive.objects, pictures, link)
-  return { ...archive, map: link(archive.map), pictures, ...(comic && { comic }) }
+  const result = { ...archive, map: link(archive.map), pictures, ...(comic && { comic }) }
+  // A later chapter may have been read while a required person, relation or
+  // plate is still absent. Do not even send its identifier in that window.
+  if (work.opening && (!work.opening.at || seen(work, work.opening.at))) {
+    const { mode, focus } = work.opening
+    const plan = worldComposition({ ...result, opening: { mode, focus } }, null, worldGraph(result))
+    if (plan.focus) result.opening = { mode, focus }
+  }
+  return result
+}
+
+// Author preview and publication use the same simulated reading order.
+export function previewArchive(work, through) {
+  const ids = work.chapters.map((c) => c.id)
+  const finished = new Set(ids.slice(0, ids.indexOf(through) + 1))
+  const seen = (_, chapter) => finished.has(chapter)
+  const entities = bindings(work.connections || {}, work.id || 'preview')
+  return { seen, archive: readerArchive({ ...work, entities }, seen) }
+}
+
+export function openingAvailable(work) {
+  const { at } = work.opening
+  if (at && !work.chapters.some((c) => c.id === at)) return false
+  return !!previewArchive(work, at).archive.opening
 }
 
 // A public plate is eligible only after the chapter and all of its cast

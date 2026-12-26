@@ -121,6 +121,12 @@ export function openText(source, index) {
     return normalize(decode.decode(bytes))
   }
   const locate = (offset) => atOffset(blocks, Math.min(length, offset), 'start')
+  // The same normalized UTF-16 offsets as lines(), including fragments of a long paragraph.
+  async function slice(start, end) {
+    const i = locate(start)
+    const text = await readBlocks(i, locate(end - 1) - i + 1)
+    return text.slice(start - blocks[i].start, end - blocks[i].start)
+  }
   async function lines(i) {
     const { start, partial } = blocks[i]
     const text = await readBlocks(i, 1)
@@ -185,5 +191,5 @@ export function openText(source, index) {
       return hit == null ? null : hit + points[i].before.length
     })
   }
-  return { ...index, locate, lines, search, relocate }
+  return { ...index, locate, lines, slice, search, relocate }
 }

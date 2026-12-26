@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { excerptFrom, splitParagraphs, hasPlate, RIGHTS } from '@pinax/core/contracts/communityPublication'
 import { alignPictures } from '@pinax/core/contracts/communityPictures'
-import { kinds, authorship, modes, roles } from '../content.mjs'
+import { kinds, authorship, modes, roles, openingAvailable } from '../content.mjs'
 import { fandomName, fandomList, fandomKey, isCircleRoot } from '../fandoms.mjs'
 import { participant } from './auth.mjs'
 import { catalog, passage } from './catalog.mjs'
@@ -134,6 +134,7 @@ export const submission = z.strictObject({
   images: z.array(image).max(40).default([]),
   map: asset,
   mapAt: optional,
+  opening: z.strictObject({ mode: z.enum(['地图','关系','纪事','画页']), focus: key, at: optional }).optional(),
   draft: z.uuid().optional(),
   revision: z.int().positive().optional(),
   credit: z.string().trim().max(250).default(''),
@@ -327,6 +328,10 @@ export async function publish(req) {
   const digest = token && createHash('sha256').update(JSON.stringify(input)).digest('hex')
   publicText({ ...body, connections: links })
   validateArchive(body)
+  if (body.opening) {
+    valid(body.kind === 'world' && openingAvailable({ ...body, connections: links }),
+      '开场所选内容在这个阅读进度还不可见，请重新选择。')
+  }
   const root = isCircleRoot({ ...body, world: rootId })
   valid(!existing === !expected, '修订时请提供原版本。')
   valid(root ? !from && !rootId && !body.at : Boolean(rootId) && body.kind !== 'world', '请确认原作世界。')

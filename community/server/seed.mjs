@@ -66,6 +66,7 @@ try {
         setting: item.setting || '',
         credit: item.credit || '',
         mapAt: item.mapAt || '',
+        ...(item.opening && { opening: item.opening }),
         objects: item.objects || [],
         facts: item.facts || [],
         map: item.map || '',

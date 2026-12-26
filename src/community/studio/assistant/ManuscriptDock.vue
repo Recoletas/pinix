@@ -2,6 +2,7 @@
 import { computed, ref, watchEffect } from 'vue'
 import { useDockTurn } from './useDockTurn'
 import DockSheets from './DockSheets.vue'
+import TurnDetails from './TurnDetails.vue'
 import { diffChars } from 'diff'
 import ProposedText from './ProposedText.vue'
 import { modelLabel } from '../public/useWritingModels'
@@ -117,6 +118,8 @@ defineExpose({ fold, goBack, hasWork, busy, panel, applying: trial.applying, rev
       <ProposedText v-if="changes" :parts="changes" />
       <template v-else>{{ reply }}</template>
     </p>
+    <TurnDetails v-if="showResult && !panel && !short && !busy && cited?.lookup" compact overview
+      :lookup="cited.lookup" :session="session" :turn-id="cited.id" />
     <div v-if="busy" class="inline-actions">
       <button aria-label="收起助手" @click="fold"><InkIcon name="caret-down" /></button>
       <span class="spacer" role="status">{{

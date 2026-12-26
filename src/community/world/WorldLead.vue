@@ -35,6 +35,7 @@ defineExpose({ back: () => focus.value?.back(), reset: () => focus.value?.reset(
         <Cover :source="front" loading="eager" />
       </div>
       <div class="title">
+        <small v-if="book.setting && !plan.primary && book.ai !== 'human'" class="place">{{ book.setting }}</small>
         <h2>{{ book.title }}</h2>
         <small>
           <router-link :to="'/profile/' + book.authorId">{{ book.author }}</router-link>
@@ -137,7 +138,7 @@ defineExpose({ back: () => focus.value?.back(), reset: () => focus.value?.reset(
     0 0 12px var(--surface-workbench);
 }
 .opening .art {
-  aspect-ratio: 2.25;
+  aspect-ratio: 1.83;
   overflow: hidden;
   border-radius: 7px;
   margin-bottom: 18px;
@@ -153,6 +154,15 @@ defineExpose({ back: () => focus.value?.back(), reset: () => focus.value?.reset(
   text-wrap: pretty;
   margin-top: 6px;
   font-size: 13px;
+}
+.frontispiece small.place {
+  margin: 0 0 4px;
+  color: var(--text-secondary);
+  letter-spacing: 0.055em;
+}
+.portrait:has(img[data-print='table.webp']) h2 {
+  max-width: 4.5em;
+  text-wrap: wrap;
 }
 .frontispiece small span {
   display: inline-block;

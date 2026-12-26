@@ -361,6 +361,14 @@ export async function verifyRelease({ base, api, owner, writer }) {
     assert.equal(await preview.evaluate((e) => e.previousElementSibling.innerText.trim()), '“有人来过。”')
     await page.locator('.atlas-pin').filter({ hasText: '南渡口' }).waitFor()
     await page.locator('.connections .vertex').filter({ hasText: '叶舟' }).waitFor()
+    await label('选择世界开场').click()
+    await click('地图 · 南渡口')
+    await label('模拟阅读进度').click()
+    await click('第一次打开')
+    assert.equal(await page.locator('.atlas-pin').count(), 0)
+    await label('模拟阅读进度').click()
+    await click('读完 · 灯下')
+    await page.locator('.atlas-pin[aria-pressed="true"]').filter({ hasText: '南渡口' }).waitFor()
     await shot('phone-proof')
     assert.equal(requests.length, 0)
     await page.route(
@@ -382,6 +390,9 @@ export async function verifyRelease({ base, api, owner, writer }) {
       /未选中的序言|最后一页的谜底|私下记的一笔|作者私注|editorDocument|sourceKey|nodeId|revision|local-/u,
     )
     const [posted] = (await api(writer, 'published')).worlds
+    assert.equal(sent.opening.at, sent.chapters[0].id)
+    await api(writer, 'publish', { ...sent, opening: { ...sent.opening, at: '' } }, 422)
+    assert.equal((await api(owner, 'archive/' + posted.id)).opening, undefined)
     assert.equal((await api(writer, 'published')).worlds.filter((w) => w.title === sent.title).length, 1)
     assert.equal(requests.filter((r) => r.url().endsWith('/images')).length, 2)
     await api(writer, 'publish', { ...sent, title: '同一回执的另一份内容' }, 409)
@@ -397,6 +408,7 @@ export async function verifyRelease({ base, api, owner, writer }) {
     const unlocked = await api(owner, 'read/' + posted.id)
     const readMap = await api(owner, 'archive/' + posted.id + '?version=' + posted.version + '&chapter=' + sent.chapters[0].id)
     const harbour = readMap.objects.find(o => o.name === '南渡口')
+    assert.deepEqual(readMap.opening, { mode: '地图', focus: harbour.id })
     assert(readMap.map && Number.isFinite(harbour.x) && Number.isFinite(harbour.y))
     assert.deepEqual(harbour.related,[readMap.objects.find(o => o.name === '叶舟').id])
     assert.equal(unlocked.media[0].caption, '第一盏灯')
@@ -419,6 +431,7 @@ export async function verifyRelease({ base, api, owner, writer }) {
     await click('确认发布新版')
     await wait('发布成功')
     assert.deepEqual(requests.at(-1).postDataJSON().tagAt, sent.tagAt)
+    assert.deepEqual(requests.at(-1).postDataJSON().opening, sent.opening)
     assert.equal((await api(null, 'read/' + posted.id)).paragraphs.join('\n'), revision)
     assert.equal(
       (await api(null, 'read/' + posted.id + '?version=' + posted.version)).paragraphs.join('\n'),

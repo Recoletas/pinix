@@ -1,5 +1,9 @@
 # Pinax Mobile 日志
 
+## 2026-12-26 · 对读同一栋楼的两种叫法
+
+- 「世界」可选本机书。读过的片段可以查原句、整理称呼和回读。写作助手按本轮查书出处做对读。作者可指定世界开场。三篇新稿进入选读，保留旧链接、进度与内容偏好。[同书复查](plan/pinix-reading-world-plan-20261224.md#private-reading-result)
+
 ## 2026-12-26 · 从世界回到原句
 
 - [世界首页](plan/pinix-reading-world-plan-20261224.md#world-composition-result)随阅读范围选择地图、关系、纪事或画页。地点、人物和漫画格可连续回读，返回保留视野。修正试读样章中有关寄信人的过度推断，补齐第二章的三处出处。[复测记录](community-development.md#composition-checks)

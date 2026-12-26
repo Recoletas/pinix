@@ -66,6 +66,7 @@ export function beginEdition(book, current, prior) {
     ai: prior?.ai || 'human',
     fandoms: prior?.fandoms || [],
     connections: prior?.connections,
+    opening: prior?.opening,
     policy: prior?.policy || { ...publicPolicy },
     credit: prior?.credit || '',
     tags: prior?.tags.join('，') || '',
@@ -145,6 +146,7 @@ export function releasePreview(form, chosen, prior) {
         }
       : {}),
     ...publicConnections(form.connections, chapters, objects, form.fandoms),
+    ...(form.opening && { opening: form.opening }),
     ai: form.ai,
     complete: form.complete,
     policy: { ...form.policy },

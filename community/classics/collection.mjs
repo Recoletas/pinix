@@ -1,39 +1,15 @@
-import { pictureAnchor } from '@pinax/core/contracts/communityPictures'
 import { sampleArt } from '../sampleArt.mjs'
-import { samplePolicy, citation } from '../sample.mjs'
+import { illustratedEdition } from '../illustratedEdition.mjs'
 import { sections } from './texts.mjs'
 
-// A location in the collated edition is always a unique passage in one named section.
-// A hidden section never supplies prose, even for a point already on the map.
-function edition({ key, parts, book, source, art, image, archive, facts, ...work }) {
-  const chapters = parts.map(([id, title], i) => ({
-    id, title, body: sections[key][i].join('\n'),
-  }))
-  const locate = (index, words) => citation(chapters[index], words)
-  const [caption, width, height] = art
-  const [index, words, links] = image
-  const { chapter, paragraph: after } = locate(index, words)
-  const objects = archive.map(([kind, id, name, text, section, phrase, extra]) => ({
-    kind, id, name, text, at: section < 0 ? '' : chapters[section].id,
-    citation: locate(Math.max(0, section), phrase), ...extra,
-  }))
-  const id = work.id
-  return {
-    ...work, version: id + '-1', world: id, worldTitle: work.title, kind: 'world',
-    authorId: 'sample-' + id, ai: 'human', sample: true, mode: 'free', complete: true,
-    facts: facts.map(({ cite, ...fact }) => ({
-      ...fact,
-      paragraph: locate(chapters.findIndex(c => c.id === fact.at), cite).paragraph,
-    })),
-    parent: null, chapters, objects, characters: objects.filter(o => o.kind === 'person').map(o => o.id),
-    policy: { ...samplePolicy, tavern: false }, words: chapters.reduce((sum, c) => sum + c.body.length, 0),
-    cover: sampleArt[key],
-    credit: book + '。' + source + '。' + caption + '（公有领域）。',
-    images: [{
-      id: sampleArt[key], placement: id + '-art', chapter, after, links, width, height, caption,
-      anchor: pictureAnchor(sections[key][index], after),
-    }],
-  }
+function edition({ book, source, ...work }) {
+  return illustratedEdition({
+    ...work,
+    lines: sections[work.key],
+    authorId: 'sample-' + work.id,
+    ai: 'human',
+    credit: book + '。' + source + '。' + work.art[0] + '（公有领域）。',
+  })
 }
 
 const snow = edition({

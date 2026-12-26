@@ -164,7 +164,7 @@ defineExpose({
         :book="book"
         :archive="archive"
         :filter="home.ids.画页"
-        :featured="moment?.picture?.placement || ''"
+        :featured="plan.picture?.placement || moment?.picture?.placement || ''"
         @origin="origin"
         @pick="follow"
         @map="follow"

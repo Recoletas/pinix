@@ -655,7 +655,26 @@ async function classicReading(api, guest) {
   const pool = arrangeIssue(initial.feed)
   const pass = pool.find(w => w.id === root)
   assert(pass?.chapters.length === 3)
-  assert(!pool.some(w => w.sample && w.ai === 'generated'))
+  const premieres = ['tomorrow', 'ascension', 'table']
+  assert.deepEqual(pool.filter(w => w.sample && w.ai === 'generated').map(w => w.id), premieres)
+  const firstIssue = pool.find(w => w.id === 'tomorrow')
+  assert.equal(firstIssue.chapters.length, 3)
+  const checked = {}
+  for (const chapter of ['rain', 'door', 'fare']) {
+    const part = await api(guest, 'read/tomorrow?chapter=' + chapter)
+    if (chapter === 'rain') assert.equal(part.paragraphs[0], firstIssue.excerpt)
+    await api(guest, 'progress', finish(firstIssue, chapter))
+    checked[readKey(firstIssue,chapter)] = 1
+    for (const { worlds } of [await api(guest, 'home'), sampler(checked)]) {
+      const view = worlds.tomorrow
+      assert.equal(view.opening?.focus, chapter === 'rain' ? undefined : 'shen')
+      const guestName = view.objects.find(o => o.id === 'guest')?.name
+      assert.equal(guestName, { door:'访客', fare:'林松年' }[chapter])
+      if (chapter !== 'fare') assert.doesNotMatch(JSON.stringify(view), /林松年|陆师傅/)
+    }
+  }
+  const revisit = await api(guest, 'archive/tomorrow?version=tomorrow-1&chapter=door&include=works')
+  assert.doesNotMatch(JSON.stringify(revisit), /林松年|陆师傅/)
   assert.doesNotMatch(JSON.stringify(initial.worlds[root]),/李小二|陆虞候|拨将过来|看见一所古庙/)
   assert.notEqual(turnIssue(pool,0,4)[0].id,turnIssue(pool,1,4)[0].id)
   for (const first of [initial, sampler({})]) {

@@ -1,9 +1,9 @@
 <script setup>
 import { computed, defineAsyncComponent, ref } from 'vue'
-import { bindings } from '../../../../community/discovery.mjs'
 import { worldGraph } from '../../../services/community/worldGraph'
+import { worldComposition } from '../../../services/community/worldComposition'
 import RelationGraph from '../../world/public/RelationGraph.vue'
-import { readerArchive, authorship, roles, policyLabels } from '../../../../community/content.mjs'
+import { previewArchive, authorship, roles, policyLabels } from '../../../../community/content.mjs'
 import { splitParagraphs } from '@pinax/core/contracts/communityPublication'
 import { visiblePictures } from '@pinax/core/contracts/communityPictures'
 import ConnectionChoice from './ConnectionChoice.vue'
@@ -13,6 +13,7 @@ import { changes } from '../../../services/writing/chapterPublication'
 import { countWritingText } from '../../../../shared/writingTextMetrics'
 const Atlas = defineAsyncComponent(() => import('../../world/public/Atlas.vue'))
 const props = defineProps({ edition: Object, prior: Object, urls: Object, author: String })
+const emit = defineEmits(['opening'])
 const diff = computed(() => (props.prior ? changes(props.prior, props.edition) : []))
 const rights = computed(() =>
   Object.keys(policyLabels)
@@ -22,7 +23,7 @@ const rights = computed(() =>
 function when(id) {
   return id ? '读完《' + props.edition.chapters.find((c) => c.id === id)?.title + '》后' : '发布即公开'
 }
-const readThrough = ref('')
+const readThrough = ref(props.edition.opening?.at || '')
 const schedule = computed(() => ({
   '': '第一次打开',
   ...Object.fromEntries(props.edition.chapters.map((c) => [c.id, '读完 · ' + c.title])),
@@ -37,9 +38,7 @@ function reveal(id) {
 const simulation = computed(() => {
   const work = props.edition
   const ids = work.chapters.map((c) => c.id)
-  const finished = new Set(ids.slice(0, ids.indexOf(readThrough.value) + 1))
-  const seen = (_, chapter) => finished.has(chapter)
-  const archive = readerArchive({ ...work, entities: bindings(work.connections || {}, work.id || 'preview') }, seen)
+  const { archive, seen } = previewArchive(work, readThrough.value)
   const { objects } = archive
   const slots = new Map()
   for (const id of new Set(work.images.map((p) => p.chapter || ids[0]))) {
@@ -49,7 +48,26 @@ const simulation = computed(() => {
       slots.get(key).push(pic)
     }
   }
-  return { slots, archive, graph: worldGraph(archive) }
+  const graph = worldGraph(archive)
+  const { targets, focus } = worldComposition(archive, null, graph)
+  const choices = { '': '随阅读自动选择' }
+  for (const [mode, items] of Object.entries(targets)) {
+    for (const [i, item] of items.entries()) {
+      choices[mode + '/' + (item.placement || item.id)] =
+        mode + ' · ' + (item.name || item.caption || '插图 ' + (i + 1))
+    }
+  }
+  return { slots, archive, graph, choices, focus, opening: archive.opening }
+})
+const opening = computed({
+  get() {
+    const choice = simulation.value.opening
+    return choice ? choice.mode + '/' + choice.focus : ''
+  },
+  set(key) {
+    const [mode, focus] = key.split('/')
+    emit('opening', key ? { mode, focus, at: readThrough.value } : undefined)
+  },
 })
 function disclosure(pic) {
   if (!pic.conceal) return when(pic.at)
@@ -89,9 +107,25 @@ function disclosure(pic) {
         <small>读者所见</small>
         <ConnectionChoice v-model="readThrough" label="模拟阅读进度" :items="schedule" />
       </div>
-      <Atlas v-if="simulation.archive.map" :archive="simulation.archive" :local-url="urls[edition.map]"
-        :drawing="edition.map" @select="reveal" />
-      <RelationGraph v-if="simulation.graph" :graph="simulation.graph" @pick="reveal" />
+      <div v-if="Object.keys(simulation.choices).length > 1" class="row">
+        <small>世界开场</small>
+        <ConnectionChoice v-model="opening" label="选择世界开场" :items="simulation.choices" />
+      </div>
+      <div v-if="edition.opening" class="row">
+        <small>{{ when(edition.opening.at) }} · {{ opening ? '按所选视图打开' : '当前进度仍自动选择' }}</small>
+        <button v-if="!opening" @click="opening = ''">取消指定</button>
+      </div>
+      <Atlas v-if="simulation.archive.map && (!opening || simulation.opening.mode === '地图')"
+        :archive="simulation.archive" :local-url="urls[edition.map]"
+        :drawing="edition.map" :focus="simulation.focus?.id" @select="reveal" />
+      <RelationGraph v-if="simulation.graph && (!opening || simulation.opening.mode === '关系')"
+        :key="opening" :initial="simulation.focus?.id" :graph="simulation.graph" @pick="reveal" />
+      <template v-if="simulation.opening?.mode === '纪事'">
+        <h3>{{ simulation.focus.name }}</h3><p>{{ simulation.focus.text }}</p>
+      </template>
+      <figure v-if="simulation.opening?.mode === '画页'">
+        <img :src="urls[simulation.focus.url]" :alt="simulation.focus.caption || '开场插图'" />
+      </figure>
       <details v-for="c in edition.chapters" :key="c.id" class="chapter-sample">
         <summary>
           {{ c.title }}<small>{{ countWritingText(c.body).toLocaleString() }} 字</small>

@@ -23,6 +23,7 @@ export function useBookWindow(book, text, problem) {
   const pages = shallowRef([])
   const position = shallowRef()
   const loading = ref(false)
+  const peeking = ref(false)
   const chapter = computed(() => chapterAt(text.value?.chapters || [], position.value?.offset || 0))
   let epoch = 0,
     scheduled = 0,
@@ -67,10 +68,16 @@ export function useBookWindow(book, text, problem) {
     const range = selected.getRangeAt(0)
     const from = elementAt(range.startContainer)
     if (!from || !plane.value?.contains(from) || !plane.value.contains(range.endContainer)) return
-    const quote = selected.toString().trim()
+    const to = elementAt(range.endContainer)
+    if (!to) return
+    const raw = selected.toString()
+    const quote = raw.trim()
     if (!quote) return
     return {
-      offset: Number(from.dataset.offset) + (range.startContainer.nodeType === 3 ? range.startOffset : 0),
+      offset: Number(from.dataset.offset) + (range.startContainer.nodeType === 3 ? range.startOffset :
+        range.startOffset ? from.textContent.length : 0) + raw.length - raw.trimStart().length,
+      end: Number(to.dataset.offset) + (range.endContainer.nodeType === 3 ? range.endOffset :
+        range.endOffset ? to.textContent.length : 0) - (raw.length - raw.trimEnd().length),
       quote,
     }
   }
@@ -83,11 +90,10 @@ export function useBookWindow(book, text, problem) {
       view.scrollTop = 0
       return
     }
-    const start = offset - row.before.length
     // A paragraph can span dozens of screens. Locate the exact line using
     // a collapsed DOM range, rather than multiplying by a previous percentage.
     const el = Array.from(view.querySelectorAll('[data-offset]')).findLast(
-      (p) => Number(p.dataset.offset) <= start,
+      (p) => Number(p.dataset.offset) <= offset,
     )
     if (!el) return
     let y = el.getBoundingClientRect().top
@@ -109,10 +115,10 @@ export function useBookWindow(book, text, problem) {
     clearTimeout(saving)
     if (!dirty || !book.value || !position.value) return pending
     dirty = false
-    const id = book.value.id
+    const { id, version } = book.value
     const change = { position: position.value, opened: Date.now() }
     pending = pending
-      .then(() => deviceShelf.change(id, change))
+      .then(() => deviceShelf.change(id, change, version))
       .catch((e) => {
         dirty = true
         problem.value = '阅读位置没有保存。' + e.message
@@ -123,11 +129,13 @@ export function useBookWindow(book, text, problem) {
     const anchor = point(offset)
     if (!anchor) return
     position.value = anchor
+    if (peeking.value) return
     dirty = true
     clearTimeout(saving)
     saving = setTimeout(save, 260)
   }
-  async function jump(target = 0) {
+  async function jump(target = 0, preview = false) {
+    if (preview) await save()
     const request = ++epoch
     const offset = Math.max(0, Math.min(text.value.length - 1, target))
     const index = text.value.locate(offset)
@@ -140,6 +148,7 @@ export function useBookWindow(book, text, problem) {
       await nextTick()
       if (request !== epoch || !plane.value) return
       width = plane.value.clientWidth
+      peeking.value = preview
       align(offset)
       record(offset)
       // A deliberate jump must survive closing the app straight from the
@@ -212,7 +221,7 @@ export function useBookWindow(book, text, problem) {
     document.addEventListener('visibilitychange', hide)
     window.addEventListener('pagehide', save)
   })
-  onBeforeRouteLeave(save)
+  onBeforeRouteLeave(async () => { await save() })
   onBeforeUnmount(() => {
     epoch++
     observer?.disconnect()
@@ -222,5 +231,5 @@ export function useBookWindow(book, text, problem) {
     cancelAnimationFrame(scheduled)
     void save()
   })
-  return { plane, rows, chapter, position, loading, scroll, reflow, jump, save, selection }
+  return { plane, rows, chapter, position, loading, scroll, reflow, jump, save, selection, peeking }
 }

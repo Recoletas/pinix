@@ -5,6 +5,9 @@ import Cover from './Cover.vue'
 const props = defineProps({ title: String, source: String })
 // Only the unlettered sample illustrations need jacket typography.
 const jackets = {
+  [sampleArt.tomorrow]: ['ticket', 5],
+  [sampleArt.ascension]: ['scale', 4],
+  [sampleArt.table]: ['shop', 4],
   [sampleArt.rivers]: ['scroll snow', 3],
   [sampleArt.heroes]: ['scroll ink', 5],
   [sampleArt.spring]: ['scroll peach', 4],
@@ -158,6 +161,39 @@ function binding() {
 img + .lettering,
 .lettering span {
   display: block;
+}
+.lettering.ticket,
+.lettering.scale,
+.lettering.shop {
+  inset: auto 0 0;
+  padding: 18% 4% 10%;
+  font-size: 16cqw;
+  line-height: 1.18;
+  text-shadow: 0 1px 3px #1019258c;
+  background: linear-gradient(transparent, #101925aa);
+}
+.lettering.ticket {
+  padding-bottom: 16%;
+  color: #fff2cb;
+}
+.lettering.scale {
+  padding-bottom: 7%;
+  font-size: 18cqw;
+}
+.scale span + span {
+  font-size: 0.83em;
+  letter-spacing: 0.31em;
+  padding-left: 0.31em;
+}
+.lettering.shop {
+  text-align: left;
+  padding: 12% 9%;
+  font-size: 17cqw;
+  background: linear-gradient(transparent, #240e06bf);
+}
+.shop span + span {
+  margin-left: 24%;
+  color: #ffdc9d;
 }
 .jacket:has(.clock) img {
   object-position: 26% center;

@@ -1,6 +1,7 @@
 <script setup>
 import { computed, nextTick, onMounted, ref, shallowRef } from 'vue'
 import { temporary } from '../shell/runtime/scope'
+import { devicePath, deviceShelf } from '../../services/reading/deviceBooks'
 import { selection, inCatalogue, lastRead, follows } from '../reading/public/readingChannels'
 import { matchesFandom } from '../../../community/fandoms.mjs'
 import { directory } from './public/fandomDirectory'
@@ -17,6 +18,7 @@ const props = defineProps({
 })
 const emit = defineEmits(['choose', 'private', 'circle'])
 const mine = shallowRef([]),
+  local = shallowRef([]),
   error = ref(''),
   naming = ref(false),
   busy = ref(false),
@@ -24,6 +26,7 @@ const mine = shallowRef([]),
 onMounted(async () => {
   if (temporary.value) return
   try {
+    local.value = (await deviceShelf.list()).filter((b) => b.ranges?.length).sort((a, b) => b.opened - a.opened)
     const { library } = await import('../../services/writing/privateLibrary')
     mine.value = (await library.list()).filter((h) => h.kind === 'book')
   } catch (e) {
@@ -63,6 +66,7 @@ const query = ref('')
 const term = computed(() => query.value.trim().toLowerCase())
 const matches = (text) => text.toLowerCase().includes(term.value)
 const own = computed(() => mine.value.filter((h) => matches(h.title)))
+const reading = computed(() => local.value.filter((h) => matches(h.title)))
 const circles = computed(() =>
   directory.value.filter(
     (c) =>
@@ -98,7 +102,11 @@ const results = computed(() => props.books.filter(w => {
         </label>
         <button v-if="!temporary" class="new" @click="createWorld"><InkIcon name="plus" />新建世界</button>
       </template>
-      <div v-if="own.length || circles.length" class="groups">
+      <div v-if="reading.length || own.length || circles.length" class="groups">
+        <router-link v-for="item in reading" :key="item.id" class="choice"
+          :to="{ path: devicePath(item.id), state: { bookWorld: true } }">
+          <InkIcon name="book-open" /><strong class="spacer">{{ item.title }}</strong><small>本机</small>
+        </router-link>
         <button v-for="item in own" :key="item.id" class="choice" @click="$emit('private', item.id)">
           <InkIcon name="lock-key" /><strong class="spacer">{{ item.title }}</strong>
           <InkIcon v-if="privateId === item.id" name="check" />
@@ -122,7 +130,7 @@ const results = computed(() => props.books.filter(w => {
           <InkIcon v-if="w.id === selected" name="check" />
         </button>
       </template>
-      <p v-if="query && !results.length && !circles.length && !own.length" class="muted">
+      <p v-if="query && !results.length && !circles.length && !own.length && !reading.length" class="muted">
         没有匹配的作品或主题。
       </p>
     </template>

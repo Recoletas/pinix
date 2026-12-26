@@ -1,5 +1,9 @@
 # Pinix 计划
 
+## 本机阅读与随文助手 · 2026-12-26
+
+[同书复查](plan/pinix-reading-world-plan-20261224.md#private-reading-result)　[验收路径](community-development.md#private-checks)　已接入当代选读、私人书已读区间、按原句对读和作者开场。下一步先把连接保存与模型切换分开，再接按书确认的整理。
+
 ## 世界与手机读写 · 2026-12-26
 
 [世界自动构图](plan/pinix-reading-world-plan-20261224.md#world-composition)　已验证公开作品与离线试读按进度选取地图、关系、纪事或画页。下一步从无图 TXT 的已读原句进入同一条查证路径。作者指定开场和按需整理专题分别验证发布权限与模型用量。[手机实屏](screenshots/pinix-world-composition-20261226.pdf)

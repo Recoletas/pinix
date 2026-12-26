@@ -2,10 +2,10 @@
 import InkIcon from '../../shell/ui/InkIcon.vue'
 import { computed, ref, shallowRef, onMounted, onBeforeUnmount, watch } from 'vue'
 import { useRoute, useRouter, onBeforeRouteLeave } from 'vue-router'
-import { authorship, policyLabels } from '../../../../community/content.mjs'
+import { authorship, policyLabels, openingAvailable } from '../../../../community/content.mjs'
 import { api, refresh } from '../../shell/runtime/session'
 import { me, preview, server, temporary } from '../../shell/runtime/scope'
-import { ui, back } from '../../shell/runtime/navigation'
+import { ui, back, notice } from '../../shell/runtime/navigation'
 import {
   bookChoices,
   beginEdition,
@@ -120,9 +120,19 @@ function inspect() {
     const selected = await selectedChapters(book.value, form.value.chapters)
     const snapshot = releasePreview(form.value, selected, prior.value)
     checkAssets(snapshot)
+    if (snapshot.opening && !openingAvailable(snapshot)) {
+      delete snapshot.opening
+      form.value.opening = null
+      notice('原来的开场已不可见，改为随阅读自动选择')
+    }
     proof.value = { ...snapshot, publicationId: crypto.randomUUID() }
     top()
   })
+}
+function setOpening(opening) {
+  if (busy.value) return
+  form.value.opening = opening
+  proof.value = { ...proof.value, opening, publicationId: crypto.randomUUID() }
 }
 function publish() {
   run(async () => {
@@ -166,6 +176,7 @@ function previous() {
       :prior="prior"
       :urls="urls"
       :author="me?.name"
+      @opening="setOpening"
       class="section"
     />
     <section v-else-if="form" class="section stack">

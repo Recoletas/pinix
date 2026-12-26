@@ -1,13 +1,18 @@
-import { computed, ref, shallowRef, watch, onScopeDispose } from 'vue'
+import { computed, reactive, ref, shallowRef, watch, onScopeDispose } from 'vue'
 import { showConfirmDialog } from 'vant'
 import { library } from '../../../services/writing/privateLibrary'
 import { followUp } from '../../../services/writing/discussion'
+import { answerSources, answerView, sourcesCurrent } from '../../../services/writing/answerSources'
 import { sketchPassage } from '../../../services/writing/sceneSketch'
 import { me, sessionScope } from '../../shell/runtime/scope'
 
 // Unsent questions stay in memory, scoped to the active account and manuscript.
 // Never restore attachments, model credentials or a previous source selection.
 const pendingQuestions = new Map()
+// Crossing chapters remounts the editor. Keep one return ticket in this tab,
+// never put passages in history.state, the discussion store or the next prompt.
+let returning
+watch(sessionScope, () => { returning = null }, { flush: 'sync' })
 
 export function useDiscussion(props) {
   const { chapter, selection, session } = props
@@ -132,12 +137,20 @@ export function useDiscussion(props) {
       try {
         const turns = await library.discussion(owner, target)
         if (!cancelled) {
-          messages.value = turns
           const resume = props.intent?.turnId && turns.find((t) => t.id === props.intent.turnId)
           if (resume) {
-            reply.value = { ...resume, excerpts: [] }
+            const saved = returning
+            returning = null
+            if (saved?.id === resume.id && saved.owner === owner && saved.target === target) {
+              const current = await sourcesCurrent(chapter.bookId, saved.lookup)
+              if (cancelled) return
+              if (current) lookups.value.set(resume.id, saved.lookup)
+              else issue.value = '引用章节已改动，需重新查书。'
+            }
+            reply.value = { ...resume, excerpts: [], lookup: lookups.value.get(resume.id) }
             carry.value = true
           }
+          messages.value = turns
         }
       } catch (e) {
         if (!cancelled) issue.value = '读取本机对话失败。' + e.message
@@ -253,6 +266,8 @@ export function useDiscussion(props) {
     const last = messages.value.at(-1)?.id
     messages.value = [...messages.value, turn].slice(-20)
     if (result.lookup) {
+      result.lookup.groups = answerSources(prompt, result.lookup)
+      result.lookup.view = reactive(answerView(result.lookup.groups))
       lookups.value.set(turn.id, result.lookup)
       for (const id of lookups.value.keys())
         if (!messages.value.some((m) => m.id === id)) lookups.value.delete(id)
@@ -298,6 +313,10 @@ export function useDiscussion(props) {
     }
   }
   return {
+    keepSources(id) {
+      const lookup = lookups.value.get(id)
+      returning = lookup && { id, owner: account.value, target, lookup }
+    },
     lookup: computed({
       get: () => session.lookup,
       set: (value) => {

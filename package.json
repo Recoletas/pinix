@@ -90,6 +90,7 @@
     "@capacitor/keyboard": "^8.0.5",
     "@capacitor/share": "^8.0.1",
     "@capacitor/status-bar": "^8.0.3",
+    "@capacitor/synapse": "^1.0.4",
     "@panzoom/panzoom": "4.6.2",
     "@pinax/core": "file:vendor/core/pinax-core-0.52.2-pinix.7.tgz",
     "@tiptap/core": "^3.31.3",

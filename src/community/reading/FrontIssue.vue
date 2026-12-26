@@ -38,7 +38,7 @@ const front = computed(() => {
             : work.thumbnail || work.cover || pick?.image,
         byline: i
           ? origin || (work.sample && work.ai === 'human' ? work.author : category)
-          : [work.author, origin || category, credit].filter(Boolean).join(' · '),
+          : [!pick?.premiere && work.author, origin || category, credit].filter(Boolean).join(' · '),
         credit,
         quote: pick?.quote || work.excerpt,
       }
@@ -177,6 +177,18 @@ onMounted(issueVisit)
 .feature-main:has(img[data-print^='classic-'])::after {
   background:linear-gradient(180deg,#111218c0,transparent 34%,#1d191762 50%,#141211dc 88%, #121212eb);
 }
+.feature-main:has(img:is([data-print='tomorrow.webp'], [data-print='ascension.webp'], [data-print='table.webp'])) {
+  padding-top: calc(clamp(196px, 57vw, 262px) + var(--safe-top));
+}
+.feature-main:has(img[data-print='tomorrow.webp'])::after {
+  background: linear-gradient(#0d1c319c, transparent 24% 43%, #0b2035ba 74%, #0b1b29fa);
+}
+.feature-main:has(img[data-print='table.webp'])::after {
+  background: linear-gradient(#260d068f, transparent 22% 45%, #341608bb 73%, #210d04ed);
+}
+.feature-main:has(img[data-print='ascension.webp'])::after {
+  background: linear-gradient(#25160795, transparent 24% 42%, #1a191cba 72%, #19191aea);
+}
 .feature-main img[src$='/winter.webp'] {
   object-position: 14% 50%;
 }
@@ -221,7 +233,7 @@ onMounted(issueVisit)
   text-spacing-trim: trim-start;
 }
 .intro p {
-  text-wrap: pretty;
+  text-wrap: balance;
 }
 .intro p,
 .intro h1,

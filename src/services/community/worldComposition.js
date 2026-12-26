@@ -11,7 +11,6 @@ export function worldComposition(archive, moment, graph, pure) {
   const pins = archive.map
     ? objects.filter((o) => o.kind === 'place' && Number.isFinite(o.x) && Number.isFinite(o.y))
     : []
-  const place = best(pins)
   const actors =
     graph?.nodes.filter(
       (o) =>
@@ -32,12 +31,18 @@ export function worldComposition(archive, moment, graph, pure) {
     }
   }
   const active = actors.filter((o) => exchanged.has(o.id))
-  const actor = best(active) || best(actors)
   const events = objects.filter((o) => o.kind === 'event')
-  const event = best(events)
+  const targets = { 地图: pins, 关系: actors, 纪事: events, 画页: pictures }
+  const opening = archive.opening
+  const focus = targets[opening?.mode]?.find((o) => (o.placement || o.id) === opening.focus)
+  const suggested = (mode) => opening?.mode === mode && focus
+  const actor = suggested('关系') || best(active) || best(actors)
+  const place = suggested('地图') || best(pins)
+  const event = suggested('纪事') || best(events)
   const media = [...pictures, ...(comic?.panels || [])]
   const modes = [place && '地图', actor && '关系', event && '纪事', media.length && '画页'].filter(Boolean)
   const primary =
+    (focus && opening.mode) ||
     (place && here.has(place.id) && '地图') ||
     (active.length && '关系') ||
     (actor && here.has(actor.id) && '关系') ||
@@ -61,5 +66,18 @@ export function worldComposition(archive, moment, graph, pure) {
     return { related, illustrated: !!images.length }
   }
 
-  return { modes, primary, byId, pins, place, actor, actors, event, context }
+  return {
+    modes,
+    primary,
+    byId,
+    pins,
+    place,
+    actor,
+    actors,
+    event,
+    context,
+    targets,
+    focus,
+    picture: suggested('画页'),
+  }
 }

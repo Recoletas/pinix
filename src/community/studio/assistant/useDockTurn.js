@@ -10,6 +10,7 @@ export function useDockTurn(props, emit) {
     ...props,
     inline: true,
     async jump(source) {
+      if (source.turnId && source.chapter.key !== props.chapter.key) conversation.keepSources(source.turnId)
       await props.jump(source)
       panel.value = ''
       emit('fold')

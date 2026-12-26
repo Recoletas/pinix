@@ -43,8 +43,9 @@ async function load() {
     const list = await deviceShelf.list()
     emit(
       'items',
-      list.map(({ id, title, generatedBy, position, length, opened, added, prefs }) => ({
+      list.map(({ id, title, generatedBy, position, length, opened, added, prefs, version }) => ({
         device: true,
+        version,
         generatedBy,
         id,
         title,
@@ -79,7 +80,7 @@ async function change(remove) {
   if (remove) {
     const ok = await showConfirmDialog({
       title: '移除《' + title + '》？',
-      message: '从本机删除阅读副本、书签和进度。原文件和已存的速记会保留。',
+      message: '从本机删除阅读副本、书签、进度和本书线索。原文件和已存的速记会保留。',
       confirmButtonText: '移除',
       cancelButtonText: '取消',
     }).then(
@@ -90,7 +91,7 @@ async function change(remove) {
   }
   try {
     if (remove) await deviceShelf.remove(id)
-    else await deviceShelf.change(id, { title: name.value.trim() })
+    else await deviceShelf.change(id, { title: name.value.trim() }, target.value.version)
     close()
     await load()
   } catch (e) {

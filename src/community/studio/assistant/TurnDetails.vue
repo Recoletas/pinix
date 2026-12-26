@@ -1,9 +1,22 @@
 <script setup>
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
+import { answerLines } from '../../../services/writing/answerSources'
+import { options } from '../../shell/runtime/theme'
 import InkIcon from '../../shell/ui/InkIcon.vue'
-const props = defineProps({ session: Object, lookup: Object, turn: Object, turnId: String })
+import SourceLines from '../../reading/public/SourceLines.vue'
+const props = defineProps({
+  session: Object,
+  lookup: Object,
+  turn: Object,
+  turnId: String,
+  compact: Boolean,
+  overview: Boolean,
+})
 const issue = ref('')
-async function visit(match) {
+const lines = computed(() => (props.overview && props.lookup?.groups.length ? answerLines(props.lookup) : []))
+async function visit(match, id) {
+  issue.value = ''
+  props.lookup.view.select(id)
   try {
     await props.session.visit(match, props.turnId)
   } catch (e) {
@@ -12,43 +25,70 @@ async function visit(match) {
 }
 </script>
 <template>
-  <section v-if="lookup" class="sources">
-    <small v-if="!lookup.records.length">这次回答没有调用查书工具。</small>
-    <details v-else open>
-      <summary>查书记录 · {{ lookup.records.length }} 次<InkIcon name="caret-down" /></summary>
-      <template v-for="item in lookup.records" :key="item.id">
-        <template v-if="item.ok && item.terms">
-          <div v-for="{ term, hits, more } in item.terms" :key="term" class="step">
-            <span>{{ item.name }} · {{ term }}</span>
-            <span v-if="hits.length" class="targets">
-              <button
-                v-for="{ id, match } in hits"
-                :key="id"
-                :aria-label="'定位「' + term + '」' + id"
-                @click="visit(match)"
-              >{{ id }}<InkIcon name="arrow-up-right" /></button>
-              <small v-if="more">另有匹配</small>
-            </span>
-            <small v-else>未找到</small>
+  <section v-if="lookup && (!compact || lines.length)" class="sources" :class="{ inline: compact }">
+    <SourceLines
+      v-if="lines.length"
+      :lines="lines"
+      :active="lookup.view.active"
+      :compact="compact"
+      :plain="options.pure || lookup.view.plain"
+      @read="visit($event.match, $event.id)"
+      @next="lookup.view.next($event)"
+    />
+    <template v-if="!compact">
+      <button
+        class="plain"
+        v-if="lines.length && !options.pure"
+        @click="lookup.view.toggle()"
+      >
+        {{ lookup.view.plain ? '突出原词' : '纯文字' }}
+      </button>
+      <small v-if="!lookup.records.length">这次回答没有调用查书工具。</small>
+      <details v-else :open="!lines.length">
+        <summary>查书记录 · {{ lookup.records.length }} 次<InkIcon name="caret-down" /></summary>
+        <template v-for="item in lookup.records" :key="item.id">
+          <template v-if="item.ok && item.terms">
+            <div v-for="{ term, hits, more } in item.terms" :key="term" class="step">
+              <span>{{ item.name }} · {{ term }}</span>
+              <span v-if="hits.length" class="targets">
+                <button
+                  v-for="{ id, match } in hits"
+                  :key="id"
+                  :aria-label="'定位「' + term + '」' + id"
+                  @click="visit(match, id)"
+                >
+                  {{ id }}<InkIcon name="arrow-up-right" />
+                </button>
+                <small v-if="more">另有匹配</small>
+              </span>
+              <small v-else>未找到</small>
+            </div>
+          </template>
+          <div v-else class="step">
+            <span
+              >{{ item.name
+              }}<template v-if="item.query && item.name !== '读原段'"> · {{ item.query }}</template></span
+            >
+            <small>{{
+              item.error ||
+              (!item.ok
+                ? '未完成'
+                : item.cards?.join('、') || (item.refs.length ? item.refs.length + ' 处' : '未找到'))
+            }}</small>
           </div>
         </template>
-        <div v-else class="step">
-          <span>{{ item.name }}<template v-if="item.query && item.name !== '读原段'"> · {{ item.query }}</template></span>
-          <small>{{ item.error || (!item.ok ? '未完成' : item.cards?.join('、') ||
-            (item.refs.length ? item.refs.length + ' 处' : '未找到')) }}</small>
-        </div>
-      </template>
-    </details>
-    <button
-      v-for="({ match, excerpt, chapter }, i) in lookup.passages"
-      :key="i"
-      type="button"
-      :aria-label="'回到原文 ' + match.title + ' 第' + (i + 1) + '处'"
-      @click="visit(match)"
-    >
-      <small>R{{ i + 1 }} · {{ chapter }}<InkIcon name="arrow-right" /></small>
-      <span>{{ excerpt }}</span>
-    </button>
+        <button
+          v-for="({ match, excerpt, chapter }, i) in lookup.passages"
+          :key="i"
+          type="button"
+          :aria-label="'回到原文 ' + match.title + ' 第' + (i + 1) + '处'"
+          @click="visit(match, 'R' + (i + 1))"
+        >
+          <small>R{{ i + 1 }} · {{ chapter }}<InkIcon name="arrow-right" /></small>
+          <span>{{ excerpt }}</span>
+        </button>
+      </details>
+    </template>
     <p v-if="issue" role="alert">{{ issue }}</p>
   </section>
   <small v-if="turn" class="receipt">
@@ -116,7 +156,17 @@ async function visit(match) {
   width: 12px;
   height: 12px;
 }
-.sources > button {
+.sources.inline {
+  margin: 3px var(--gutter) 0;
+}
+.sources .plain {
+  float: right;
+  padding-left: 14px;
+  min-height: 44px;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+.sources details > button {
   display: block;
   width: 100%;
   text-align: left;
@@ -128,7 +178,7 @@ async function visit(match) {
 .sources button span {
   display: block;
   line-height: 1.78;
-  font-family: var(--font-reading, serif);
+  font-family: var(--prose);
   overflow-wrap: anywhere;
 }
 .sources small,

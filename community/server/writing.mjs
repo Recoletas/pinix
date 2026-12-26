@@ -145,6 +145,7 @@ async function own(req) {
     expected: version,
     ...(row.entities.length ? { connections: editConnections(row.entities) } : {}),
     ...(row.tagAt ? { tagAt: row.tagAt } : {}),
+    ...(row.opening ? { opening: row.opening } : {}),
     fandoms: row.fandoms || [],
     title,
     kind,

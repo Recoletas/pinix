@@ -1,5 +1,16 @@
 # 运行和验证 Pinix 社区
 
+<a id="private-checks"></a>
+
+## 本机书、随文对读与作者开场 · 2026-12-26
+
+[同书复查](plan/pinix-reading-world-plan-20261224.md#private-reading-result)　[手机实屏](screenshots/pinix-private-world-20261226.pdf)
+
+- `community/serials.mjs` 里有三篇新稿。用本机独立库执行 `node --env-file=.env server/seed.mjs`，已存在的版本跳过。在线选本和离线选本按同一处原文标记出场。发布接口增加可选的 `opening`，沿用原有版本授权与可见范围。
+- `readingFiles` 在同一书目事务里记录已读区间和人工整理。原文仍按块存放。重新解码时重新核对原文与位置。Android 调用已注册的 Filesystem 原生插件，浏览器沿用原先的 IndexedDB 存储。
+- 在 community 目录对隔离库执行 `node scripts/verify.mjs --browser --desktop <桌面仓>`。核对发布、同版回读、大书跳章、离线查词与写作查书。工具回执来自受控测试，手机端显示与点击使用实际组件。
+- 在断网 Android 16 模拟器内安装调试包，导入《明天的车票》并查两个称呼。第一章查不到「宅邸」。按系统返回键回线索，核对停读位置。未验收实体手机。
+
 <a id="composition-checks"></a>
 
 ## 世界首页 · 2026-12-26
@@ -402,3 +413,7 @@ adb reverse tcp:5182 tcp:5182
 图像为内置 image_gen 根据公开试读情节生成，文件为 `public/winter-bells.webp`。两格共用一幅 1254 × 1254 的画，以顶、底对齐分开展示。图中的钟面、服装和建筑仅用于插画。人物、事件和公开时点仍取自作品档案。原始提示词如下。
 
 > Use case: illustration-story. Make one square, original hand-drawn two-panel sequential comic plate for a Chinese literary novella, no text at all. Edge to edge. Two HORIZONTAL wide cinematic panels STACKED vertically, exactly equal height 50/50, each 2:1. A straight very thin white horizontal gutter precisely at the midpoint. No outer border. Rich and masterful ink graphic novel printed on ivory stock, crisp contour brushwork, controlled solid darks, sparse deliberate crosshatching and white steam, selective flat desaturated blue-grey watercolor shadows, the only color accent warm ochre gaslight. Winter in a fictional 1890s European canal town, an arched wrought-iron and glass covered market on a snowy morning. A clear dramatic visual connection between shots. TOP HALF: medium close shot looking slightly down at a dark-haired young adult male courier in charcoal wool overcoat hurrying round a stone corner in the snow, suddenly startled, tender expressive face and eyes lowered towards the small square wooden mantel clock that has just rung IN HIS COAT. Both gloved hands cradle the base tightly, coat parted just enough to reveal the brass dial. A few radiating ink strokes. Sloping gaslit iron glass ribs and indistinct silhouettes of passersby recede behind him. BOTTOM HALF: reverse angle. Profile of a weathered elderly chestnut vendor at left in a cap, large lined face, whites of his eyes clearly visible, head raised, looks up and to the right, past sweeping plumes of white steam rising from the iron roasting pan, dark roasted chestnuts in bottom foreground, at a distant Gothic clocktower, its stationary pale round clock dial clearly visible high on the RIGHT above pitched snowy roofs. Bold change in direction and expression, tightly composed like two frames of quiet suspense. The two panel subjects stay inside their own half. No text, lettering, speech bubbles, captions, logos, watermarks, onomatopoeia, or ornamental borders.
+
+### 2026.12.26 本机书构建记录
+
+移动端 `npm run verify:full` 通过，20 个文件、200 条用例，网页社区 JS 1,424,042 B。隔离库与桌面联调共 38 项通过。Android 社区 JS 1,429,888 B，调试包签名通过。390 像素宽从 TXT 查到「宅邸」后回读，接口请求为零。

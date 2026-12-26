@@ -10,6 +10,11 @@ const directory = disk && Directory.Data
 const pathFor = (id) => 'reading/' + id + '.txt'
 const pending = new Set()
 
+function current(book, version) {
+  if (!book) throw Error('本书已从本机移除。')
+  if ((book.version || 0) !== version) throw Error('本书编码已更改，请重新打开。')
+}
+
 export function blobSource(file) {
   return {
     size: file.size,
@@ -51,15 +56,23 @@ export const readingFiles = {
     return db.books.toArray()
   },
   info: (id) => db.books.get(id),
-  async change(id, patch) {
-    if (!(await db.books.update(id, patch))) throw Error('本书已从本机移除。')
+  async change(id, patch, version = 0) {
+    return db.transaction('rw', db.books, async () => {
+      const book = await db.books.get(id)
+      current(book, version)
+      const changes = typeof patch === 'function' ? patch(book) : patch
+      await db.books.put({ ...book, ...changes })
+      return changes
+    })
   },
   async open(id) {
-    const item = await db.texts.get(id)
-    if (!item) throw Error('本书已从本机移除。')
+    const [info, item] = await db.transaction('r', db.books, db.texts, () =>
+      Promise.all([db.books.get(id), db.texts.get(id)]),
+    )
+    if (!info || !item) throw Error('本书已从本机移除。')
     if (!item.file && !disk) throw Error('本机缺少原文件。')
     const source = disk && !item.file ? nativeSource(id, item.index.size) : blobSource(item.file)
-    return { index: item.index, source }
+    return { info, index: item.index, source }
   },
   async stage(id, file, prepare) {
     let created = false,
@@ -100,9 +113,9 @@ export const readingFiles = {
     )
     if (disk) await disk.deleteFile({ directory, path: pathFor(id) })
   },
-  async replaceIndex(id, index, changes) {
+  async replaceIndex(id, index, changes, version) {
     return db.transaction('rw', db.books, db.texts, async () => {
-      await this.change(id, changes)
+      await this.change(id, changes, version)
       await db.texts.update(id, { index })
     })
   },

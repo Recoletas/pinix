@@ -7,7 +7,7 @@ defineEmits(['pick', 'chart'])
 <template>
   <section v-if="cast.length" class="ensemble">
     <div class="row">
-      <h3 class="spacer">群像</h3>
+      <h3 class="spacer">{{ cast.length > 1 ? '群像' : '人物' }}</h3>
       <button v-if="graph" class="chart" @click="$emit('chart')">
         <InkIcon name="graph" />人物关系<InkIcon name="caret-right" />
       </button>

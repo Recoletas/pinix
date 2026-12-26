@@ -12,6 +12,7 @@ const props = defineProps({
   chapter: String,
   compact: Boolean,
   direct: Boolean,
+  mentions: Boolean,
 })
 const emit = defineEmits(['pick', 'origin', 'focus'])
 const sheet = ref()
@@ -147,7 +148,7 @@ onMounted(() => attach(sheet.value, null, props.memory?.camera))
           :style="{ left: x + 'px', top: y + 'px' }"
           @click="chooseLine(edge)"
         >
-          <span v-if="label">{{ label }}</span>
+          <span v-if="label && !mentions">{{ label }}</span>
           <i v-if="directed" :style="{ transform: 'rotate(' + angle + 'rad)' }"></i>
         </button>
         <button
@@ -209,7 +210,7 @@ onMounted(() => attach(sheet.value, null, props.memory?.camera))
         <button
           class="source"
           v-if="link.at && chapters?.some((c) => c.id === link.at)"
-          @click="$emit('origin', link.at, link.paragraph)"
+          @click="$emit('origin', link.at, link.paragraph, link)"
         >
           {{ link.paragraph == null ? '本章' : '原句' }}
           <InkIcon name="arrow-up-right" />

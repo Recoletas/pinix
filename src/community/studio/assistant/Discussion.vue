@@ -333,6 +333,7 @@ watch([messages, pending, section], async ([turns, running], [previous, wasSendi
           <p class="answer">{{ turn.answer }}</p>
           <TurnDetails
             v-if="lookups?.get(turn.id)"
+            overview
             :lookup="lookups.get(turn.id)"
             :session="session"
             :turn-id="turn.id"

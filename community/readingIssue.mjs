@@ -14,6 +14,16 @@ const mystery = { name: '推理' }
 const card = (people, themes = [], relationships = []) => ({ people, themes, relationships })
 
 export const issueIndex = {
+  tomorrow: card([
+    person('林晚', '', 'lin'), person('沈砚', '', 'shen', 'support', 'rain'),
+    person('访客', '', 'guest', 'support', 'door'),
+  ], [mystery]),
+  ascension: card([
+    person('白小满', '', 'seller', 'lead', 'scale'), person('赵青芜', '', 'master', 'lead', 'scale'),
+  ], [{ name: '仙侠' }]),
+  table: card([
+    person('周桃', '', 'daughter', 'lead', 'reviews'), person('爸爸', '', 'dad', 'support', 'reviews'),
+  ], [{ name: '美食' }], pair('family', 'reviews')),
   'classic-pass': card([
     person('林冲','','lin'), person('李小二','','li','support','road'),
     person('老军','','keeper','support','road'), person('陆虞候','','lu','support','door'),

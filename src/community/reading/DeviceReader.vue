@@ -18,22 +18,22 @@ import { useAssistantBack } from '../shell/runtime/usePageViewport'
 import { chapterAt, deviceShelf, percent, readDeviceBook, reindex } from '../../services/reading/deviceBooks'
 import { atOffset, encodings } from '../../services/reading/textIndex'
 import { useBookWindow } from './useBookWindow'
+import { useReadingSpans, visibleSpan } from './useReadingSpans'
+import { markNames, tappedName, showSource } from './readingMarks'
 import BookNavigation from './BookNavigation.vue'
 import ReadingType from './public/ReadingType.vue'
 import Sheet from '../shell/ui/Sheet.vue'
 
 const ReadingNote = defineAsyncComponent(() => import('./ReadingNote.vue'))
-useAssistantBack(() => Boolean(panel.value || tools.value))
+const BookWorld = defineAsyncComponent(() => import('./BookWorld.vue'))
+useAssistantBack(() => Boolean(panel.value || tools.value || world.value))
 const route = useRoute(),
   id = route.params.book
 const info = shallowRef(),
   text = shallowRef(),
   problem = ref('')
-const { plane, rows, position, chapter, jump, save, reflow, scroll, selection } = useBookWindow(
-  info,
-  text,
-  problem,
-)
+const { plane, rows, position, chapter, jump, save, reflow, scroll, selection, peeking, loading } =
+  useBookWindow(info, text, problem)
 const tools = ref(false),
   panel = ref(''),
   query = ref(''),
@@ -43,14 +43,57 @@ const selected = shallowRef(),
   note = shallowRef(),
   encoding = ref(''),
   indexing = ref(false)
-const prefs = reactive({ face: options.face, font: options.font, leading: options.leading, theme: '', headings: true })
+const world = shallowRef()
+const proof = shallowRef()
+let fromWorld = Boolean(window.history.state?.bookWorld)
+let toolEnd
+watch(
+  tools,
+  (on) => {
+    if (on) toolEnd = visibleSpan(plane.value)?.[1]
+  },
+  { flush: 'sync' }
+)
+const displayed = computed(() => {
+  if (!proof.value) return rows.value
+  const [start, end] = proof.value.span
+  return rows.value
+    .filter((p) => p.offset < end && p.offset + p.line.length >= start)
+    .map((p) => ({
+      ...p,
+      offset: Math.max(p.offset, start),
+      line: p.line.slice(Math.max(0, start - p.offset), end - p.offset),
+    }))
+})
+const reading = useReadingSpans(
+  plane,
+  info,
+  () =>
+    Boolean(
+      !info.value ||
+      panel.value ||
+      tools.value ||
+      selected.value ||
+      peeking.value ||
+      loading.value ||
+      indexing.value
+    ),
+  problem
+)
+const prefs = reactive({
+  face: options.face,
+  font: options.font,
+  leading: options.leading,
+  theme: '',
+  headings: true,
+})
 const offset = computed(() => position.value?.offset || 0)
 const progress = computed(() => percent(seek.value ?? offset.value, text.value?.length || 1))
 const bookmarked = computed(() => info.value?.marks.some((m) => m.offset === offset.value))
 const segmented = computed(() => prefs.headings && text.value?.chapters.length > 0)
 const chapterIndex = computed(() => (text.value ? atOffset(text.value.chapters, offset.value) : -1))
 const seekTitle = computed(
-  () => segmented.value && chapterAt(text.value.chapters, seek.value ?? offset.value)?.title,
+  () => segmented.value && chapterAt(text.value.chapters, seek.value ?? offset.value)?.title
 )
 const titles = { find: '书内查找', chapters: '目录', marks: '书签', type: '本书排版', note: '记想法' }
 const controller = new AbortController()
@@ -61,7 +104,7 @@ function theme() {
 
 async function patch(changes) {
   try {
-    await deviceShelf.change(id, changes)
+    await deviceShelf.change(id, changes, info.value.version)
     info.value = { ...info.value, ...changes }
     return true
   } catch (e) {
@@ -80,13 +123,69 @@ function choose(name) {
   query.value = ''
   panel.value = name
 }
-async function go(to, returning = false) {
+async function go(to, returning = false, visit = 'chapter') {
   if (to == null) return
+  const preview = panel.value === 'find'
+  world.value = null
   close()
   previous.value = returning ? null : (previous.value ?? offset.value)
   tools.value = false
   seek.value = null
-  await jump(to)
+  await jump(to, preview)
+  if (!returning && visit === 'chapter' && !preview) reading.dwell()
+}
+async function showWorld(picked = selected.value) {
+  const end = picked?.end ?? (tools.value ? toolEnd : visibleSpan(plane.value)?.[1]) ?? offset.value
+  const word = picked?.quote.length <= 120 && !picked.quote.includes('\n') ? picked.quote : ''
+  tools.value = false
+  selected.value = null
+  panel.value = 'world'
+  window.getSelection()?.removeAllRanges()
+  if (word && !peeking.value && picked.offset != null && end - picked.offset === word.length)
+    await reading.remember(picked.offset, end)
+  await reading.flush()
+  if (panel.value === 'world') world.value = { word, end, resume: offset.value, peeking: peeking.value }
+}
+function closeWorld() {
+  close()
+  if (fromWorld) back('/worlds')
+}
+function onScroll() {
+  if (!proof.value) scroll()
+  reading.settle()
+}
+function closedWorld() {
+  if (proof.value || !plane.value) return
+  world.value = null
+  const span = visibleSpan(plane.value)
+  if (
+    !options.pure &&
+    span &&
+    !peeking.value &&
+    info.value.ranges?.some(([a, b]) => a <= span[0] && span[1] <= b)
+  )
+    markNames(plane.value, span, info.value)
+}
+async function source(hit) {
+  proof.value = hit
+  CSS.highlights?.delete('pinix-name')
+  panel.value = ''
+  await jump(hit.offset, true)
+  showSource(plane.value, proof.value)
+}
+async function restore() {
+  if (!world.value) return
+  showSource(null)
+  proof.value = null
+  await jump(world.value.resume, world.value.peeking)
+  panel.value = 'world'
+}
+async function readHere() {
+  showSource(null)
+  fromWorld = false
+  previous.value = world.value = proof.value = null
+  await go(offset.value, true)
+  reading.dwell()
 }
 async function mark(item) {
   if (!item) return
@@ -98,7 +197,7 @@ async function mark(item) {
   if (await patch({ marks })) notice(remove ? '已移除书签' : '已添加书签')
 }
 function rememberSelection() {
-  if (panel.value) return
+  if (panel.value || proof.value) return
   selected.value = selection()
 }
 function annotate() {
@@ -117,32 +216,35 @@ function annotate() {
   window.getSelection()?.removeAllRanges()
   choose('note')
 }
-function tap() {
-  if (!selection() && !selected.value) tools.value = !tools.value
+function tap(event) {
+  if (selection() || selected.value || proof.value) return
+  const name = !tools.value && tappedName(event)
+  if (name) return showWorld(name)
+  tools.value = !tools.value
 }
 async function changeEncoding() {
   if (indexing.value || encoding.value === text.value.encoding) return
   indexing.value = true
   try {
-    await save()
+    await Promise.all([save(), reading.flush()])
     const { marks } = info.value
-    const next = await reindex(id, encoding.value, [position.value, ...marks], controller.signal)
-    if (next.mapped.some((m) => !m)) {
+    const next = await reindex(info.value, encoding.value, [position.value, ...marks], controller.signal)
+    if (next.mapped.some((m) => !m) || next.reading.ranges.length !== (info.value.ranges?.length || 0)) {
       const ok = await showConfirmDialog({
         title: '有些位置无法确认',
-        message: '切换编码后无法唯一匹配的书签会移除，停读位置匹配失败时会回到开头。仍要切换吗？',
+        message: '无法核对原文的已读片段、线索和书签将移除。停读位置匹配失败时会回到开头。仍要切换吗？',
         confirmButtonText: '切换编码',
         cancelButtonText: '保留原样',
       }).then(
         () => true,
-        () => false,
+        () => false
       )
       if (!ok) return
     }
     const [resume, ...rest] = next.mapped
     const changes = { marks: rest.filter(Boolean), position: resume }
     await next.save(changes)
-    info.value = { ...info.value, ...changes, length: next.text.length }
+    info.value = { ...info.value, ...changes, ...next.reading, length: next.text.length }
     text.value = next.text
     previous.value = null
     panel.value = ''
@@ -161,6 +263,7 @@ function systemBack(e) {
   if (panel.value || e.defaultPrevented) return
   e.preventDefault()
   if (tools.value) tools.value = false
+  else if (proof.value) void restore()
   else exit()
 }
 onMounted(async () => {
@@ -189,7 +292,12 @@ onMounted(async () => {
       if (located) previous.value = resume
       else notice('本书编码或位置有变化，已回到停读处。')
     }
-    await jump(located ? aim : resume)
+    await jump(located ? aim : resume, located)
+    if (controller.signal.aborted) return
+    if (fromWorld) {
+      window.history.replaceState({ ...window.history.state, bookWorld: null }, '')
+      await showWorld()
+    } else if (!located) reading.dwell()
   } catch (e) {
     problem.value = e.message
   }
@@ -237,15 +345,19 @@ onBeforeUnmount(() => {
         '--experience-leading': prefs.leading,
         '--archive-ink': 'var(--text-primary)',
       }"
-      @scroll.passive="scroll"
+      @scroll.passive="onScroll"
+      @wheel.passive="reading.dwell"
+      @touchmove.passive="reading.dwell"
+      @keydown.down.up.page-down.page-up="reading.dwell"
       @scrollend="save"
       @click="tap"
       @keydown.enter.self="tap"
     >
       <p
-        v-for="p in rows"
+        v-for="p in displayed"
         :key="p.offset"
         :data-offset="p.offset"
+        :data-heading="p.heading || undefined"
         class="prose"
         :class="{
           heading: prefs.headings && p.heading,
@@ -273,7 +385,7 @@ onBeforeUnmount(() => {
           :value="seek ?? offset"
           aria-label="阅读进度"
           @input="seek = Number($event.target.value)"
-          @change="go(Number($event.target.value))"
+          @change="go(Number($event.target.value), false, 'seek')"
         />
         <small>{{ progress }}%</small>
         <button
@@ -289,15 +401,28 @@ onBeforeUnmount(() => {
       <div v-if="tools && !selected" class="row icons">
         <button v-if="segmented" @click="choose('chapters')"><InkIcon name="list" />目录</button>
         <button @click="choose('marks')"><InkIcon name="bookmark" />书签</button>
+        <button @click="showWorld()"><InkIcon name="compass" />世界</button>
         <button @click="choose('find')"><InkIcon name="magnifying-glass" />查找</button>
         <button @click="choose('type')"><InkIcon name="text-aa" />排版</button>
         <button @click="annotate"><InkIcon name="note-pencil" />想法</button>
       </div>
-      <button v-else-if="selected" class="link" @pointerdown.prevent @click="annotate">
-        <InkIcon name="note-pencil" />记想法
-      </button>
+      <div v-else-if="selected" class="row">
+        <button class="link" @pointerdown.prevent @click="showWorld()">
+          <InkIcon name="compass" />查看线索
+        </button>
+        <button class="link" @pointerdown.prevent @click="annotate">
+          <InkIcon name="note-pencil" />记想法
+        </button>
+      </div>
+      <div v-else-if="proof" class="row">
+        <button class="link" @click="restore"><InkIcon name="arrow-u-up-left" />回到线索</button>
+        <button class="link" @click="readHere">从这里读<InkIcon name="arrow-right" /></button>
+      </div>
       <div v-else class="row">
-        <button v-if="previous != null" class="link" @click="go(previous, true)"><InkIcon name="arrow-u-up-left" />回到原处</button>
+        <button v-if="previous != null" class="link" @click="go(previous, true)">
+          <InkIcon name="arrow-u-up-left" />回到原处
+        </button>
+        <button v-if="peeking" @click="readHere">从这里读</button>
         <button aria-label="阅读工具" :class="{ 'open-tools': previous == null }" @click="tools = true">
           <span v-if="previous == null" class="address">{{
             segmented && chapter ? chapter.title : info.title
@@ -308,9 +433,22 @@ onBeforeUnmount(() => {
       </div>
     </footer>
   </main>
+  <BookWorld
+    v-if="world"
+    :show="panel === 'world'"
+    :book="info"
+    :text="text"
+    :word="world.word"
+    :end="world.end"
+    :remember="reading.remember"
+    @saved="info = { ...info, ...$event }"
+    @source="source"
+    @close="closeWorld"
+    @closed="closedWorld"
+  />
   <Sheet
     :title="titles[panel]"
-    :show="!!panel"
+    :show="!!panel && panel !== 'world'"
     :stretch="panel === 'chapters' || panel === 'find'"
     @close="close"
   >
@@ -346,7 +484,7 @@ onBeforeUnmount(() => {
     </form>
     <ReadingNote v-else-if="panel === 'note'" v-bind="note" @saved="close" />
     <BookNavigation
-      v-else-if="panel"
+      v-else-if="panel && panel !== 'world'"
       :book="info"
       :chapter="chapter"
       :mode="panel"
@@ -360,6 +498,13 @@ onBeforeUnmount(() => {
   </Sheet>
 </template>
 <style scoped>
+::highlight(pinix-source) {
+  background-color: color-mix(in srgb, var(--text-primary) 15%, transparent);
+  text-decoration: underline;
+}
+::highlight(pinix-name) {
+  text-decoration: underline dotted color-mix(in srgb, var(--text-secondary) 45%, transparent);
+}
 .book-encoding {
   white-space: nowrap;
 }
@@ -491,9 +636,13 @@ span.book-title {
   background: var(--surface-workbench);
 }
 .icons {
+  gap: 0 !important;
+  margin-inline: -4px;
   padding-bottom: 6px;
 }
 .icons button {
+  padding: 0;
+  min-width: 44px;
   flex-direction: column;
   font-size: 12px;
   gap: 2px;

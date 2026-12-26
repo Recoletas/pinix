@@ -4,6 +4,9 @@
 
 | 来源 | 复用方式 |
 | --- | --- |
+| `readingFiles`、`textIndex`、`archiveAt`、`worldComposition` | 移动仓从 `5552a797fd83` 增量调整。读过的原句来自原书分块，作者开场使用既有投影。可选字段兼容旧书。按书保留人工整理 |
+| `lookup.records`、`lookup.passages`、`SourceLines` | 写作助手按查书回执分组。私人书复用原句呈现，不调用写作检索。原有桌面工具协议保持不变 |
+| Capacitor Filesystem、Synapse | Android 通过原生插件读写，避免移动包引入插件的浏览器文件系统实现。Web 沿用项目已有持久层 |
 | `readingMoments`、`worldGraph`、`worldDirectory` | 世界首页和档案使用同一份可见关联。复用原有地图取景、画册与漫画控件。固定偏好进入现有 `pinix.reading`，不复制作品内容。图钉沿用 Phosphor 2.1.1 的 `push-pin` 及实心版。 |
 | `@pinax/core 0.52.2-pinix.7` · [制品记录](../vendor/core/pinax-core-0.52.2-pinix.7.provenance.json) | `worldbookDocument`、`comicPageCodec`、`factAdoption` 直接处理条目、画页与事实。短事务由移动存储负责，界面不创建临时全局仓库。桌面沿用既有契约 |
 | `archiveAt`、`projectEntities` 与 `readerArchive` | 同一版本按阅读范围裁切事实、人物、地点与画格。公开关系只有在双方均可见且有作品内绑定时进入图。私稿编辑和发布预览复用同一绘图组件 |

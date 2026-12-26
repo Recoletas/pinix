@@ -1,5 +1,8 @@
 // These are the only pictures distributed with the public offline sampler.
 export const sampleArt = {
+  tomorrow: 'tomorrow.webp',
+  ascension: 'ascension.webp',
+  table: 'table.webp',
   rivers: 'classic-snow.webp',
   heroes: 'classic-plum.webp',
   spring: 'classic-spring.webp',

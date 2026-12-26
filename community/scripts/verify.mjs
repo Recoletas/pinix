@@ -44,7 +44,7 @@ const provider = createServer(async (req, res) => {
   }
   const { tools, messages } = invocations.at(-1).request
   if (tools && body.includes('对白还剩几分钟') && !messages.some(m => m.role === 'tool')) {
-    const tool_calls = ['六分钟', '六分钟|分钟'].map((query, i) => ({
+    const tool_calls = ['六分钟', '六分钟|分钟|阿禾'].map((query, i) => ({
       id: 'timer-' + i,
       type: 'function',
       function: { name: 'find_in_book', arguments: JSON.stringify({ query }) },

@@ -29,7 +29,7 @@ function snippet(content, start, end) {
     if (/[\uD800-\uDBFF]/u.test(content[to - 1])) to--
   }
   const excerpt = (from > first ? '…' : '') + content.slice(from, to) + (to < last ? '…' : '')
-  return { excerpt, from, to, full: first === from && last === to }
+  return { excerpt, from, to, lead: Number(from > first), full: first === from && last === to }
 }
 
 export async function scanBook(chapter, terms, { limit, throughCurrent, signal, sent, group, allowed }) {

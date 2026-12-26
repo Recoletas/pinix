@@ -2,6 +2,9 @@ import { sampleArt } from './sampleArt.mjs'
 import { moodOf } from './readingTaste.mjs'
 
 const selections = [
+  { id: 'tomorrow', image: sampleArt.tomorrow, category: '都市悬疑', premiere: true },
+  { id: 'ascension', image: sampleArt.ascension, category: '仙侠', premiere: true },
+  { id: 'table', image: sampleArt.table, category: '市井生活', premiere: true },
   { id: 'classic-pass', image: sampleArt.rivers, category: '水浒传' },
   { id: 'classic-feast', image: sampleArt.heroes, category: '三国演义' },
   { id: 'classic-valley', image: sampleArt.spring, category: '山水' },
@@ -34,7 +37,8 @@ export function editorialOrder(work) {
 
 // Retain links, saves and explicit searches for fixtures. Reader publications
 // keep the preference of the person browsing, independent of their AI labels.
-export const inCatalogue = (work) => !(work.sample && work.ai === 'generated')
+export const inCatalogue = (work) =>
+  !work.sample || work.ai !== 'generated' || !!selection(work)?.premiere
 
 // Separate discovery, other entries from the same world and rereads.
 // Within discovery, give another author a chance before repeating one.
@@ -60,10 +64,12 @@ export function arrangeIssue(feed, temporary = false) {
     else {
       worlds.add(row.world)
       const topic = moodOf(row) || row.entities?.find((e) => e.kind === 'theme')?.id || row.tags[0]
-      const repeat = authors.has(row.authorId) || (topic && topics.has(topic))
+      // One house credit covers independent genre samples in the opening issue.
+      const key = selection(row)?.premiere ? row.id : row.authorId
+      const repeat = authors.has(key) || (topic && topics.has(topic))
       if (repeat) similar.push(row)
       else {
-        authors.add(row.authorId)
+        authors.add(key)
         if (topic) topics.add(topic)
         fresh.push(row)
       }

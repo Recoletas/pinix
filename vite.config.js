@@ -34,7 +34,11 @@ export default defineConfig(({ mode, command }) => ({
   },
   cacheDir: mode === 'authoring-smoke' ? 'node_modules/.vite-authoring' : 'node_modules/.vite',
   plugins: [
-    vue(),
+    // Small mobile templates cost more as separate hoisted nodes. Keep Vue's
+    // patch flags and handler cache, and leave the desktop/probe builds alone.
+    vue(mode === 'production' || mode === 'mobile'
+      ? { template: { compilerOptions: { hoistStatic: false } } }
+      : {}),
     // Text, artwork placements and entity bindings are data. Compile them once
     // for offline reading instead of shipping the seed builders to each phone.
     {
@@ -87,11 +91,15 @@ export default defineConfig(({ mode, command }) => ({
   },
   resolve: {
     dedupe: ['@pinax/core'],
-    alias: {
+    alias: [
+      ...(mode === 'mobile' ? [{
+        find: /^@capacitor\/filesystem$/,
+        replacement: resolve(__dirname, 'src/platform/files/androidFilesystem.js'),
+      }] : []),
       // Use Dexie's ES module on modern WebViews, avoiding the ES5 CommonJS wrapper.
-      ...(mode !== 'authoring-smoke' && { dexie: 'dexie/dist/modern/dexie.mjs' }),
-      '@': resolve(__dirname, 'src'),
-    },
+      ...(mode !== 'authoring-smoke' ? [{ find: 'dexie', replacement: 'dexie/dist/modern/dexie.mjs' }] : []),
+      { find: '@', replacement: resolve(__dirname, 'src') },
+    ],
   },
   server: {
     port: 5191,
@@ -119,6 +127,9 @@ export default defineConfig(({ mode, command }) => ({
     ...((mode === 'production' || mode === 'mobile') && { minify: 'terser', terserOptions: { maxWorkers: 3, ecma: 2020, module: true, compress: { passes: 3 } } }),
     // The mobile reader already uses matchAll and optional chaining in its runtime.
     target: mode === 'authoring-smoke' ? 'modules' : 'es2020',
+    // The Android host reads chunks directly from its APK. Keep dynamic styles,
+    // without embedding network preload lists in every route on the device.
+    ...(mode === 'mobile' && { modulePreload: false }),
     outDir: mode === 'ime-probe' ? 'out/ime-probe/public' : mode === 'mobile' ? nativeConfig.webDir : 'dist',
     rollupOptions: {
       // Capacitor plugin registration has no consumer in the standalone PWA.
@@ -128,7 +139,7 @@ export default defineConfig(({ mode, command }) => ({
       }),
       output: {
         // Combine small helpers without pulling the editor, atlas or story composer into the reader.
-        ...((mode === 'production' || mode === 'mobile') && { experimentalMinChunkSize: 2400 }),
+        ...((mode === 'production' || mode === 'mobile') && { experimentalMinChunkSize: 10000 }),
         manualChunks: {
           // Vue 核心
           'vue-vendor': ['vue', 'vue-router'],

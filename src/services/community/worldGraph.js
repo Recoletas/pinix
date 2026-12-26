@@ -1,8 +1,8 @@
-import { ties } from '../../../shared/publicConnections'
+import { ties } from '../../../shared/publicConnections.js'
 
 // Only links whose endpoints survived the edition/chapter projection exist here.
 // knownBy is knowledge, never an edge. An event stays a node in its own right.
-export function worldGraph({ objects, facts = [], ties: groups = [], comic, pictures = [] }) {
+export function worldGraph({ objects, facts = [], ties: groups = [], comic, pictures = [] }, mentions = []) {
   const byId = new Map(objects.map((o) => [o.id, o]))
   const nearby = new Map()
   const edges = []
@@ -42,6 +42,8 @@ export function worldGraph({ objects, facts = [], ties: groups = [], comic, pict
     nearby.get(b).set(a, line)
     edges.push(line)
   }
+  // Local books have literal co-mentions, never directed facts or author-supplied ties.
+  for (const { a, b, ...evidence } of mentions) add(a, b, { ...evidence, label: '同段提及' })
   for (const { members, type, directed, at } of groups) {
     const label = ties[type]
     if (members.some((id) => !byId.has(id))) continue

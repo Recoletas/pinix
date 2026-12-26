@@ -2,6 +2,8 @@
 
 ## 本机阅读与随文助手 · 2026-12-26
 
+**[长篇续读与世界变化](plan/pinix-reading-world-plan-20261224.md#long-reading) · 实施中**　 [Step 0](plan/pinix-reading-world-plan-20261224.md#long-step-zero) 已完成，Web 和 Android 分别留出 89,458 和 87,218 字节。[P7](plan/pinix-reading-world-plan-20261224.md#long-first) 用一部长篇与三组跨题材片段评测人名，先验接口再对照两款 Flash。[P8](plan/pinix-reading-world-plan-20261224.md#long-facts) 按可见名册对齐人物，工具与严格 JSON 共用原句校验。[P9](plan/pinix-reading-world-plan-20261224.md#long-craft) 精修首屏、群像与正文，允许[可信浏览器免口令记住密钥](plan/pinix-reading-world-plan-20261224.md#long-key)。[验收](plan/pinix-reading-world-plan-20261224.md#long-review)
+
 [同书复查](plan/pinix-reading-world-plan-20261224.md#private-reading-result)　[按书整理](plan/pinix-reading-world-plan-20261224.md#personal-api-result)　[选读与定制](plan/pinix-reading-world-plan-20261224.md#reading-choice-result)　本机书可从第一条线索回到正文。书架试读会先排除架上同名作品。同一组作品已按可见题材与叙事特点重排。下一步观察首次读者能否从推荐找到感兴趣的第一章、回到原句，以及是否愿意保存自己定制的短篇。
 
 ## 世界与手机读写 · 2026-12-26

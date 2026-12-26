@@ -8,7 +8,7 @@ import { MAX_AUTHORING_PRESENT_CHARACTERS, sceneStoryAt } from '../../../shared/
 import { effectiveEvents, eventClock } from '@pinax/core/memory/ledger/knowledgeReplay'
 import { normalizeStoryClock } from '@pinax/core/memory/ledger/storyClock'
 import { sha256HexOfText } from '@pinax/core/domain/contentHash'
-import { recordKnowledgeEvent } from '../memory/ledger/knowledgeLedger'
+import { recordKnowledgeEvent } from './manuscriptKnowledge'
 
 export const types = {
   character: '人物',
@@ -26,7 +26,7 @@ function snapshot(row) {
   return value
 }
 
-// The owning Dexie transaction already checks the book and world revisions.
+// The owning IndexedDB transaction already checks the book and world revisions.
 function mutate(row, id, fields) {
   const book = snapshot(row)
   const changed = id ? patchWorldbookEntry(book, id, fields) : appendWorldbookEntry(book, fields)

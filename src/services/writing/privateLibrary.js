@@ -74,7 +74,7 @@ async function current(tx, key) {
   return row
 }
 
-// The Core use cases run inside the same Dexie transaction as their record and directory edits.
+// The Core use cases run inside the same IndexedDB transaction as their record and directory edits.
 function services(tx) {
   function port(kind) {
     const key = (...args) => (kind === 'chapter' ? chapterKey(...args) : keyFor(kind, args[0]))

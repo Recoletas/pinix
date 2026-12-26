@@ -4,6 +4,8 @@
 
 ## 当前基线
 
+- 2026-12-26 · [移动构建](plan/pinix-reading-world-plan-20261224.md#long-step-zero)　Step 0 后 Web 和 Android USB 各剩 89,458 和 87,218 字节。两端共用原生 IndexedDB 库，沿用旧版表结构。
+
 - 2026-12-26 · [第一章的世界](plan/pinix-reading-world-plan-20261224.md#private-reading-result)　从 `7f0883e` 继续，人物还未同段出现时可直接回看已读原句。Android 16 模拟器验证书架改名、打开原文和返回线索。
 
 - 2026-12-26 · 书架　沿用 `e97f5dd` 的在架书名集合，本机导入和在线读过的同名作品不再重复出现在「试读」。两个版本仍可各自留在架上。
@@ -128,6 +130,8 @@
 4. 本机文本模型可能搜错词或归错说话人。查书记录按词关联实际出处，点编号回查原句。无匹配的回答不可作为已证实事实。
 
 ## 下一步领取
+
+- Codex · `feat/reading-world-delta` · 独立工作树从 `42fefa13de05` 开始 [Step 0 与 P7 至 P9](plan/pinix-reading-world-plan-20261224.md#long-step-zero)。写入构建、阅读、世界、连接与移动界面，沿用本机书库和模型请求的原有存储边界。无公共接口迁移。
 
 - [读者试用](plan/pinix-reading-world-plan-20261224.md)　分别观察是否找到下一篇、是否能回原处、推荐原因是否可信，以及读者愿意留下哪些生成结果。
 - [世界与画页](PLAN.md#comic-world)　逐格核对已接通。下一批按话发布、按格接读，之后做跨端编辑。

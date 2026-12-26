@@ -1,11 +1,15 @@
-import Dexie from 'dexie'
+import { deviceDatabase, removeByIndex, transaction } from './deviceDatabase'
 import { Directory, Filesystem } from '@capacitor/filesystem'
 import { bytesToBase64 } from '../files/mobileDocumentFiles'
 import { isNativePlatform } from '../runtime'
 
-const db = new Dexie('pinix-reading')
-db.version(1).stores({ books: 'id,&fingerprint', texts: 'id' })
-db.version(2).stores({ studies: '[book+owner],book' })
+const open = deviceDatabase('pinix-reading', 20, (db, from) => {
+  if (!from) {
+    db.createObjectStore('books', { keyPath: 'id' }).createIndex('fingerprint', 'fingerprint', { unique: true })
+    db.createObjectStore('texts', { keyPath: 'id' })
+  }
+  db.createObjectStore('studies', { keyPath: ['book', 'owner'] }).createIndex('book', 'book')
+})
 const disk = isNativePlatform() ? Filesystem : null
 const directory = disk && Directory.Data
 const pathFor = (id) => 'reading/' + id + '.txt'
@@ -44,7 +48,7 @@ async function cleanStaging() {
   const { files } = await disk.readdir({ directory, path: 'reading' })
   for (const { name } of files) {
     const id = /^([a-f\d-]{36})\.txt$/.exec(name)?.[1]
-    if (id && !pending.has(id) && !(await db.books.get(id))) {
+    if (id && !pending.has(id) && !(await (await open()).get('books', id))) {
       await disk.deleteFile({ directory, path: pathFor(id) })
     }
   }
@@ -53,35 +57,30 @@ async function cleanStaging() {
 let cleaned
 export const readingFiles = {
   async study(info, owner, edit) {
-    return db.transaction(edit ? 'rw' : 'r', db.books, db.studies, async () => {
-      const book = await db.books.get(info.id)
+    return transaction(await open(), ['books', 'studies'], edit ? 'readwrite' : 'readonly', async (tx) => {
+      const studies = tx.objectStore('studies')
+      const book = await tx.objectStore('books').get(info.id)
       current(book, info.version || 0)
-      const state = (await db.studies.get([info.id, owner])) ||
+      const state = (await studies.get([info.id, owner])) ||
         { book: info.id, owner, done: [], notes: [], receipts: [] }
       if (edit) {
         edit(state, book)
-        await db.studies.put(state)
+        await studies.put(state)
       }
       return state
     })
   },
   async list() {
     if (disk) await (cleaned ??= cleanStaging())
-    return db.books.toArray()
+    return (await open()).getAll('books')
   },
-  info: (id) => db.books.get(id),
+  info: async (id) => (await open()).get('books', id),
   async change(id, patch, version = 0) {
-    return db.transaction('rw', db.books, async () => {
-      const book = await db.books.get(id)
-      current(book, version)
-      const changes = typeof patch === 'function' ? patch(book) : patch
-      await db.books.put({ ...book, ...changes })
-      return changes
-    })
+    return transaction(await open(), 'books', 'readwrite', (tx) => changeBook(tx, id, patch, version))
   },
   async open(id) {
-    const [info, item] = await db.transaction('r', db.books, db.texts, () =>
-      Promise.all([db.books.get(id), db.texts.get(id)]),
+    const [info, item] = await transaction(await open(), ['books', 'texts'], 'readonly', (tx) =>
+      Promise.all([tx.objectStore('books').get(id), tx.objectStore('texts').get(id)]),
     )
     if (!info || !item) throw Error('本书已从本机移除。')
     if (!item.file && !disk) throw Error('本机缺少原文件。')
@@ -105,12 +104,13 @@ export const readingFiles = {
       const { info, index, signal } = await prepare(blobSource(file), disk ? copy : null)
       if (disk && (await disk.stat({ directory, path })).size !== file.size)
         throw Error('原文件没有复制完整。')
-      const result = await db.transaction('rw', db.books, db.texts, async () => {
+      const result = await transaction(await open(), ['books', 'texts'], 'readwrite', async (tx) => {
+        const books = tx.objectStore('books')
         signal.throwIfAborted()
-        const existing = await db.books.get({ fingerprint: info.fingerprint })
+        const existing = await books.index('fingerprint').get(info.fingerprint)
         if (existing) return existing
-        await db.books.add(info)
-        await db.texts.add({ id, index, file: disk ? null : file.slice() })
+        await books.add(info)
+        await tx.objectStore('texts').add({ id, index, file: disk ? null : file.slice() })
         signal.throwIfAborted()
         return info
       })
@@ -122,16 +122,32 @@ export const readingFiles = {
     }
   },
   async remove(id) {
-    await db.transaction('rw', db.books, db.texts, db.studies, () =>
-      Promise.all([db.books.delete(id), db.texts.delete(id), db.studies.where('book').equals(id).delete()]),
+    await transaction(await open(), ['books', 'texts', 'studies'], 'readwrite', (tx) =>
+      Promise.all([
+        tx.objectStore('books').delete(id),
+        tx.objectStore('texts').delete(id),
+        removeByIndex(tx.objectStore('studies'), 'book', id),
+      ]),
     )
     if (disk) await disk.deleteFile({ directory, path: pathFor(id) })
   },
   async replaceIndex(id, index, changes, version) {
-    return db.transaction('rw', db.books, db.texts, db.studies, async () => {
-      await this.change(id, changes, version)
-      await db.studies.where('book').equals(id).delete()
-      await db.texts.update(id, { index })
+    return transaction(await open(), ['books', 'texts', 'studies'], 'readwrite', async (tx) => {
+      await changeBook(tx, id, changes, version)
+      await removeByIndex(tx.objectStore('studies'), 'book', id)
+      const texts = tx.objectStore('texts')
+      const text = await texts.get(id)
+      if (!text) throw Error('本机缺少原文件。')
+      await texts.put({ ...text, index })
     })
   },
+}
+
+async function changeBook(tx, id, patch, version) {
+  const books = tx.objectStore('books')
+  const book = await books.get(id)
+  current(book, version)
+  const changes = typeof patch === 'function' ? patch(book) : patch
+  await books.put({ ...book, ...changes })
+  return changes
 }

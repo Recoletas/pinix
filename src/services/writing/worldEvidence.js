@@ -3,7 +3,7 @@ import { loadCalendarAt, normalizeStoryClock } from '@pinax/core/memory/ledger/w
 import { passageUnitOf, validQuotedAnchor } from '@pinax/core/memory/ledger/manuscriptEvidence'
 import { worldbookEntityKey } from '../project/knowledgeReadModel/identity'
 import { listWorldStatements } from '@pinax/core/memory/ledger/worldClaims'
-import { readCharacterKnowledge, recordKnowledgeEvent } from '../memory/ledger/knowledgeLedger'
+import { readCharacterKnowledge, recordKnowledgeEvent } from './manuscriptKnowledge'
 import { library } from './privateLibrary'
 import { readTarget } from './manuscriptWorld'
 import { witnessedPassage } from './worldPassages'

@@ -15,12 +15,11 @@ import {
   SOURCE_ARCHIVE_CAPACITY_BYTES
 } from '@pinax/core/worldbook/sourceArchiveSchema'
 import { sha256HexOfBytes, utf8Bytes } from './backupHash'
-import { collectMemoryHistory, importMemoryHistory, rollbackImportedMemoryHistory, validateMemoryHistory } from '../memory/memoryHistoryStore'
 // AX11/AX12: the fact
 // ledger domain joins the complete workspace ZIP. Implementation lives in
 // src/services/memory/ledger/ledgerBackup.js; this patch only assembles it.
 import { collectLedgerDomain, importLedgerDomain, rollbackImportedLedgerDomain, validateLedgerDomain } from '../memory/ledger/ledgerBackup'
-import { openLedgerDb, closeLedgerDb } from '../memory/ledger/ledgerDb'
+import { createMemoryHistoryRepository } from '@pinax/core/memory/memoryHistoryStore'
 
 /**
  * C1–C4 · 完整工作区备份 v3（ZIP）。
@@ -200,6 +199,7 @@ function mediaExternalOnly(asset) {
 // UNAVAILABLE instead of silently shipping an incomplete "complete" backup;
 // inspection later refuses such a package.
 async function collectFactLedgerForBackup(signal) {
+  const { openLedgerDb, closeLedgerDb } = await import('../memory/ledger/ledgerDb')
   const opened = await openLedgerDb({ openTimeoutMs: 1500 })
   if (!opened.ok) {
     throw new Error(`事实账本不可用，完整备份未生成：${opened.detail || opened.reason}`)
@@ -222,6 +222,7 @@ export async function buildWorkspaceBackupBundle({
   const { loadAllSourceArchiveRecords } = await import('../worldbook/worldbookSourceArchive')
   const { MEDIA_ASSET_SCHEMA_VERSION, getMediaBinaryById } = await import('../media/mediaAssetStore')
   const localStorageBackup = buildBackup({ storage, includeSecrets })
+  const { collectMemoryHistory } = await import('../memory/memoryHistoryStore')
   const memoryHistory = await collectMemoryHistory(storage)
   const sourceRecords = await loadAllSourceArchiveRecords()
   const factLedger = await collectFactLedgerForBackup(signal)
@@ -458,7 +459,7 @@ export async function inspectWorkspaceEntries(files, {
     const history = await readJsonEntry(entries, MEMORY_HISTORY_PATH)
     try {
       if (manifest.domains?.memoryHistory?.schemaVersion !== 1 || history.error || history.missing) throw new Error('记忆历史文件或版本缺失')
-      memoryHistoryCount = validateMemoryHistory(history.value).length
+      memoryHistoryCount = createMemoryHistoryRepository().validateMemoryHistory(history.value).length
       if (memoryHistoryCount !== manifest.domains.memoryHistory.revisionCount) throw new Error('记忆历史数量校验失败')
     } catch (error) { return invalidInspection([error.message]) }
   }
@@ -611,6 +612,8 @@ export async function restoreWorkspaceBackupBundle(input, {
   signal,
   binaryStore = undefined
 } = {}) {
+  const { importMemoryHistory, rollbackImportedMemoryHistory } = await import('../memory/memoryHistoryStore')
+  const { openLedgerDb, closeLedgerDb } = await import('../memory/ledger/ledgerDb')
   assertLive(signal)
   const inspection = await inspectWorkspaceBackup(input, { storage, signal })
   if (!inspection.valid) {

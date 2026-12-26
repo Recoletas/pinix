@@ -10,7 +10,7 @@ import { getChapterDocument, getWritingDocumentMarkdown } from './writingDocumen
 import { documentForText } from './manuscriptText'
 import { parseManuscriptText, validateManuscriptFile, decodeManuscriptBytes } from './writingManuscriptImport'
 import { library, makeEntry, chapterKey, keyFor, worldKey } from './privateLibrary'
-import { collectBookLedger, selectBookLedger } from '../../platform/storage/writingLedger'
+import { attachLegacyLedger, collectBookLedger, selectBookLedger } from '../../platform/storage/writingLedger'
 import { checkPrivateMap } from './privateAtlas'
 import { checkedPhoto } from './privatePictures'
 import { downloadBinaryFile, downloadTextFile } from '../../utils/download'
@@ -177,20 +177,8 @@ function legacy(keys, ledger) {
   }
 }
 export async function onDeviceLegacy() {
-  const { default: Dexie } = await import('dexie')
-  const { MEMORY_HISTORY_DB } = await import('@pinax/core/memory/ledgerSchema')
   const selection = legacy(localStorage)
-  const bound = selection.rows.filter((r) => r.kind === 'worldbook')
-  if (bound.length && (await Dexie.exists(MEMORY_HISTORY_DB))) {
-    const { withLedgerDb } = await import('../memory/ledger/ledgerDb')
-    await withLedgerDb((db) =>
-      Promise.all(
-        bound.map(async (row) => {
-          row.ledger = await collectBookLedger(db, row.bookId)
-        }),
-      ),
-    )
-  }
+  await attachLegacyLedger(selection.rows.filter((r) => r.kind === 'worldbook'))
   return selection
 }
 export function fromSubmission(draft, scope) {

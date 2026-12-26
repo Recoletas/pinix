@@ -1,5 +1,17 @@
 # Pinax Mobile 日志
 
+## 2026-12-26 · 移动端存储依赖精简
+
+[Step 0](plan/pinix-reading-world-plan-20261224.md#long-step-zero) 用 `idb` 操作原书库、手稿和 Core 账本，保留离线读写、同事务回滚、旧版互读及九个延迟入口。Web 与 Android USB 全部脚本分别减少 86,254 与 85,439 字节，原预算不变。
+
+## 2026-12-26 · 长篇阅读与世界整理计划
+
+以 `42fefa13de05` 为对照，补充[长篇识别与模型评测](plan/pinix-reading-world-plan-20261224.md#long-first)、[整理协议](plan/pinix-reading-world-plan-20261224.md#long-facts)和[实屏验收](plan/pinix-reading-world-plan-20261224.md#long-craft)。三篇样稿仅导入正文时存在称呼漏识别。100 章合成稿复现了人物对仅保留最后一处同段依据的问题。615 章样本复查了重复读取。未调用付费模型，未改应用行为。
+
+[施工前复查](plan/pinix-reading-world-plan-20261224.md#long-step-zero)确认 Android 全部脚本 1,448,221 字节，87 个脚本未见同一模块 ID 跨包重复输出。已将双端瘦身置于首位，明确三组跨题材盲测、模型探针、跨章名册和可信浏览器免口令记忆。隔离 Chromium 仅验证了临时数据持久化与绑定，产品实现和手机验收待做。
+
+移动工作树的隔离副本运行 `npm run verify:full` 与 `VITE_PINIX_USB=true npm run build:mobile`，退出码均为 0。20 个测试文件、200 项通过，lint 0 错误、2 条警告。两仓另查主计划的链接、表格及协议示例。三组自拟短句只用于定位职衔、译名与亲属称谓的识别问题。新功能、实际模型质量和实体机尚待验收。
+
 ## 2026-12-26 · 第一章的世界与书架操作
 
 [第七页实屏](screenshots/pinix-private-world-20261226.pdf)　按已读片段选取反复出现的人名或地点及其原句，遇到人物同段出现时优先展示关系图。推荐首图为底部操作留空间。书籍管理和导入面板移出固定顶栏，保存键不再被底栏盖住。

@@ -1,59 +1,91 @@
 <script setup>
-import { computed } from 'vue'
-import { worldGraph } from '../../../services/community/worldGraph'
-import { data } from '../../shell/runtime/scope'
+import { computed, toRef } from 'vue'
+import { castGraph, worldGraph } from '../../../services/community/worldGraph'
+import { useArchiveRange } from './useArchiveRange'
 import { options } from '../../shell/runtime/theme'
 import { selection } from '../../reading/public/readingChannels'
 import { circleLink } from '../../../../community/fandoms.mjs'
 import Cover from '../../shell/ui/Cover.vue'
 import InkIcon from '../../shell/ui/InkIcon.vue'
-import AtlasInset from '../AtlasInset.vue'
 
-const props = defineProps({ book: Object, lead: Boolean, branched: Boolean })
+const props = defineProps({ book: Object, lead: Boolean, branched: Boolean, directory: Boolean })
 const link = computed(() => '/world/' + encodeURIComponent(props.book.id))
-const archive = computed(() => data.value.worlds[props.book.id])
+const { archive, current } = useArchiveRange(toRef(props, 'book'))
 const objects = computed(() => archive.value?.objects || [])
 const map = computed(() => !options.pure && !!archive.value?.map)
 const chart = computed(() => !options.pure && archive.value && worldGraph(archive.value))
-const browse = computed(() => props.lead && map.value)
-const image = computed(() => props.book.cover || selection(props.book)?.image || props.book.thumbnail)
+const card = computed(() => (current.value ? archive.value?.book : props.book))
+const image = computed(
+  () => card.value && (card.value.cover || selection(card.value)?.image || card.value.thumbnail),
+)
 const places = computed(() => {
   const list = objects.value
   return ['place', 'person', 'event'].map((kind) => list.find((o) => o.kind === kind)).filter(Boolean)
 })
 const clue = computed(() => {
-  if (props.book.setting) return props.book.setting
+  if (card.value?.setting) return card.value.setting
   const focus = places.value.at(-1)?.kind === 'event' ? places.value.at(-1) : places.value[0]
   if (focus?.text && (places.value.length > 1 || focus.kind === 'event')) return focus.text
-  return props.book.excerpt?.trim().split(/(?<=[。！？”])/u)[0]
+  return card.value?.excerpt?.trim().split(/(?<=[。！？”])/u)[0]
 })
 const icons = { place: 'map-pin', person: 'user', event: 'clock' }
+const shortcut = computed(() => {
+  const pin = map.value && objects.value.find((o) => o.kind === 'place' && Number.isFinite(o.x))
+  if (pin)
+    return {
+      icon: 'map-pin',
+      title: pin.name,
+      label: props.book.title + '地图 · ' + pin.name,
+      to: { path: link.value, query: { tab: '档案', place: pin.id }, hash: '#places' },
+    }
+  if (castGraph(chart.value))
+    return {
+      icon: 'graph',
+      title: '人物关系',
+      to: { path: link.value, query: { tab: '档案' }, state: { worldLanding: 'cast' } },
+    }
+  const pick = places.value.find((o) => o.kind === 'person') || places.value[0]
+  if (pick)
+    return { icon: icons[pick.kind], title: pick.name, to: link.value + '/' + encodeURIComponent(pick.id) }
+  return null
+})
 </script>
 
 <template>
   <article class="world-entry">
-    <AtlasInset
-      v-if="browse"
-      :archive="archive"
-      :drawing="book.version"
-      @expand="$router.push(link + '?tab=档案#places')"
-      @select="$router.push({ path: link, query: { tab: '档案', place: $event }, hash: '#places' })"
-    />
-    <router-link :to="link" class="world-title" :class="{ vista: lead && image && !options.pure && !browse }">
-      <Cover v-if="!browse" :source="image" :loading="lead ? 'eager' : 'lazy'" />
-      <div>
-        <h2>{{ book.title }}<InkIcon v-if="browse" name="arrow-up-right" /></h2>
-        <p>{{ clue }}</p>
+    <div class="edition" :class="{ lead, flat: options.pure }">
+      <Cover :source="image" :loading="lead ? 'eager' : 'lazy'" />
+      <div class="caption">
+        <router-link :to="{ path: link, state: { worldLanding: 'home' } }" class="world-title">
+          <h2>{{ book.title }}</h2>
+          <p v-if="clue">{{ clue }}</p>
+        </router-link>
+        <router-link
+          v-if="directory && shortcut"
+          :to="shortcut.to"
+          class="shortcut"
+          :aria-label="shortcut.label"
+        >
+          <InkIcon :name="shortcut.icon" /><span>{{ shortcut.title }}</span
+          ><InkIcon name="caret-right" />
+        </router-link>
       </div>
-    </router-link>
-    <div v-if="chart || map || places.length || book.fandoms.length || branched" class="places">
+    </div>
+    <div
+      v-if="!directory && (chart || map || places.length || book.fandoms.length || branched)"
+      class="places"
+    >
       <router-link v-if="map" :to="link + '?tab=档案#places'" :aria-label="book.title + '地图'">
         <InkIcon name="map-trifold" />地图
       </router-link>
       <router-link v-if="chart" :to="link + '?tab=档案#people'" :aria-label="book.title + '关系图'">
         <InkIcon name="graph" />关系图
       </router-link>
-      <router-link v-for="o of places.filter(item => item.kind === 'place' ? !map : !chart)"  :key="o.id" :to="link + '/' + encodeURIComponent(o.id)">
+      <router-link
+        v-for="o of places.filter((item) => (item.kind === 'place' ? !map : !chart))"
+        :key="o.id"
+        :to="link + '/' + encodeURIComponent(o.id)"
+      >
         <InkIcon :name="icons[o.kind]" />{{ o.name }}
       </router-link>
       <router-link v-if="branched" :to="link + '?tab=二创'">衍生作品</router-link>
@@ -67,37 +99,49 @@ const icons = { place: 'map-pin', person: 'user', event: 'clock' }
 <style scoped>
 .world-entry {
   margin: 0 var(--gutter);
-  padding: 18px 0 16px;
+  padding: 18px 0;
   border-bottom: 1px solid var(--hairline-soft);
 }
 .world-entry:first-of-type {
-  padding-top: 10px;
+  padding-top: 6px;
 }
-.atlas-inset + .world-title { margin-top: 12px; }
-.atlas-inset + .world-title h2 {
+.edition {
+  position: relative;
   display: flex;
-  justify-content: space-between;
   align-items: center;
-  font-size: 22px;
+  gap: 16px;
 }
-.atlas-inset + .world-title h2 svg { color: var(--text-secondary); }
-.world-title {
-  display: flex;
-  gap: 15px;
-  align-items: center;
-  min-height: 56px;
-}
-.world-title img[data-print='classic-plum.webp'] { object-position: 35% 30%; clip-path: inset(6% 0); }
-.world-title img {
+.edition img {
   order: 1;
+  flex: none;
   width: 29%;
   object-fit: cover;
-  aspect-ratio: 1.2;
+  aspect-ratio: 1.07;
   border-radius: 6px;
 }
-.world-title div {
+.edition img[data-print='classic-plum.webp'] {
+  object-position: 35% 30%;
+  clip-path: inset(6% 0);
+}
+.caption,
+.world-title {
   flex: 1;
   min-width: 0;
+}
+.caption {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+.world-title {
+  display: block;
+  min-height: 48px;
+  width: 100%;
+}
+.world-title::after {
+  content: '';
+  position: absolute;
+  inset: 0;
 }
 .world-title h2 {
   font: 720 19px/1.4 var(--book-type);
@@ -108,41 +152,72 @@ const icons = { place: 'map-pin', person: 'user', event: 'clock' }
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
-  margin-top: 6px;
-  line-height: 1.65;
+  margin-top: 4px;
+  line-height: 1.6;
   font-size: 14px;
   color: var(--text-secondary);
 }
-.vista:has(img) {
-  position: relative;
-  isolation: isolate;
-  min-height: clamp(174px, 51vw, 290px);
-  align-items: end;
-  padding: 28px 18px 17px;
-  overflow: hidden;
-  border-radius: 10px;
-  background: var(--ink-photo);
-  color: var(--paper-photo);
+.edition.lead {
+  display: block;
 }
-.vista img,
-.vista:has(img)::before {
-  position: absolute;
-  inset: 0;
-  z-index: -2;
+.lead img {
   width: 100%;
-  height: 100%;
+  aspect-ratio: 1.85;
+  border-radius: 9px;
 }
-.vista:has(img)::before {
-  content: '';
-  z-index: -1;
-  background: linear-gradient(180deg, transparent, var(--shade-photo) 90%);
+.lead img + .caption {
+  margin-top: 14px;
 }
-.vista:has(img) h2 {
-  font-size: 25px;
+.lead h2 {
+  font-size: 23px;
 }
-.vista:has(img) p {
-  color: inherit;
-  text-wrap: pretty;
+.lead p {
+  text-wrap: balance;
+}
+@media (max-width: 350px) {
+  .lead p {
+    font-size: 13px;
+  }
+}
+.shortcut {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-height: 48px;
+  gap: 6px;
+  font-size: 14px;
+  max-width: 100%;
+  margin-bottom: -10px;
+}
+.shortcut span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.shortcut svg {
+  width: 17px;
+  height: 17px;
+  color: var(--text-secondary);
+}
+.shortcut svg:last-child {
+  width: 12px;
+}
+:is(.lead, .flat) .caption {
+  flex-flow: row wrap;
+  align-items: center;
+  gap: 0 12px;
+}
+:is(.lead, .flat) .world-title {
+  flex-basis: max-content;
+  width: auto;
+  max-width: 100%;
+}
+:is(.lead, .flat) .world-title p {
+  contain: inline-size;
+}
+:is(.lead, .flat) .shortcut {
+  max-width: 39%;
+  margin: 0;
 }
 .places {
   display: flex;

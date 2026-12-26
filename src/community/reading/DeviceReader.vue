@@ -23,7 +23,7 @@ import { useReadingSpans, visibleSpan } from './useReadingSpans'
 import { useReadingStudy } from './useReadingStudy'
 import { markNames, tappedName, showSource, clearNames } from './readingMarks'
 import BookNavigation from './BookNavigation.vue'
-import ReadingType from './public/ReadingType.vue'
+import ReadingDisplay from './public/ReadingDisplay.vue'
 import Sheet from '../shell/ui/Sheet.vue'
 
 const ReadingNote = defineAsyncComponent(() => import('./ReadingNote.vue'))
@@ -463,27 +463,12 @@ onBeforeUnmount(() => {
     @close="close"
   >
     <form v-if="panel === 'type'" class="stack" @submit.prevent="changeEncoding">
-      <ReadingType v-model:face="prefs.face" v-model:font="prefs.font" v-model:leading="prefs.leading" />
-      <div class="row">
-        <span>背景</span>
-        <button
-          type="button"
-          v-for="[key, name] in [
-            ['', '跟随应用'],
-            ['light', '浅色'],
-            ['dark', '深色'],
-          ]"
-          :key="key"
-          :aria-pressed="prefs.theme === key"
-          @click="prefs.theme = key"
-        >
-          {{ name }}
-        </button>
-      </div>
-      <label v-if="!options.pure" class="row">提示人名<input type="checkbox" v-model="prefs.nameHints" /></label>
-      <label v-if="text.chapters.length" class="row"
-        >按章节阅读<input type="checkbox" v-model="prefs.headings"
-      /></label>
+      <ReadingDisplay
+        typography
+        :book="prefs"
+        :chapters="!!text.chapters.length"
+        @update="(key, value) => prefs[key] = value"
+      />
       <label class="row book-encoding"
         >编码<select aria-label="本书编码" v-model="encoding" :disabled="indexing">
           <option v-for="type in encodings" :key="type" :value="type">{{ type.toUpperCase() }}</option>

@@ -7,7 +7,7 @@ import { me, data, server, preview, selectOffline, usb, temporary } from '../she
 import { changeTaste, send, follow } from '../shell/runtime/actions'
 import { ui, notice } from '../shell/runtime/navigation'
 import { clearSession, connect, changeTemporary, api, refresh } from '../shell/runtime/session'
-import { options, saveOptions } from '../shell/runtime/theme'
+import ReadingDisplay from '../reading/public/ReadingDisplay.vue'
 import { kinds, tagList } from '../../../community/content.mjs'
 import { isNativePlatform } from '../../platform/runtime'
 import StudyReport from '../reading/public/StudyReport.vue'
@@ -117,19 +117,11 @@ function labelOf({ type, id }) {
       <button v-if="me" class="quiet" @click="logout">退出登录</button>
       <button v-else-if="!preview" class="action" @click="ui.panel = 'account'">登录</button>
     </section>
-    <section class="section stack" @change="saveOptions">
+    <section class="section stack">
       <h3><InkIcon name="book-open" /> 阅读</h3>
-      <label class="row"
-        >外观<select v-model="options.theme" class="simple">
-          <option value="auto">跟随系统</option>
-          <option value="dark">深色</option>
-          <option value="light">浅色</option>
-        </select></label
-      >
-      <label class="row">显示段末气泡<input type="checkbox" v-model="options.bubbles" /></label>
-      <label class="row">纯文字，隐藏插图与地图<input type="checkbox" v-model="options.pure" /></label>
+      <ReadingDisplay />
       <template v-if="me">
-        <label class="row"
+        <label class="row ink-toggle"
           >隐藏 AI 独立创作<input
             type="checkbox"
             :checked="prefs.hideGenerated"
@@ -170,7 +162,7 @@ function labelOf({ type, id }) {
               placeholder="只用于你自己的试读稿"
             ></textarea>
           </label>
-          <label class="row"
+          <label class="row ink-toggle"
             >允许 Pinax 桌面端读取创作偏好<input
               type="checkbox"
               :checked="prefs.sync"
@@ -195,7 +187,7 @@ function labelOf({ type, id }) {
     </template>
       <section id="taste" class="section stack">
         <h3><InkIcon name="shield-check" /> 推荐与隐私</h3>
-        <label class="row"
+        <label class="row ink-toggle"
           >暂停偏好学习<input type="checkbox" :checked="prefs.paused" @change="handle($event, 'paused')"
         /></label>
         <small>在正文停留至少 8 秒、经过中段并读到章末，才计入推荐。保留近 30 天的 24 部作品。<template v-if="!me">偏好仅在当前标签页有效。</template></small>
@@ -207,7 +199,7 @@ function labelOf({ type, id }) {
           </div>
         </details>
         <div v-if="me">
-          <label class="row"
+          <label class="row ink-toggle"
             >分享阅读体验数据<input
               type="checkbox"
               :checked="prefs.shareReading"
@@ -218,7 +210,7 @@ function labelOf({ type, id }) {
           >
         </div>
         <div v-if="!preview">
-          <label class="row"
+          <label class="row ink-toggle"
             >临时阅读<input
               :checked="!!temporary"
               type="checkbox"

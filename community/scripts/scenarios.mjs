@@ -677,7 +677,13 @@ async function classicReading(api, guest) {
   const revisit = await api(guest, 'archive/tomorrow?version=tomorrow-1&chapter=door&include=works')
   assert.doesNotMatch(JSON.stringify(revisit), /林松年|陆师傅/)
   assert.doesNotMatch(JSON.stringify(initial.worlds[root]),/李小二|陆虞候|拨将过来|看见一所古庙/)
-  assert.notEqual(turnIssue(pool,0,4)[0].id,turnIssue(pool,1,4)[0].id)
+  const firstShelf = turnIssue(pool, 0, 4)
+  const swapped = turnIssue([...pool, pool[0]], 1, pool.length + 1)
+  assert.equal(firstShelf[0].id, swapped[0].id)
+  assert(!firstShelf.includes(swapped[1]))
+  assert.deepEqual(new Set(swapped), new Set(pool))
+  assert.equal(swapped.length, pool.length)
+  assert.deepEqual(turnIssue(firstShelf, 1, 4), firstShelf)
   for (const first of [initial, sampler({})]) {
     const { objects, facts } = first.worlds['classic-feast']
     assert.deepEqual(objects.find(o => o.id === 'cao').related, ['liu'])

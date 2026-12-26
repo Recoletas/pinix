@@ -12,8 +12,7 @@ import Sheet from '../shell/ui/Sheet.vue'
 import InkIcon from '../shell/ui/InkIcon.vue'
 import ClueTrail from './ClueTrail.vue'
 import SourceLines from './public/SourceLines.vue'
-
-const RelationGraph = defineAsyncComponent(() => import('../world/public/RelationGraph.vue'))
+import RelationGraph from '../world/public/LazyRelationGraph'
 const StudyPanel = defineAsyncComponent(() => import('./StudyPanel.vue'))
 const props = defineProps({
   study: Object,

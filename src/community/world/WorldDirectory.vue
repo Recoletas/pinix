@@ -1,5 +1,6 @@
 <script setup>
-import { computed, defineAsyncComponent, ref } from 'vue'
+import { computed, reactive, ref } from 'vue'
+import { castGraph } from '../../services/community/worldGraph'
 import { worldDirectory } from '../../services/community/worldDirectory'
 import { options } from '../shell/runtime/theme'
 import { imageUrl } from '../shell/runtime/scope'
@@ -7,9 +8,9 @@ import InkIcon from '../shell/ui/InkIcon.vue'
 import Cover from '../shell/ui/Cover.vue'
 import WorldLandscape from './WorldLandscape.vue'
 import WorldCast from './WorldCast.vue'
-
-const RelationGraph = defineAsyncComponent(() => import('./public/RelationGraph.vue'))
+import RelationGraph from './public/LazyRelationGraph'
 const props = defineProps({ archive: Object, book: Object, graph: Object, memory: Object })
+const castView = reactive(props.memory.cast)
 defineEmits(['pick', 'map', 'chart', 'gallery', 'comic', 'origin'])
 const content = computed(() => worldDirectory(props.book, props.archive))
 const plates = computed(() => (options.pure ? [] : props.archive.pictures))
@@ -30,54 +31,73 @@ const exhibits = computed(() =>
     source: content.value.source(entry),
   })),
 )
+const people = computed(() => castGraph(props.graph))
+const order = computed(() =>
+  people.value && !localities.value.some((row) => row.pin) ? ['cast', 'places'] : ['places', 'cast'],
+)
 const landscape = ref()
-defineExpose({ back: () => landscape.value?.back() })
+defineExpose({ back: () => landscape.value?.[0]?.back() })
 </script>
 
 <template>
   <div class="directory">
-    <p v-if="content.progress" class="progress">{{ content.progress }}</p>
-    <WorldLandscape
-      ref="landscape"
-      :book="book"
-      :archive="archive"
-      :memory="memory"
-      :places="content.places"
-      @map="$emit('map', $event)"
-    />
-    <section v-if="localities.length" class="localities">
-      <button
-        v-for="{ entry, plate, pin } in localities"
-        :key="entry.id"
-        @click="pin ? $emit('map', entry.id) : $emit('pick', entry.id)"
-      >
-        <Cover v-if="plate" :source="plate" loading="lazy" />
-        <span v-else-if="pin" class="detail" :style="{ '--x': entry.x + '%', '--y': entry.y + '%' }">
-          <Cover :source="archive.map" loading="lazy" />
-        </span>
-        <span class="spacer">
-          <strong>{{ entry.name }}</strong>
-          <span class="description">{{ entry.text }}</span>
-        </span>
-        <InkIcon :name="pin ? 'map-pin' : 'caret-right'" />
-      </button>
-    </section>
-    <WorldCast :cast="content.cast" :graph="!!graph" @pick="$emit('pick', $event)" @chart="$emit('chart')">
-      <RelationGraph
-        v-if="graph"
-        compact
-        :graph="graph"
-        :memory="memory.graph"
-        :chapters="book.chapters"
+    <template v-for="section in order" :key="section">
+      <template v-if="section === 'places'">
+        <WorldLandscape
+          ref="landscape"
+          :book="book"
+          :archive="archive"
+          :memory="memory"
+          :places="content.places"
+          @map="$emit('map', $event)"
+        />
+        <section v-if="localities.length" class="localities">
+          <button
+            v-for="{ entry, plate, pin } in localities"
+            :key="entry.id"
+            @click="pin ? $emit('map', entry.id) : $emit('pick', entry.id)"
+          >
+            <Cover v-if="plate" :source="plate" loading="lazy" />
+            <span v-else-if="pin" class="detail" :style="{ '--x': entry.x + '%', '--y': entry.y + '%' }">
+              <Cover :source="archive.map" loading="lazy" />
+            </span>
+            <span class="spacer">
+              <strong>{{ entry.name }}</strong>
+              <span class="description">{{ entry.text }}</span>
+            </span>
+            <InkIcon :name="pin ? 'map-pin' : 'caret-right'" />
+          </button>
+        </section>
+      </template>
+      <WorldCast
+        v-else
+        v-model:expanded="castView.expanded"
+        :preview="!!people"
+        :cast="content.cast"
+        :graph="!!graph"
         @pick="$emit('pick', $event)"
-        @origin="(id, p) => $emit('origin', id, p)"
-      />
-    </WorldCast>
+        @chart="$emit('chart')"
+      >
+        <RelationGraph
+          v-if="people"
+          compact
+          direct
+          portraits
+          :graph="people"
+          :memory="castView"
+          :chapters="book.chapters"
+          @pick="$emit('pick', $event)"
+          @origin="(id, p) => $emit('origin', id, p)"
+        />
+      </WorldCast>
+    </template>
     <button class="source" v-if="graph && !content.cast.length" @click="$emit('chart')">
       <InkIcon name="graph" />关系图
     </button>
     <section v-if="content.timeline.length" class="chronicle">
-      <h3>纪事</h3>
+      <h3>
+        纪事<small>{{ content.timeline.length }}</small>
+      </h3>
       <article v-for="{ entry, source, cast, art, panel } in content.timeline" :key="entry.id">
         <button v-if="source" class="source" @click="$emit('origin', source.chapter.id, source.paragraph)">
           {{ source.chapter.title || '原文'
@@ -107,7 +127,9 @@ defineExpose({ back: () => landscape.value?.back() })
       </article>
     </section>
     <section v-if="exhibits.length" class="exhibits">
-      <h3>博物</h3>
+      <h3>
+        博物<small>{{ exhibits.length }}</small>
+      </h3>
       <article v-for="{ entry, source } in exhibits" :key="entry.id">
         <button class="entry" @click="$emit('pick', entry.id)">
           <strong>{{ entry.name }}<InkIcon name="caret-right" /></strong>
@@ -137,12 +159,11 @@ defineExpose({ back: () => landscape.value?.back() })
 .directory {
   padding-bottom: 14px;
 }
-.progress {
-  overflow-wrap: anywhere;
+h3 small {
+  display: inline;
+  margin-inline-start: 9px;
+  font: 400 13px/1.4 var(--font-interface);
   color: var(--text-secondary);
-  font-size: 13px;
-  padding: 13px 0 4px;
-  font-variant-numeric: tabular-nums;
 }
 h3,
 .album strong {
@@ -213,8 +234,8 @@ strong {
   width: 19px;
   height: 19px;
 }
-.connections {
-  margin: 0 0 14px;
+.ensemble:has(.connections) {
+  border-bottom: 1px solid var(--hairline-soft);
 }
 .chronicle,
 .exhibits,

@@ -1,5 +1,5 @@
 <script setup>
-import { computed, defineAsyncComponent, ref, watch, nextTick, onBeforeUnmount } from 'vue'
+import { computed, ref, watch, nextTick, onBeforeUnmount } from 'vue'
 import { useRouter } from 'vue-router'
 import { roles } from '../../../community/content.mjs'
 import { options } from '../shell/runtime/theme'
@@ -10,7 +10,7 @@ import WorldDirectory from './WorldDirectory.vue'
 import WorldRecord from './WorldRecord.vue'
 import SceneGallery from './SceneGallery.vue'
 import SceneMap from './SceneMap.vue'
-const RelationGraph = defineAsyncComponent(() => import('./public/RelationGraph.vue'))
+import RelationGraph from './public/LazyRelationGraph'
 
 const props = defineProps({
   book: Object,

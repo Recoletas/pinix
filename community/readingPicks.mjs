@@ -95,16 +95,19 @@ export function arrangeIssue(feed, temporary = false) {
   return first.concat(related, reread, lowered)
 }
 
-// Pages turn four covers at a time. If the catalogue and page size share
-// a divisor, take a different lead on the next lap (e.g. an eight-book shelf).
+// Keep the cover fixed. Only the next three slots rotate; unpicked stories
+// retain their editorial order and never repeat a title already on the shelf.
 export function turnIssue(pool, turn, limit) {
-  const size = pool.length
-  if (!size) return []
-  const step = size <= 4 ? 1 : 4
-  const cycle = step === 1 || size % 2 ? size : size / (size % 4 ? 2 : 4)
-  const start = (turn * step) % size
-  const batch = pool.slice(start).concat(pool.slice(0, start))
-  const lead = Math.floor((turn % size) / cycle)
-  if (lead) batch.unshift(...batch.splice(lead, 1))
-  return batch.slice(0, limit)
+  const seen = new Set()
+  const books = []
+  for (const book of pool) {
+    if (seen.has(book.id)) continue
+    books.push(book)
+    seen.add(book.id)
+  }
+  if (!turn || books.length <= 4) return books.slice(0, limit)
+  const lead = books.shift()
+  const start = (turn * 3) % books.length
+  const picks = [0, 1, 2].map((i) => books[(start + i) % books.length])
+  return [lead, ...picks, ...books.filter((book) => !picks.includes(book))].slice(0, limit)
 }

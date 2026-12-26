@@ -1,22 +1,27 @@
 <script setup>
-import { ref } from 'vue'
 import InkIcon from '../shell/ui/InkIcon.vue'
 import { options } from '../shell/runtime/theme'
-defineProps({ cast: Array, graph: Boolean, brief: Boolean })
-const all = ref(false)
+defineProps({ cast: Array, graph: Boolean, brief: Boolean, preview: Boolean })
+const all = defineModel('expanded', { type: Boolean, default: false })
 defineEmits(['pick', 'chart'])
 </script>
 
 <template>
   <section v-if="cast.length" class="ensemble">
     <div class="row">
-      <h3 class="spacer">{{ cast.length > 1 ? '群像' : '人物' }}</h3>
+      <h3 class="spacer">
+        {{ cast.length > 1 ? '群像' : '人物' }}<small v-if="!brief">{{ cast.length }}</small>
+      </h3>
       <button v-if="graph" class="chart" @click="$emit('chart')">
         <InkIcon name="graph" />人物关系<InkIcon name="caret-right" />
       </button>
     </div>
     <slot />
-    <div class="cast" :class="{ brief, solo: cast.length === 1 || options.font >= 22 }">
+    <div
+      v-if="!preview || all"
+      class="cast"
+      :class="{ brief, solo: cast.length === 1 || options.font >= 22 }"
+    >
       <button
         v-for="{ entry, alias, names, bond } in brief && !all ? cast.slice(0, 2) : cast"
         :key="entry.id"
@@ -35,8 +40,8 @@ defineEmits(['pick', 'chart'])
         </small>
       </button>
     </div>
-    <button v-if="brief && cast.length > 2" class="all" :aria-expanded="all" @click="all = !all">
-      {{ all ? '收起' : '查看全部群像' }}<InkIcon :name="all ? 'caret-up' : 'caret-down'" />
+    <button v-if="preview || (brief && cast.length > 2)" class="all" :aria-expanded="all" @click="all = !all">
+      {{ all ? '收起人物' : '全部人物' }}<InkIcon :name="all ? 'caret-up' : 'caret-down'" />
     </button>
   </section>
 </template>
@@ -52,6 +57,12 @@ defineEmits(['pick', 'chart'])
 h3 {
   margin: 0;
   font: 720 20px/1.45 var(--book-type);
+}
+h3 small {
+  display: inline;
+  font: 400 13px/1.4 var(--font-interface);
+  color: var(--text-secondary);
+  margin-inline-start: 9px;
 }
 .chart {
   gap: 6px;
@@ -77,7 +88,7 @@ h3 {
 }
 .all {
   padding: 0;
-  min-height: 44px;
+  min-height: 48px;
   color: var(--text-secondary);
   font-size: 14px;
   gap: 6px;

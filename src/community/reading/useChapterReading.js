@@ -4,6 +4,8 @@ import { card, data, readLink, me } from '../shell/runtime/scope'
 import { readChapter, finish } from '../shell/runtime/reading'
 import { notice, ui } from '../shell/runtime/navigation'
 import { readKey } from '../../../community/content.mjs'
+import { options } from '../shell/runtime/theme'
+import { holdReadingLine } from './readingLine'
 import { useReadingSample } from './useReadingSample'
 import { useReaderViewport } from './useReaderViewport'
 
@@ -87,7 +89,11 @@ export function useChapterReading() {
       behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
     })
   }
-  watch(panel, async (name) => {
+  watch(panel, async (name, _, cleanup) => {
+    if (name === 'text') {
+      const restore = holdReadingLine(positions)
+      if (restore) cleanup(watch(options, restore, { flush: 'post' }))
+    }
     if (!name) activePicture.value = null
     if (name) {
       await nextTick()

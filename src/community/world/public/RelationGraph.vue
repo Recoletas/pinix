@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, ref, shallowRef } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
 import { neighbourhood } from '../../../services/community/worldGraph'
 import { useWorldCamera } from '../worldCamera'
 import InkIcon from '../../shell/ui/InkIcon.vue'
@@ -11,6 +11,7 @@ const props = defineProps({
   chapters: Array,
   chapter: String,
   compact: Boolean,
+  portraits: Boolean,
   direct: Boolean,
   mentions: Boolean,
   quoted: Number,
@@ -22,11 +23,13 @@ const centerId = ref(props.memory?.actor || props.initial)
 const focus = computed(() =>
   props.graph.nearby.has(centerId.value) ? centerId.value : props.graph.nodes[0].id,
 )
-const area = computed(() => neighbourhood(props.graph, focus.value, props.direct, props.memory?.line))
 const { attach, frame, project, center, zoom, scale, max } = useWorldCamera()
 // Persist just the two end points and evidence number in the current reading scope.
 // A refresh produces new edge objects, even with the same edition and progress.
 const selected = shallowRef(props.memory?.line)
+const area = computed(() =>
+  neighbourhood(props.graph, focus.value, props.direct, selected.value, props.portraits ? 4 : 7),
+)
 const matched = computed(() =>
   area.value.lines.find((edge) => edge.a === selected.value?.a && edge.b === selected.value.b),
 )
@@ -48,29 +51,41 @@ function chooseLine(edge, index = Math.max(0, atChapter(edge))) {
   selected.value = { a, b, page: index }
   props.memory?.selectLine(selected.value, focus.value)
 }
+function follow(edge) {
+  if (props.portraits && edge === line.value) chooseLine(edge, (page.value + 1) % edge.evidence.length)
+  else chooseLine(edge)
+}
 const pairOnly = computed(
   () =>
     area.value.positions.size === 2 && link.value && !link.value.at && !link.value.text && !link.value.label,
 )
 const icon = { place: 'map-pin', event: 'clock', group: 'users-three', concept: 'book-open' }
 const object = (id) => props.graph.byId.get(id)
+function chapterName(id) {
+  const index = props.chapters?.findIndex((c) => c.id === id) ?? -1
+  if (index < 0) return ''
+  return props.chapters[index].title?.match(/^第\s*[^章回节 ]+\s*[章回节]/u)?.[0] || `第${index + 1}章`
+}
 function legend(item) {
   if (item.kind === 'person') {
     const role = item.identity
     if (role) return (role.confirmed ? '' : '建议 · ') + role.object
-    return ''
+    if (!props.portraits) return ''
+    const alias = item.aliases?.find((s) => s !== item.name)
+    const detail = item.text?.split(/[，。；]/u, 1)[0]
+    return alias || (detail?.length <= 6 ? detail : '')
   }
-  if (item.kind === 'event') {
-    const index = props.chapters?.findIndex((c) => c.id === item.at)
-    const title = props.chapters?.[index]?.title
-    return title?.match(/^第\s*[^章回节 ]+\s*[章回节]/u)?.[0] || (index >= 0 ? `第${index + 1}章` : '事件')
-  }
+  if (item.kind === 'event') return chapterName(item.at) || '事件'
   return { place: '地点', concept: '物件', group: '群体' }[item.kind]
 }
+const bounds = shallowRef()
 const layout = computed(() => {
-  if (!frame.value) return
+  if (!bounds.value && !frame.value) return
   const nodes = new Map()
-  for (const [id, uv] of area.value.positions) nodes.set(id, { ...project(...uv), item: object(id) })
+  for (const [id, [u, v]] of area.value.positions) {
+    const point = bounds.value ? { x: u * bounds.value.width, y: v * bounds.value.height } : project(u, v)
+    nodes.set(id, { ...point, item: object(id) })
+  }
   const lines = area.value.lines.map((e) => {
     const { directed, label, a: from, b: to } = evidence(e)
     const a = nodes.get(from),
@@ -106,7 +121,7 @@ function focusOn(id) {
   }
   centerId.value = id
   props.memory?.focus(id)
-  center()
+  if (!props.portraits) center()
 }
 function choose(node) {
   if (node.id === focus.value) emit('pick', node.id)
@@ -125,16 +140,25 @@ function keepSelection() {
   if (line.value) chooseLine(line.value, page.value)
 }
 defineExpose({ back, keepSelection })
-onMounted(() => attach(sheet.value, null, props.memory?.camera))
+// The in-page cast is a reading surface. Only the full chart owns pan and zoom.
+let resize
+onMounted(() => {
+  if (!props.portraits) return attach(sheet.value, null, props.memory?.camera)
+  resize = new ResizeObserver(([entry]) => {
+    bounds.value = entry.contentRect
+  })
+  resize.observe(sheet.value)
+})
+onBeforeUnmount(() => resize?.disconnect())
 </script>
 
 <template>
   <section class="connections" aria-label="人物关系图">
     <div
       class="chart"
-      :class="{ 'two-nodes': area.positions.size === 2, dense: area.positions.size > 3, compact }"
-      tabindex="0"
-      aria-label="关系图，点选人物查看关联，双指缩放"
+      :class="{ 'two-nodes': area.positions.size === 2, dense: area.positions.size > 3, compact, portraits }"
+      :tabindex="portraits ? undefined : 0"
+      :aria-label="portraits ? '点姓名换人物，点连线看出处' : '关系图，点选人物查看关联，双指缩放'"
     >
       <div class="paper" ref="sheet"></div>
       <template v-if="layout">
@@ -153,7 +177,7 @@ onMounted(() => attach(sheet.value, null, props.memory?.camera))
           :aria-label="describe(edge)"
           :aria-pressed="edge === line"
           :style="{ left: x + 'px', top: y + 'px' }"
-          @click="chooseLine(edge)"
+          @click="follow(edge)"
         >
           <span v-if="label && !mention && layout.nodes.length <= 3" :class="{ steep }">{{ label }}</span>
           <i v-if="directed" :style="{ transform: 'rotate(' + angle + 'rad)' }"></i>
@@ -174,7 +198,7 @@ onMounted(() => attach(sheet.value, null, props.memory?.camera))
               ><InkIcon :name="icon[item.kind]" />{{ legend(item) }}</small
             >
             <strong>{{ item.name }}</strong>
-            <small v-if="item.kind === 'person' && item.id === focus && legend(item)">{{
+            <small v-if="item.kind === 'person' && (portraits || item.id === focus) && legend(item)">{{
               legend(item)
             }}</small>
           </span>
@@ -203,6 +227,30 @@ onMounted(() => attach(sheet.value, null, props.memory?.camera))
         <button @click="$emit('pick', focus)">{{ object(focus).name }} <InkIcon name="caret-right" /></button>
       </div>
       <p>{{ object(focus).text }}</p>
+    </div>
+    <div v-else-if="portraits && link" class="detail evidence" aria-live="polite">
+      <div class="pairing">
+        <div v-if="line.evidence.length > 1" class="citations">
+          <button
+            v-for="(e, i) of line.evidence"
+            :key="i"
+            :aria-pressed="i === page"
+            @click="chooseLine(line, i)"
+          >
+            {{ chapterName(e.at) || e.label || '关联'
+            }}<span v-if="line.evidence.some((other, j) => j !== i && e.at === other.at)">· {{ i + 1 }}</span>
+          </button>
+        </div>
+        <small v-else>{{ chapterName(link.at) }}</small>
+        <button
+          class="source"
+          v-if="chapterName(link.at)"
+          @click="$emit('origin', link.at, link.paragraph, link)"
+        >
+          {{ link.paragraph == null ? '本章' : '原句' }}<InkIcon name="arrow-up-right" />
+        </button>
+      </div>
+      <p>{{ link.text || describe(line) }}</p>
     </div>
     <div v-else-if="link && !pairOnly" class="detail" aria-live="polite">
       <div class="pairing">
@@ -266,10 +314,6 @@ onMounted(() => attach(sheet.value, null, props.memory?.camera))
   position: absolute;
   inset: 0;
   pointer-events: none;
-  color: var(--text-primary);
-  opacity: 0.07;
-  mask-image: radial-gradient(ellipse, #000 26%, transparent 86%);
-  background: radial-gradient(currentColor 0.6px, transparent 0.85px) center / 15px 15px;
 }
 .chart svg.strings {
   position: absolute;
@@ -571,5 +615,83 @@ onMounted(() => attach(sheet.value, null, props.memory?.camera))
   padding: 0;
   justify-content: space-between;
   border-bottom: 1px solid var(--hairline-soft);
+}
+.portraits.chart,
+.portraits.chart button {
+  touch-action: pan-y pinch-zoom;
+}
+.chart.portraits {
+  --paper: var(--surface-workbench);
+  background: var(--paper);
+  border-radius: 0;
+}
+.portraits.chart.compact:not(.two-nodes) {
+  height: 218px;
+}
+.portraits.chart.compact.dense {
+  height: 316px;
+}
+.portraits.chart.two-nodes {
+  height: 120px;
+}
+.portraits .strings .direct {
+  stroke-opacity: 0.4;
+}
+.portraits .strings .chosen {
+  stroke-opacity: 1;
+}
+.portraits .vertex {
+  width: max-content;
+  max-width: 36%;
+  min-width: 48px;
+  min-height: 48px;
+}
+.portraits .vertex .nameplate {
+  background: var(--paper);
+  box-shadow: none;
+  color: var(--text-primary);
+  padding: 4px;
+}
+.portraits .vertex strong {
+  font-size: 18px;
+}
+.portraits .vertex[aria-pressed='true'] strong {
+  font-size: 23px;
+}
+.portraits .vertex.long strong {
+  font-size: 15px;
+}
+.portraits .vertex small {
+  opacity: 1;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+.evidence {
+  border-top: 1px solid var(--hairline-soft);
+}
+.evidence .pairing {
+  min-height: 48px;
+}
+.citations {
+  display: flex;
+  gap: 16px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.citations button {
+  flex: none;
+  min-width: 48px;
+  font: 400 14px/1.5 var(--font-interface);
+  color: var(--text-secondary);
+}
+.citations button[aria-pressed='true'] {
+  color: var(--text-primary);
+  font-weight: 650;
+  text-decoration: underline;
+  text-underline-offset: 7px;
+  text-decoration-thickness: 2px;
+}
+.evidence p {
+  overflow-wrap: anywhere;
 }
 </style>

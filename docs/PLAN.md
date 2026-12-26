@@ -1,8 +1,10 @@
 # Pinix 计划
 
-## 本机阅读与随文助手 · 2026-12-26
+## 本机阅读与随文助手 · 2026-12-27
 
-**[长篇续读与世界变化](plan/pinix-reading-world-plan-20261224.md#long-result) · 本机试用**　[Step 0](plan/pinix-reading-world-plan-20261224.md#long-step-zero) 已完成。P7 至 P9 可从推荐导入 TXT，按已读人物查原句，用可见名册整理关系并撤销别名，也可按连接选择[记住密钥](plan/pinix-reading-world-plan-20261224.md#long-key)。[首轮实测](plan/pinix-reading-world-eval-20261226.md)中，初版结构化整理仅 4/12 完整，整章均截断。下一轮先复测整章消耗和召回，再按[续读试用](plan/pinix-reading-world-plan-20261224.md#long-review)安排 P10 至 P13。
+**[手机读写与世界](plan/pinix-reading-world-plan-20261224.md#mobile-finish-result) · 本机验证**　[手机预览](http://127.0.0.1:5182/phone.html#/writing)　[八页对照](screenshots/pinix-phone-20261227.pdf)　停笔处回到章节，排版可边读边调。世界按作品找地点与人物，档案按章查来往。推荐主图下只留续读或导入。下一步在实体机核对中文输入、浏览器缩放和返回手势。
+
+**[长篇续读与世界变化](plan/pinix-reading-world-plan-20261224.md#long-result) · 本机试用**　[Step 0](plan/pinix-reading-world-plan-20261224.md#long-step-zero) 已完成。P7 至 P9 可从推荐导入 TXT，按已读人物查原句，用可见名册整理关系并撤销别名，也可按连接选择[记住密钥](plan/pinix-reading-world-plan-20261224.md#long-key)。[首轮实测](plan/pinix-reading-world-eval-20261226.md)中，初版结构化整理仅 4/12 完整，整章均截断。整章消耗和召回单独复测。按[续读试用](plan/pinix-reading-world-plan-20261224.md#long-review)安排 P10 至 P13。
 
 [同书复查](plan/pinix-reading-world-plan-20261224.md#private-reading-result)　[按书整理](plan/pinix-reading-world-plan-20261224.md#personal-api-result)　[选读与定制](plan/pinix-reading-world-plan-20261224.md#reading-choice-result)　本机书可从第一条线索回到正文。书架试读会先排除架上同名作品。同一组作品已按可见题材与叙事特点重排。下一步观察首次读者能否从推荐找到感兴趣的第一章、回到原句，以及是否愿意保存自己定制的短篇。
 

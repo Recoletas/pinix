@@ -14,11 +14,12 @@ import { storyIdeas } from '../../../community/storyIdeas.mjs'
 
 const Tonight = defineAsyncComponent(() => import('./Tonight.vue'))
 const DeviceShelf = defineAsyncComponent(() => import('./DeviceShelf.vue'))
+const props = defineProps({ items: Array, current: Object, limit: Number })
 const importKey = 'pinix.reading.importIntro'
 const device = ref()
 const dismissed = ref(!!localStorage.getItem(importKey))
 const empty = ref()
-const checkShelf = computed(() => !temporary.value && !dismissed.value)
+const checkShelf = computed(() => !props.current && !temporary.value && !dismissed.value)
 function dismiss() {
   dismissed.value = true
   localStorage.setItem(importKey, 'seen')
@@ -30,7 +31,6 @@ function books(rows) {
 const composing = ref(false)
 const suggestions = computed(() => storyIdeas(data.value.feed, myPreferences.value))
 
-const props = defineProps({ items: Array, current: Object, limit: Number })
 const offset = ref(0)
 const front = computed(() => {
   const pool = props.items.length
@@ -48,7 +48,7 @@ const front = computed(() => {
     return {
       work,
       action,
-      link: { ...link, state: { issueLead: i === 0 && work !== props.current } },
+      link: { ...link, state: { issueLead: i === 0 && work.id !== props.current?.id } },
       image:
         i === 0 ? work.cover || pick?.image || work.thumbnail : work.thumbnail || work.cover || pick?.image,
       byline: i
@@ -61,7 +61,7 @@ const front = computed(() => {
 })
 const lead = computed(() => front.value[0])
 const resume = computed(
-  () => props.current && props.current !== lead.value?.work && startReading(props.current),
+  () => props.current && props.current.id !== lead.value?.work.id && startReading(props.current),
 )
 const rest = computed(() => front.value.slice(1))
 const picks = computed(() => rest.value.slice(0, 3))
@@ -71,10 +71,6 @@ const grouped = computed(() =>
     : '',
 )
 const classics = computed(() => data.value.feed.some(classicalSelection))
-function rotate() {
-  offset.value++
-  window.scrollTo({ top: 0, behavior: 'instant' })
-}
 onMounted(issueVisit)
 </script>
 
@@ -86,7 +82,10 @@ onMounted(issueVisit)
         <div class="intro">
           <small>{{ lead.byline }}</small>
           <h1>{{ lead.work.title }}</h1>
-          <p v-if="lead.quote">{{ lead.quote }}</p>
+          <p v-if="lead.quote && lead.quote.length <= 36">
+            <span v-for="(part, i) in lead.quote.split(/(?<=[。？！])/u)" :key="i">{{ part }}</span>
+          </p>
+          <p v-else-if="lead.quote">{{ lead.quote }}</p>
           <span><InkIcon name="book-open" />{{ lead.action }}</span>
         </div>
       </router-link>
@@ -107,42 +106,26 @@ onMounted(issueVisit)
         </button>
       </div>
     </article>
-    <button v-if="lead?.work.reason && !temporary" class="why" @click="menu(lead.work, 'taste')">
-      <span>{{ lead.work.reason }}</span
-      ><InkIcon name="sliders-horizontal" />
-    </button>
     <router-link v-if="resume" class="resume" :to="resume.link">
       <InkIcon name="book-bookmark" />
       <b>{{ current.title }}</b>
-      <span>{{ resume.action }}</span
-      ><InkIcon name="caret-right" />
+      <span>继续读</span><InkIcon name="caret-right" />
     </router-link>
     <DeviceShelf v-if="checkShelf" ref="device" @items="books" @unavailable="empty = false" />
     <div v-if="checkShelf && empty" class="intro-import">
       <button class="choose" @click="device.choose()">
-        <InkIcon name="file-text" /><span
-          >导入正在追的 TXT<small>点人名，回看他上次出现时说了什么</small></span
-        >
+        <InkIcon name="file-text" />导入 TXT
+        <small>在书里查人物和前文</small>
       </button>
       <button aria-label="不再提示导入" class="dismiss" @click="dismiss"><InkIcon name="x" /></button>
     </div>
-    <template v-else-if="(!checkShelf || empty === false) && !temporary && !myPreferences.hideGenerated">
-      <Tonight v-if="composing" v-bind="suggestions" :key="sessionScope()" @close="composing = false" />
-      <button v-else class="tonight" @click="composing = true">
-        <b>{{ suggestions.ideas[0]?.text || '今晚想读什么？' }}</b>
-        <span>定制短篇</span>
-        <InkIcon name="arrow-up-right" />
-      </button>
-    </template>
     <template v-if="rest.length">
       <header>
         <h2>
           {{ picks.every(({ work }) => work.chapters.length === 1) ? '短篇精选' : '选读作品' }}
           <small v-if="grouped">均为{{ grouped }}</small>
         </h2>
-        <button @click="rotate">
-          <InkIcon name="arrows-clockwise" />{{ rest.length > 3 ? '换一批' : '换一篇' }}
-        </button>
+        <button v-if="rest.length > 3" @click="offset++"><InkIcon name="arrows-clockwise" />换一组</button>
       </header>
       <div class="picks" :class="{ duo: picks.length === 2 }">
         <div v-for="{ work, image, link, byline, credit } of picks" :key="work.id" class="pick">
@@ -161,6 +144,14 @@ onMounted(issueVisit)
           </div>
         </div>
       </div>
+    </template>
+    <template v-if="!temporary && !myPreferences.hideGenerated">
+      <Tonight v-if="composing" v-bind="suggestions" :key="sessionScope()" @close="composing = false" />
+      <button v-else class="tonight" @click="composing = true">
+        <b>{{ suggestions.ideas[0]?.text || '今晚想读什么？' }}</b>
+        <span>定制短篇</span>
+        <InkIcon name="arrow-up-right" />
+      </button>
     </template>
     <header v-if="rest.length > 3">
       <h2>翻开一句</h2>
@@ -191,7 +182,7 @@ onMounted(issueVisit)
 }
 .intro-import {
   border-bottom: 1px solid var(--hairline-soft);
-  min-height: 76px;
+  min-height: 50px;
 }
 .intro-import button {
   padding: 0;
@@ -200,13 +191,13 @@ onMounted(issueVisit)
 .intro-import .choose {
   flex: 1;
   justify-content: flex-start;
-  min-height: 68px;
-  font: 660 17px/1.45 var(--book-type);
+  min-height: 48px;
+  font: 560 15px/1.45 var(--font-interface);
   letter-spacing: 0.01em;
 }
 .intro-import .choose svg {
-  width: 24px;
-  height: 24px;
+  width: 18px;
+  height: 18px;
   flex: none;
 }
 .choose small,
@@ -216,17 +207,14 @@ onMounted(issueVisit)
   letter-spacing: 0;
   color: var(--text-secondary);
 }
-.choose small {
-  margin-top: 3px;
-}
 .front h2 small {
   display: inline-block;
   margin-left: 9px;
   font-size: 12px;
 }
 .intro-import .dismiss {
-  min-height: 44px;
-  width: 44px;
+  min-height: 48px;
+  width: 48px;
   color: var(--text-secondary);
   margin-right: -11px;
 }
@@ -249,9 +237,6 @@ onMounted(issueVisit)
   aspect-ratio: 1 / 1.1;
   border-radius: 4px;
 }
-.choose small {
-  text-wrap: pretty;
-}
 @media (max-width: 355px) {
   .intro-import,
   .intro-import .choose {
@@ -259,10 +244,6 @@ onMounted(issueVisit)
   }
   .choose small {
     font-size: 12px;
-  }
-  .intro-import .choose svg {
-    width: 21px;
-    height: 21px;
   }
   .picks.duo {
     gap: 12px;
@@ -377,8 +358,11 @@ onMounted(issueVisit)
   line-break: strict;
   text-spacing-trim: trim-start;
 }
-.intro p {
+.intro p span {
+  display: inline-block;
+  max-width: 100%;
   text-wrap: balance;
+  vertical-align: top;
 }
 .intro p,
 .intro h1,
@@ -397,7 +381,7 @@ onMounted(issueVisit)
   font-size: 19px;
   margin: 17px 0 6px;
 }
-.intro span {
+.intro > span {
   display: inline-flex;
   align-items: center;
   gap: 9px;
@@ -410,7 +394,7 @@ onMounted(issueVisit)
   font-weight: 560;
   font-size: 14px;
 }
-.feature-main:has(img) span {
+.feature-main:has(img) .intro > span {
   background: white;
   color: #131314;
   box-shadow: 0 2px 8px #1112;
@@ -448,6 +432,7 @@ header svg {
   gap: 7px;
   font: 650 17px/1.5 var(--book-type);
   border-bottom: 1px solid var(--hairline-soft);
+  padding-inline: 0;
 }
 .tonight b {
   flex: 1;
@@ -464,7 +449,6 @@ header svg {
   width: 16px;
   height: 16px;
 }
-.why,
 .resume {
   width: 100%;
   display: flex;
@@ -472,10 +456,9 @@ header svg {
   gap: 8px;
   color: var(--text-secondary);
   font-size: 13px;
-  min-height: 46px;
+  min-height: 48px;
   border-bottom: 1px solid var(--hairline-soft);
 }
-.why span,
 .resume b {
   text-align: left;
   flex: 1;
@@ -483,17 +466,11 @@ header svg {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.why span {
-  white-space: normal;
-  text-wrap: pretty;
-  padding-block: 8px;
-}
 .resume b {
   font-size: 15px;
   font-weight: 550;
   color: var(--text-primary);
 }
-.why svg,
 .resume svg {
   width: 17px;
   height: 17px;
@@ -505,8 +482,8 @@ header svg {
   justify-content: space-between;
 }
 .front header {
-  margin: 9px 0 7px;
-  min-height: 44px;
+  margin: 8px 0 7px;
+  min-height: 48px;
 }
 .front h2 {
   font: 760 clamp(20px, 5.4vw, 24px) / 1.4 var(--book-type);
@@ -515,8 +492,9 @@ header svg {
 .front header button {
   color: var(--text-secondary);
   font-size: 13px;
-  min-height: 44px;
+  min-height: 48px;
   gap: 6px;
+  padding: 0;
 }
 .picks {
   display: grid;

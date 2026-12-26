@@ -182,6 +182,55 @@ body #app {
   color: var(--text-primary);
   font-size: 16px;
 }
+.pinix .ink-toggle {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  min-height: 48px;
+  padding: 4px 0;
+  color: var(--text-primary);
+  font-size: 15px;
+  cursor: pointer;
+}
+.pinix .ink-toggle:has(:disabled) {
+  color: var(--text-secondary);
+  opacity: .55;
+  cursor: default;
+}
+.pinix .ink-toggle input[type='checkbox'] {
+  appearance: none;
+  width: 42px;
+  flex-shrink: 0;
+  height: 25px;
+  margin: 0;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--text-primary) 16%, transparent);
+  transition: background 180ms var(--ease-paper);
+  cursor: inherit;
+}
+.pinix .ink-toggle input::before {
+  content: '';
+  display: block;
+  width: 21px;
+  height: 21px;
+  margin: 2px;
+  border-radius: 50%;
+  background: var(--paper-photo);
+  box-shadow: 0 1px 2px var(--hairline-soft);
+  transition: transform 180ms var(--ease-paper);
+}
+.pinix .ink-toggle input:checked {
+  background: var(--accent);
+}
+.pinix .ink-toggle input:checked::before {
+  background: var(--surface-workbench);
+  transform: translateX(17px);
+}
+@media (prefers-reduced-motion: reduce) {
+  .pinix .ink-toggle input, .pinix .ink-toggle input::before {
+    transition: none;
+  }
+}
 .pinix textarea {
   display: block;
   min-height: 100px;
@@ -560,8 +609,9 @@ body #app {
   flex: 1;
 }
 @media (hover: hover) {
-  .pinix :where(a, button):hover:not(.action, [aria-pressed='true'], .atlas-pin) {
-    color: var(--accent);
+  /* Respect the local ink, especially white lettering over book art. */
+  .pinix :where(a, button):hover:not(:active, :disabled, .action, [aria-pressed='true'], .atlas-pin, .feature-main) {
+    opacity: 0.8;
   }
   .pinix .action:hover {
     background: var(--workbench-action-hover);

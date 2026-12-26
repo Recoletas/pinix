@@ -11,17 +11,6 @@ export function worldDirectory(book, archive) {
   const places = byKind('place')
   const items = byKind('concept')
   const events = byKind('event')
-  const labels = [
-    [places, '地点'],
-    [people, '人物'],
-    [events, '纪事'],
-    [items, '博物'],
-  ]
-  const progress = labels
-    .filter(([group]) => group.length)
-    .map(([group, unit]) => unit + ' ' + group.length)
-    .join('　·　')
-
   const art = new Map(),
     panels = new Map()
   for (const pic of pictures) for (const id of pic.links) if (!art.has(id)) art.set(id, pic)
@@ -84,5 +73,5 @@ export function worldDirectory(book, archive) {
     const alias = entry.aliases?.find((s) => s !== entry.name && !entry.text.includes(s))
     return { entry, alias, names, bond: bonds.get(id) }
   })
-  return { places, cast, timeline, items, progress, source, art }
+  return { places, cast, timeline, items, source, art }
 }

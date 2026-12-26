@@ -294,8 +294,9 @@ onBeforeUnmount(() => {
       <template v-if="tool?.back" #leading>
         <button class="tool-back" aria-label="上一级" @click="tool.back"><InkIcon name="caret-left" /></button>
       </template>
-      <section v-if="panel === 'type'" class="stack" @change="saveOptions">
+      <section v-if="panel === 'type'" class="stack">
         <ReadingType
+          @commit="saveOptions"
           v-model:face="options.face"
           v-model:font="options.font"
           v-model:leading="options.leading"

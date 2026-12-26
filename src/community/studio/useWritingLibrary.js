@@ -1,7 +1,34 @@
-import { computed, ref, shallowRef, onMounted, watch } from 'vue'
+import { computed, ref, shallowRef, nextTick, onMounted, watch } from 'vue'
 import { library } from '../../services/writing/privateLibrary'
 import { orderedBooks, recent, stoppingPoint } from '../../services/writing/manuscriptIndex'
 import { useChapterArt } from './art/useChapterArt'
+
+// The writing desk has one ordered list per book and a single notebook.
+// Keep its place only for the current visit to the app, like the four main tabs.
+const offsets = new Map()
+export function useWritingPosition(list, book, tab, loaded) {
+  watch(
+    () => (!loaded.value ? undefined : tab.value === 'notes' ? null : book.value?.id),
+    async (key, _, cleanup) => {
+      let active = true
+      cleanup(() => {
+        active = false
+        if (list.value) offsets.set(key, list.value.scrollTop)
+      })
+      await nextTick()
+      const el = list.value
+      if (!active || !el) return
+      const current = el.querySelector('[aria-current="location"]')?.parentElement
+      let top = offsets.get(key)
+      if (top == null && current && current.offsetTop + current.offsetHeight > el.clientHeight) {
+        const previous = current.previousElementSibling
+        top = previous && el.clientHeight > 320 ? previous.offsetTop : current.offsetTop
+      }
+      el.scrollTop = top ?? 0
+    },
+    { immediate: true },
+  )
+}
 
 export function useWritingLibrary(route, panel) {
   const heads = shallowRef([]),
@@ -20,7 +47,9 @@ export function useWritingLibrary(route, panel) {
     latestRow.value = null
     if (!item) return
     let active = true
-    cleanup(() => { active = false })
+    cleanup(() => {
+      active = false
+    })
     try {
       const row = await library.read(item.key)
       if (active) latestRow.value = row
@@ -28,9 +57,7 @@ export function useWritingLibrary(route, panel) {
       if (active) problem.value = e.message
     }
   })
-  const picture = computed(() =>
-    latest.value?.images.length ? latestRow.value : book.value?.rows.find((c) => c.images.length),
-  )
+  const picture = computed(() => (latest.value?.images.length ? latestRow.value : null))
   const { images: art, error: artError } = useChapterArt(picture)
   const bookTitles = computed(() => new Map(books.value.map((book) => [book.id, book.title])))
   async function run(action) {
@@ -71,10 +98,23 @@ export function useWritingLibrary(route, panel) {
     })
   }
   return {
-    heads, books, book, notes, latest, stopped, art, artError, problem, busy, loaded, bookTitles,
-    run, refresh, exportData,
+    heads,
+    books,
+    book,
+    notes,
+    latest,
+    stopped,
+    art,
+    artError,
+    problem,
+    busy,
+    loaded,
+    bookTitles,
+    run,
+    refresh,
+    exportData,
     fileNote: (note, bookId) => update(() => library.fileNote(note, bookId)),
-    remove: item => update(() => library.remove(item)),
+    remove: (item) => update(() => library.remove(item)),
     rename: (id, title) => update(() => library.rename(id, title)),
     append: (title) => library.append(book.value.id, title),
     createBook: (title) => library.createBook(title),

@@ -14,7 +14,8 @@ defineExpose({ back: () => atlas.value?.closeList() })
   <section v-if="mapped || places.length" class="landscape">
     <div class="row">
       <h3 class="spacer">
-        地理<small v-if="mapped && book.sample && book.setting">路线示意</small>
+        地理<small v-if="places.length">{{ places.length }}</small
+        ><small v-if="mapped && book.sample && book.setting">路线示意</small>
       </h3>
       <button v-if="mapped" class="expand" @click="$emit('map')">
         <InkIcon name="map-trifold" />展开地图<InkIcon name="corners-out" />

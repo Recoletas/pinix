@@ -2,25 +2,10 @@ import { onBeforeUnmount, onMounted, watch } from 'vue'
 import { recordReading } from '../../services/reading/deviceBooks'
 import { markNames, showSource, clearNames } from './readingMarks'
 import { options } from '../shell/runtime/theme'
+import { glyphOffset } from './readingLine'
 
-// A block can cover dozens of screens. Only count complete rows of glyphs
-// inside the actual scrollport, even for indented text and variable fonts.
 function boundary(el, edge, bottom) {
-  const base = Number(el.dataset.offset)
-  const node = el.firstChild
-  if (!node) return base
-  const range = new Range()
-  let lo = 0,
-    hi = node.length
-  while (lo < hi) {
-    const mid = (lo + hi) >>> 1
-    range.setStart(node, mid)
-    range.setEnd(node, mid + 1)
-    const box = range.getBoundingClientRect()
-    if (bottom ? box.bottom <= edge : box.top < edge) lo = mid + 1
-    else hi = mid
-  }
-  return base + lo
+  return Number(el.dataset.offset) + (el.firstChild ? glyphOffset(el.firstChild, edge, bottom) : 0)
 }
 
 export function visibleSpan(view) {

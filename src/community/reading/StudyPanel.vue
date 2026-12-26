@@ -1,7 +1,6 @@
 <script setup>
 import {
   computed,
-  defineAsyncComponent,
   nextTick,
   onScopeDispose,
   reactive,
@@ -21,8 +20,7 @@ import { modelLabel } from '../studio/public/useWritingModels'
 import AssistantModels from '../studio/public/AssistantModels.vue'
 import InkIcon from '../shell/ui/InkIcon.vue'
 import SourceLines from './public/SourceLines.vue'
-
-const RelationGraph = defineAsyncComponent(() => import('../world/public/RelationGraph.vue'))
+import RelationGraph from '../world/public/LazyRelationGraph'
 const props = defineProps({
   study: Object,
   book: Object,

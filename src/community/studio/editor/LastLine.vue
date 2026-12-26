@@ -20,7 +20,7 @@ watch(
         el.textContent = n ? '…' + chars.slice(n).join('') : text
       }
       render(0)
-      if (el.offsetHeight <= height + lineHeight) return
+      if (el.offsetHeight <= height) return
       while (low < high) {
         const mid = (low + high) >> 1
         render(mid)
@@ -48,10 +48,5 @@ watch(
 )
 </script>
 <template>
-  <p ref="line" :aria-label="text"></p>
+  <span ref="line" :aria-label="text" />
 </template>
-<style scoped>
-p {
-  text-wrap: balance;
-}
-</style>

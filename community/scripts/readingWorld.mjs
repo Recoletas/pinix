@@ -116,7 +116,7 @@ export async function verifyReadingWorld({ browser, base }) {
     await page.goto(base + '/#/')
     await page.reload()
     const pick = page.waitForEvent('filechooser')
-    await click(/导入正在追/)
+    await click(/^导入 TXT/)
     await (await pick).setFiles({ name: '夜班手记.txt', mimeType: 'text/plain', buffer: Buffer.from(file) })
     await page.waitForFunction(() => CSS.highlights?.get('pinix-name')?.size)
     await read()

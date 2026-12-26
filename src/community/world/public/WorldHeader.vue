@@ -57,7 +57,7 @@ const route = useRoute()
 .world-heading h1 {
   flex: 1;
   min-width: 0;
-  font: 700 20px/1.4 var(--book-type);
+  font: 700 clamp(18px, 5.4vw, 20px)/1.4 var(--book-type);
 }
 .world-heading h1 button {
   justify-content: flex-start;

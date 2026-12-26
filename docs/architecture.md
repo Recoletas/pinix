@@ -38,6 +38,12 @@
 | 单格对照 | 编辑与整页使用相同的 2∶1 横幅。`sceneSketch.js` 按作者选定的上、中、下取景缩图。任务按图片指纹和取景区分参考，原件不裁。当前画面的回执只在组件里关联截图，重开不把新取景与旧回答拼在一起。 |
 | 试读画页 | `community/sampleArt.mjs` 提供画面与文字，`community/content.mjs` 记录两格的段号。`community/content.mjs` 在对应发布版的原插画和人物可见时返回 `sampleComic`。人物、地图、图册和事件引用同页，`ComicStrips.vue` 按格显示，打开原句沿用书内段号。 |
 
+## 停笔与阅读定位
+
+`studio/Library.vue` 从私稿目录读取最后打开的章节，`ChapterList.vue` 展示同一行的停笔摘句。选中该行后，`useManuscript.js` 只在本次进章时聚焦已存光标。`useWritingPosition` 在本次会话内按书记录目录位置，速记列表单独记录。滚动目录不会写回正文或光标。
+
+`reading/public/ReadingDisplay.vue` 将排版变更交给应用设置或当前本机书。`readingLine.js` 在字体变化前后按原文字符定位，略过段评按钮。在线章节使用段落内位置，本机 TXT 延续按文本范围回读的规则，查原句与设置排版均不另开一章。
+
 ## 读者偏好与定制短篇
 
 `community/server/reading.mjs` 用当前可见的卡片打分。`community/readingTaste.mjs` 在服务端与离线端共用，只对仍可见的版本取交集。`src/community/reading/public/readingChannels.js` 决定推荐位与世界去重，关注按更新时间排列。书架按实际打开时间或书名排序，世界目录按编辑顺序与书名排序。
@@ -49,20 +55,20 @@
 | 点生成 | `reading/Tonight.vue` → `useTrialSession.js` | 服务模型走 `POST /trial` 的独立 `storyTrial`，个人模型走 `personalTurn.js`。两者都用 `manuscriptPrompts.mjs`。没有作品、引用、对话或工具参数 |
 | 点保存 | `deviceBooks.js` → `DeviceReader.vue` | 篇名、生成标识、模型、正文属于本机阅读库。每段只写一个换行。导入文件原有段落不变 |
 
-`community/server/readingSignals.mjs` 归并有效阅读信号，同一标签取最强信号。`community/readingPicks.mjs` 的 `arrangeIssue` 与 `turnIssue` 同时服务联网和离线列表。先按用户偏好、编辑顺序和发布日期排序，随后让首次出现的作品、作者和题材优先。同世界接续、读完的篇目和降权作品依次靠后。前四篇过于集中时给未偏好的新题材或非示例作品留一席。编辑样本中的整篇生成稿可用于定向验收，退出默认目录。读者的真实发布不按示例规则处理。
+`community/server/readingSignals.mjs` 归并有效阅读信号，同一标签取最强信号。`community/readingPicks.mjs` 的 `arrangeIssue` 与 `turnIssue` 同时服务联网和离线列表。先按用户偏好、编辑顺序和发布日期排序，随后让首次出现的作品、作者和题材优先。同世界接续、读完的篇目和降权作品依次靠后。前四篇过于集中时给未偏好的新题材或非示例作品留一席。编辑样本中的整篇生成稿可用于定向验收，退出默认目录。读者的真实发布不按示例规则处理。`turnIssue` 按作品 ID 去重，保留第一本并轮换后三个位置。`FrontIssue.vue` 在续读与导入之间只显示一个入口，后者等待本机书架返回空结果。
 
 ## 世界入口与回访
 
 `src/community/shell/main.js` 将世界目录 `/worlds`、作品 `/world/:id/:object?`、同人圈 `/fandom/:name`、私人世界 `/worlds/private/:privateId` 交给 `ReadingMoments.vue`。目录与搜索「世界」共用 `WorldEntry.vue`。`Search.vue` 负责六种搜索对象与作品筛选。
 
-- `worldChoice.js` 将私人设定的目标写进路径与 `entry` 查询参数。回看范围按阅读身份、作品与版本区分。`useReaderPictures.js` 将章末点击位置存到当次浏览历史。回到原句用锚点，继续阅读单独使用停读段。
+- `worldChoice.js` 将私人设定的目标写进路径与 `entry` 查询参数。目录与档案共用 `useArchiveRange.js`，按阅读身份、临时模式、作品与版本取回看范围。切换范围时取消上一请求，限定章节返回前不展示完整投影。`useReaderPictures.js` 将章末点击位置存到当次浏览历史。回到原句用锚点，继续阅读单独使用停读段。
 - `WorldThreads.vue` 和 `Comments.vue` 直接展示来源帖的回复。圈子切换不复制帖子。`topicVisits.js` 按阅读身份在本机存最多 60 个版本的章节、回复位置与最后回复时间。临时阅读跳过这份记录。服务端先裁切帖子和回复，客户端再从可见内容里恢复位置。
 - `POST /api/community/topics/withdraw` 用当前作者和作品版本核对请求。迁移 `013-topic-withdrawal.sql` 添加 `works.withdrawn_at`。作者撤回后，作品、相关圈子、媒体与引用分支都遵守撤回状态。版务申诉不能恢复作者主动撤回的讨论。
 - 构建时将离线样章制成带内容指纹的 gzip 数据文件，与应用一起预缓存。`src/community/shell/runtime/offlineEditions.js` 仅在读取试读内容时解压，公开作品和离线样章分别经服务端目录和 `community/sampleProjection.mjs` 裁切。
 
 `community/content.mjs` 的 `readerArchive` 先限制版本与已读范围，再加入双方都可见且已揭示的关系。`src/services/community/worldGraph.js` 只连接可见 ID，保留方向及同一对对象的多条证据。`knownBy` 仅用于知情判断。多人关系保留一个共同结点。事件单独入图。引文以篇章和段号定位，找不到双方共同证据时只打开章节。
 
-`worldDirectory.js` 生成地理、群像、纪事、博物四组数据。`world/public/Atlas.vue` 与 `RelationGraph.vue` 通过 `worldCamera.js` 共用平移与缩放。视图只在当前阅读范围记住位置、焦点与证据序号。回到较早章节重新投影，不复用上一范围的文字或关系。`studio/world/PrivateAtlas.vue` 写入私有原图指纹和地点坐标。地图、地点、关系各自需作者勾选，发布预览与读者端走同一可见性函数。
+`worldDirectory.js` 生成地理、群像、纪事、博物四组数据。`castGraph` 从可见图中只取端点均为人物的原边，保留原方向和每条证据，随后再取一度邻居。档案近景支持纵滑，完整图独立保存视野。`world/public/Atlas.vue` 与 `RelationGraph.vue` 通过 `worldCamera.js` 共用平移与缩放。视图只在当前阅读范围记住位置、焦点与证据序号。回到较早章节重新投影，不复用上一范围的文字或关系。`studio/world/PrivateAtlas.vue` 写入私有原图指纹和地点坐标。地图、地点、关系各自需作者勾选，发布预览与读者端走同一可见性函数。
 
 ## 公开作品的阅读范围
 

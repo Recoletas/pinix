@@ -8,7 +8,7 @@ import { changeTaste, follow, react, send, write, signedIn } from '../shell/runt
 import { preview, temporary, data, card, me, following, reacted } from '../shell/runtime/scope'
 import { api } from '../shell/runtime/session'
 import { observe } from '../reading/public/readingStudy'
-const { item } = defineProps({ item: Object, tasteOnly: Boolean })
+const { item } = defineProps({ item: Object })
 const router = useRouter()
 const mode = ref(''),
   reason = ref(''),
@@ -100,7 +100,10 @@ async function exportWork() {
     </form>
     <div class="actions" v-else>
       <template v-if="!temporary && card(item.id)?.version === item.version">
-        <p v-if="item.reason" class="muted">{{ item.reason }}</p>
+        <section v-if="item.reason" class="why">
+          <h3>为什么推荐</h3>
+          <p class="muted">{{ item.reason }}</p>
+        </section>
         <div class="taste" v-if="!data.preferences.paused">
           <button @click="adjust('more')"><InkIcon name="plus" />多看这类</button>
           <button @click="adjust('less')"><InkIcon name="minus" />少看这类</button>
@@ -109,7 +112,7 @@ async function exportWork() {
           >推荐偏好<InkIcon name="caret-right"
         /></router-link>
       </template>
-      <template v-if="!preview && !tasteOnly">
+      <template v-if="!preview">
         <button
           v-if="me?.id === item.authorId && card(item.id)?.version === item.version"
           @click="write({ edit: item.id })"
@@ -195,6 +198,11 @@ async function exportWork() {
   </section>
 </template>
 <style scoped>
+.why h3 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 620;
+}
 .actions .muted {
   margin-block: 4px 12px;
   font-size: 14px;

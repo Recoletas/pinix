@@ -75,10 +75,11 @@ export function useManuscript() {
       // The WebView owns the active composition. Saves never replace its buffer.
       const el = input.value
       el.value = text.value
-      if (route.query.new && !row.cursor) el.focus({ preventScroll: true })
+      const { resumeWriting, passage: jump } = window.history.state || {}
+      if (resumeWriting || jump)
+        window.history.replaceState({ ...window.history.state, resumeWriting: null, passage: null }, '')
+      if ((route.query.new && !row.cursor) || resumeWriting) el.focus({ preventScroll: true })
       if (route.query.new && row.seq) localStorage.setItem(lastWritingRoute, route.path)
-      const jump = window.history.state?.passage
-      if (jump) window.history.replaceState({ ...window.history.state, passage: null }, '')
       const { start = 0, end = 0, scroll = 0 } = row.cursor || {}
       if (jump?.key === key && jump.revision === row.value.revision) selectSource(jump)
       else {

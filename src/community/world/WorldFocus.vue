@@ -1,5 +1,5 @@
 <script setup>
-import { computed, defineAsyncComponent, ref } from 'vue'
+import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { passageLink, sourceLabel } from './worldScene'
 import { useWorldFocus } from './useWorldFocus'
@@ -9,8 +9,7 @@ import InkIcon from '../shell/ui/InkIcon.vue'
 import AtlasInset from './AtlasInset.vue'
 import SceneGallery from './SceneGallery.vue'
 import WorldComic from './WorldComic.vue'
-
-const RelationGraph = defineAsyncComponent(() => import('./public/RelationGraph.vue'))
+import RelationGraph from './public/LazyRelationGraph'
 const props = defineProps({
   book: Object,
   archive: Object,

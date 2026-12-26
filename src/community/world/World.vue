@@ -28,7 +28,7 @@ const props = defineProps({
   moment: Object,
   creations: Array,
 })
-defineEmits(['switch', 'range'])
+const emit = defineEmits(['switch', 'range', 'page'])
 const route = useRoute(),
   router = useRouter()
 const id = props.book.id
@@ -41,7 +41,7 @@ const hasArchive = computed(() => {
   return objects.length > 0 || (!options.pure && !!(map || pictures.length || comic?.panels.length))
 })
 const topics = computed(() => props.creations.filter(isTopic).sort(byReply))
-const tabs = ['首页','档案','讨论']
+const tabs = ['首页', '档案', '讨论']
 const tab = ref('首页')
 const scene = ref(),
   lead = ref(),
@@ -92,7 +92,8 @@ async function select(label, reset = false) {
     if (label === '首页') lead.value?.reset()
   }
   memory.positions[tab.value] = window.scrollY
-  tab.value = memory.page = label
+  tab.value = label
+  emit('page', label)
   unavailable.value = false
   await nextTick()
   window.scrollTo(0, reset ? 0 : memory.positions[label] || 0)
@@ -132,13 +133,24 @@ async function enter() {
   const { object } = route.params
   const { tab: old } = route.query
   const archive = object || old === '档案'
-  const initial = archive ? '档案' : old === '讨论' ? '讨论' : old ? '首页' : props.memory.page
+  // A new tap on a cover has a destination. Back from a passage resumes the view.
+  const landing = window.history.state?.worldLanding
+  if (landing) window.history.replaceState({ ...window.history.state, worldLanding: null }, '')
+  const initial = archive
+    ? '档案'
+    : old === '讨论'
+      ? '讨论'
+      : old || landing === 'home'
+        ? '首页'
+        : props.memory.page
   tab.value = tabs.includes(initial) ? initial : '首页'
+  emit('page', tab.value)
   if (object && !props.archive.objects.some((o) => o.id === object)) unavailable.value = true
   await nextTick()
   if (old === '原作') catalog.value = true
   if (old === '二创') showWorks(route.query)
   if (archive && route.hash === '#places') scene.value?.showMap(route.query.place)
+  if (landing === 'cast') scene.value?.directory()
   if (archive && route.hash === '#people') scene.value?.showGraph()
 }
 onMounted(enter)
@@ -237,8 +249,14 @@ async function download(format, entry) {
   </template>
   <section v-else-if="tab === '档案'" class="section archive">
     <div v-if="!hasArchive" class="empty-archive">
-      <p>{{ chapters.every(ch => ch.read) ? '这部作品还没有公开档案。' : '读完章节后，可在这里查看已公开的人物、地点与事件。' }}</p>
-      <button class="link" @click="catalog = true">打开目录<InkIcon name="caret-right"/></button>
+      <p>
+        {{
+          chapters.every((ch) => ch.read)
+            ? '这部作品还没有公开档案。'
+            : '读完章节后，可在这里查看已公开的人物、地点与事件。'
+        }}
+      </p>
+      <button class="link" @click="catalog = true">打开目录<InkIcon name="caret-right" /></button>
     </div>
     <WorldScene
       v-else
@@ -260,7 +278,9 @@ async function download(format, entry) {
           </button>
           <template v-if="book.policy.fork && ['person', 'place'].includes(entry.kind)">
             <button @click="createFromWorld('write', entry)">
-              <InkIcon name="note-pencil" />{{ entry.kind === 'person' ? '以 TA 的视角创作' : '在此地写故事' }}
+              <InkIcon name="note-pencil" />{{
+                entry.kind === 'person' ? '以 TA 的视角创作' : '在此地写故事'
+              }}
             </button>
             <button @click="createFromWorld('draw', entry)">
               {{ entry.kind === 'person' ? '画人物' : '为这里画一幅画' }}
@@ -286,7 +306,9 @@ async function download(format, entry) {
   <p v-else-if="preview && !topics.length" class="section muted">离线试读不包含在线讨论。</p>
   <WorldThreads v-else ref="threads" class="section" :book="book" :items="topics">
     <template v-if="!preview">
-      <button @click="write({ world: id, kind: 'discussion', at: through?.id })"><InkIcon name="note-pencil" />写讨论</button>
+      <button @click="write({ world: id, kind: 'discussion', at: through?.id })">
+        <InkIcon name="note-pencil" />写讨论
+      </button>
       <button v-if="book.policy.fork" @click="write({ world: id, kind: 'prompt', at: through?.id })">
         出个命题
       </button>
@@ -309,8 +331,14 @@ async function download(format, entry) {
   </Sheet>
 </template>
 <style scoped>
-.empty-archive { padding-block: 40px; text-align:center; color:var(--text-secondary); }
-.empty-archive button { margin:8px auto; }
+.empty-archive {
+  padding-block: 40px;
+  text-align: center;
+  color: var(--text-secondary);
+}
+.empty-archive button {
+  margin: 8px auto;
+}
 .pinix .range {
   color: var(--text-secondary);
   font-size: 12px;

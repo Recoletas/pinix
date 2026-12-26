@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from 'vitest'
 import { effectScope, ref } from 'vue'
 import { useManuscriptDock } from '../community/studio/assistant/useManuscriptDock.js'
 import { chapterLabel } from '../community/studio/public/locations.js'
+import { stoppingPoint } from '../services/writing/manuscriptIndex.js'
 import { existsSync, readFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
@@ -761,6 +762,8 @@ expect(uiAudit).toContain("element.closest('[aria-hidden=\"true\"], [inert]')")
     expect(chapterLabel('书房问话', 2)).toEqual({ number: '第二章', ordinal: '02', name: '书房问话' })
     const note = { value: { content: '“好。”\n河上起了雾。' } }
     const caret = { start: 7, end: 7 }
+    expect(stoppingPoint({ ...note, cursor: caret })).toBe('河上')
+    expect(stoppingPoint(note)).toBe('“好。”')
     expect(sketchPassage(note, caret).text).toBe('河上起了雾。')
     expect(sketchPassage(note, { start: 5, end: 7 }, true)).toMatchObject({ text: '', start: 7, end: 7 })
 

@@ -84,6 +84,30 @@ export function worldGraph(
   return { byId, nodes, nearby, edges }
 }
 
+// Project existing pairs, never turn a common event or membership into a new bond.
+export function castGraph(graph) {
+  if (!graph) return
+  const { byId } = graph
+  const edges = graph.edges.filter(
+    ({ a, b }) => byId.get(a).kind === 'person' && byId.get(b).kind === 'person',
+  )
+  if (!edges.length) return
+  const nearby = new Map()
+  for (const edge of edges) {
+    for (const [from, to] of [
+      [edge.a, edge.b],
+      [edge.b, edge.a],
+    ]) {
+      if (!nearby.has(from)) nearby.set(from, new Map())
+      nearby.get(from).set(to, edge)
+    }
+  }
+  const nodes = graph.nodes
+    .filter((o) => nearby.has(o.id))
+    .sort((a, b) => nearby.get(b.id).size - nearby.get(a.id).size)
+  return { byId, nodes, nearby, edges }
+}
+
 // Opening a person from an event resolves that event first, then the
 // chapter of the selected passage. A manual change of view has no such bias.
 export function evidenceFrom(graph, actor, entry, chapter) {
@@ -104,19 +128,19 @@ export function evidenceFrom(graph, actor, entry, chapter) {
 
 // Keep a small phone neighbourhood. Include direct neighbours before filling
 // free positions with their neighbours. Disconnected groups use the directory.
-export function neighbourhood(graph, id, direct = false, focusLine) {
+export function neighbourhood(graph, id, direct = false, focusLine, size = 7) {
   const order = new Map([[id, null]])
   for (const from of order.keys()) {
     const adjacent = [...graph.nearby.get(from).keys()]
-    if (id === from && focusLine && adjacent.length > 6) {
+    if (id === from && focusLine && adjacent.length >= size) {
       const key = focusLine.a === id ? focusLine.b : focusLine.a
       if (adjacent.includes(key)) order.set(key, from)
     }
     for (const key of adjacent) {
-      if (order.size === 7) break
+      if (order.size === size) break
       if (!order.has(key)) order.set(key, from)
     }
-    if (direct || order.size === 7) break
+    if (direct || order.size === size) break
   }
   const ring = [...order.keys()].slice(1)
   // Neighbours of the same branch occupy adjacent positions on the ring.

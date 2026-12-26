@@ -1,9 +1,13 @@
 # Pinax 复用台账
 
-## 移动分域与世界 · 2026-12-26
+## 移动分域与世界 · 2026-12-27
 
 | 来源 | 复用方式 |
 | --- | --- |
+| `ChapterList`、`LastLine`、`useManuscript` | 停笔章与其他章节使用同一份目录。展开行取私稿已存光标，单次聚焦随导航消费，沿用原保存与撤销流程。 |
+| `ReadingType`、`Sheet`、`useReadingSpans` | `ReadingDisplay` 组合字体、字号、间距、主题和开关。在线章节与 TXT 共用字形定位，设置仍分应用与单本书。 |
+| `worldGraph`、`RelationGraph`、`readArchive` | `castGraph` 从可见关系选取直接人物对。预览与完整图共用图组件，分开记录选中项与视野。目录与书内档案使用相同的回看范围。 |
+| `turnIssue`、`DeviceShelf`、`ItemMenu` | 在原推荐顺序中轮换三本，继续使用原导书流程、推荐来源及偏好动作。 |
 | `idb@7.1.1`、`@pinax/core` 账本 | 复用已有依赖打开本机原库并等待事务提交。`deviceDatabase` 管理版本与回滚，`ledgerPort` 把 Core 用到的点查和范围查询绑定到同一手稿事务。上游许可见 [idb](../public/third-party/idb-LICENSE.txt)。 |
 | `studyEvidence`、`providerTurn`、`modelProtocol`、`worldGraph` | 问书与世界变化共用已读裁剪、请求传输、引文定位与图谱展示。世界变化单独验证 schema，沿用 `studies` 事务记账。 |
 | Web Crypto、`idb`、Capacitor SecureStorage | 浏览器凭证按连接主动选择，在单独的 IndexedDB 库实现，沿用原有连接身份和失效通知。Android 使用原生凭证。 |

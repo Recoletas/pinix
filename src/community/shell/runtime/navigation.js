@@ -21,7 +21,7 @@ export function back(fallback = '/') {
 export function notice(message) {
   showToast({ message, position: 'bottom', duration: 2200 })
 }
-export function menu(item, panel = 'item') {
+export function menu(item) {
   ui.selected = item
-  ui.panel = panel
+  ui.panel = 'item'
 }

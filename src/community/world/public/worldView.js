@@ -21,5 +21,5 @@ export function worldView() {
       return first
     },
   }
-  return { map, graph: graphView(), positions: {} }
+  return { map, graph: graphView(), cast: graphView(), positions: {} }
 }

@@ -237,9 +237,8 @@ function messages() {
         </button>
       </form>
       <ItemMenu
-        v-if="(shownPanel === 'item' || shownPanel === 'taste') && shownItem"
+        v-if="shownPanel === 'item' && shownItem"
         :item="shownItem"
-        :taste-only="shownPanel === 'taste'"
       />
     </Popup>
   </div>

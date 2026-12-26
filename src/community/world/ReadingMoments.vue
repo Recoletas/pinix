@@ -3,11 +3,11 @@ const views = new Map()
 </script>
 <script setup>
 import { worldView } from './public/worldView'
-import { computed, defineAsyncComponent, ref, shallowRef, watch } from 'vue'
+import { computed, defineAsyncComponent, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { data, readingScope, temporary } from '../shell/runtime/scope'
 import { ui, back } from '../shell/runtime/navigation'
-import { readArchive } from '../shell/runtime/reading'
+import { useArchiveRange } from './public/useArchiveRange'
 import { refresh } from '../shell/runtime/session'
 import { lastRead, editorialOrder } from '../reading/public/readingChannels'
 import { readingMoments } from '../../services/community/readingMoments'
@@ -39,26 +39,7 @@ const books = computed(() => {
 })
 const recent = computed(() => [...books.value].sort((a, b) => lastRead(b) - lastRead(a)))
 const book = computed(() => books.value.find((w) => w.id === route.params.id))
-const through = ref('')
-const version = ref('')
-const rangeKey = computed(() => 'pinix.range:' + scope.value + ':' + route.params.id)
-watch(
-  rangeKey,
-  (key) => {
-    const saved = JSON.parse(sessionStorage.getItem(key) || '{}')
-    through.value = saved.through
-    version.value = saved.version
-  },
-  { immediate: true },
-)
-const read = computed(() => book.value?.chapters.filter((c) => c.read) || [])
-const current = computed(() =>
-  book.value?.version === version.value ? read.value.find((c) => c.id === through.value) : undefined,
-)
-const full = computed(() => data.value.worlds[book.value?.id])
-const partial = shallowRef()
-const error = ref('')
-const archive = computed(() => (current.value ? partial.value?.result : full.value))
+const { read, current, archive, error, retry, setRange } = useArchiveRange(book)
 const identity = computed(() =>
   JSON.stringify([
     scope.value,
@@ -104,27 +85,6 @@ const moment = computed(() => {
     current.value?.id,
   )[0]
 })
-const retry = ref(0)
-watch(
-  [identity, full, retry],
-  async (_, __, clean) => {
-    if (partial.value?.identity !== identity.value) partial.value = null
-    error.value = ''
-    if (!current.value) return
-    const controller = new AbortController()
-    clean(() => controller.abort())
-    try {
-      const result = await readArchive(book.value, current.value.id, controller.signal)
-      if (!controller.signal.aborted) partial.value = { identity: identity.value, result }
-    } catch (e) {
-      if (!controller.signal.aborted) {
-        partial.value = null
-        error.value = e.message
-      }
-    }
-  },
-  { immediate: true },
-)
 function showCircle(name) {
   picker.value = ''
   return router.push(circleLink(name))
@@ -135,19 +95,16 @@ function showPrivate(id) {
 }
 function choose(id) {
   picker.value = ''
-  return router.push('/world/' + encodeURIComponent(id))
+  return router.push({ path: '/world/' + encodeURIComponent(id), state: { worldLanding: 'home' } })
 }
 function range(at = '') {
   picker.value = ''
   const previous = memory.value
-  version.value = book.value.version
-  through.value = at
+  setRange(at)
   if (previous !== memory.value && previous.page === '档案') {
     const { page, selection, tab, place } = previous
     Object.assign(memory.value, { page, selection, tab, place })
   }
-  if (at) sessionStorage.setItem(rangeKey.value, JSON.stringify({ through: at, version: version.value }))
-  else sessionStorage.removeItem(rangeKey.value)
   window.scrollTo(0, 0)
 }
 const activeScene = computed(() => scene.value || start.value)
@@ -183,6 +140,7 @@ useSceneBack(activeScene, () => picker.value)
         :moment="moment"
         :through="current"
         :memory="memory"
+        @page="memory.page = $event"
         @switch="picker = '切换世界'"
         @range="picker = '查看范围'"
       />
@@ -196,19 +154,22 @@ useSceneBack(activeScene, () => picker.value)
         <button v-if="route.params.id" aria-label="返回" @click="back('/worlds')">
           <InkIcon name="caret-left" />
         </button>
-        <h1 class="spacer">世界</h1>
+        <h1 class="spacer">
+          <button aria-label="切换世界" @click="picker = '切换世界'">
+            世界<InkIcon name="caret-down" />
+          </button>
+        </h1>
         <router-link to="/search" aria-label="搜索"><InkIcon name="magnifying-glass" /></router-link>
         <button v-if="!temporary" aria-label="新建世界" @click="start.createWorld()">
           <InkIcon name="plus" />
         </button>
       </header>
       <p v-if="route.params.id && ui.ready" class="section muted">这部作品暂时无法访问。</p>
-      <p v-if="ui.problem" class="section muted">
-        暂时无法连接社区。<button @click="refresh">重试</button>
-      </p>
+      <p v-if="ui.problem" class="section muted">暂时无法连接社区。<button @click="refresh">重试</button></p>
       <WorldPicker
         ref="start"
         index
+        @switch="picker = '切换世界'"
         :books="books"
         @choose="choose"
         @private="showPrivate"
@@ -251,6 +212,15 @@ useSceneBack(activeScene, () => picker.value)
   place-items: center;
   width: 44px;
   height: 44px;
+}
+.start h1 button {
+  padding: 0;
+  gap: 9px;
+  min-height: 48px;
+}
+.start h1 svg {
+  color: var(--text-secondary);
+  width: 14px;
 }
 .start h1 {
   font: 760 27px/1.35 var(--book-type);

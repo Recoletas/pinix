@@ -30,11 +30,12 @@ const current = computed(() => {
   return latest
 })
 
-const results = computed(() =>
-  channel.value === '关注'
-    ? feed.value.filter(follows).sort(newest)
-    : recommendations(feed.value.filter((w) => w !== current.value && !classicalSelection(w))),
-)
+const results = computed(() => {
+  if (channel.value === '关注') return feed.value.filter(follows).sort(newest)
+  const issue = recommendations(feed.value.filter((w) => !classicalSelection(w)))
+  // A book already on the cover resumes there. Otherwise it gets its own line.
+  return issue[0] === current.value ? issue : issue.filter((w) => w !== current.value)
+})
 const limit = ref(12),
   loading = ref(false)
 watch(

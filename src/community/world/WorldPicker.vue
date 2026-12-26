@@ -16,7 +16,7 @@ const props = defineProps({
   privateId: String,
   circle: String,
 })
-const emit = defineEmits(['choose', 'private', 'circle'])
+const emit = defineEmits(['choose', 'private', 'circle', 'switch'])
 const mine = shallowRef([]),
   local = shallowRef([]),
   error = ref(''),
@@ -26,9 +26,20 @@ const mine = shallowRef([]),
 onMounted(async () => {
   if (temporary.value) return
   try {
-    local.value = (await deviceShelf.list()).filter((b) => b.ranges?.length).sort((a, b) => b.opened - a.opened)
+    local.value = (await deviceShelf.list())
+      .filter((b) => b.ranges?.length)
+      .sort((a, b) => b.opened - a.opened)
     const { library } = await import('../../services/writing/privateLibrary')
-    mine.value = (await library.list()).filter((h) => h.kind === 'book')
+    const heads = await library.list()
+    const last = new Map()
+    for (const row of heads) {
+      if (row.kind !== 'chapter') continue
+      last.set(row.bookId, Math.max(last.get(row.bookId) || 0, row.opened || Date.parse(row.updatedAt)))
+    }
+    mine.value = heads
+      .filter((h) => h.kind === 'book')
+      .map((h) => ({ ...h, recent: Math.max(last.get(h.id) || 0, Date.parse(h.updatedAt)) }))
+      .sort((a, b) => b.recent - a.recent)
   } catch (e) {
     error.value = e.message
   }
@@ -65,6 +76,12 @@ defineExpose({ createWorld, back: computed(() => (naming.value ? cancel : null))
 const query = ref('')
 const term = computed(() => query.value.trim().toLowerCase())
 const matches = (text) => text.toLowerCase().includes(term.value)
+const lastBook = computed(() => {
+  const book = local.value[0]
+  const manuscript = mine.value[0]
+  if (!book || (manuscript && manuscript.recent >= book.opened)) return manuscript
+  return book
+})
 const own = computed(() => mine.value.filter((h) => matches(h.title)))
 const reading = computed(() => local.value.filter((h) => matches(h.title)))
 const circles = computed(() =>
@@ -76,10 +93,12 @@ const circles = computed(() =>
         : (!temporary.value && c.following) || c.name === props.circle),
   ),
 )
-const results = computed(() => props.books.filter(w => {
-  if (term.value) return matches(w.title + w.author)
-  return inCatalogue(w) || w.id === props.selected || (!temporary.value && (lastRead(w) || follows(w)))
-}))
+const results = computed(() =>
+  props.books.filter((w) => {
+    if (term.value) return matches(w.title + w.author)
+    return inCatalogue(w) || w.id === props.selected || (!temporary.value && (lastRead(w) || follows(w)))
+  }),
+)
 </script>
 <template>
   <div class="world-picker" :class="{ index }">
@@ -92,7 +111,33 @@ const results = computed(() => props.books.filter(w => {
       </div>
     </form>
     <template v-else>
-      <template v-if="!index">
+      <template v-if="index">
+        <div v-if="lastBook" class="recent">
+          <button
+            v-if="lastBook === mine[0]"
+            class="recent-book"
+            :aria-label="lastBook.title"
+            aria-description="私稿"
+            @click="$emit('private', lastBook.id)"
+          >
+            <InkIcon name="lock-key" /><strong>{{ lastBook.title }}</strong
+            ><small>私稿</small>
+          </button>
+          <router-link
+            v-else
+            class="recent-book"
+            :to="{ path: devicePath(lastBook.id), state: { bookWorld: true } }"
+          >
+            <InkIcon name="book-open" /><strong>{{ lastBook.title }}</strong
+            ><small>本机</small>
+          </router-link>
+          <button class="all" aria-label="全部世界" @click="$emit('switch')">
+            全部<InkIcon name="caret-right" />
+          </button>
+        </div>
+        <WorldEntry v-for="(w, i) in results" :key="w.version" :book="w" directory :lead="i === 0" />
+      </template>
+      <template v-else>
         <label class="searchbox">
           <InkIcon name="magnifying-glass" /><input
             v-model="query"
@@ -101,26 +146,23 @@ const results = computed(() => props.books.filter(w => {
           />
         </label>
         <button v-if="!temporary" class="new" @click="createWorld"><InkIcon name="plus" />新建世界</button>
-      </template>
-      <div v-if="reading.length || own.length || circles.length" class="groups">
-        <router-link v-for="item in reading" :key="item.id" class="choice"
-          :to="{ path: devicePath(item.id), state: { bookWorld: true } }">
-          <InkIcon name="book-open" /><strong class="spacer">{{ item.title }}</strong><small>本机</small>
+        <h3 v-if="reading.length">本机书</h3>
+        <router-link
+          v-for="item in reading"
+          :key="item.id"
+          class="choice"
+          :to="{ path: devicePath(item.id), state: { bookWorld: true } }"
+        >
+          <InkIcon name="book-open" /><strong class="spacer">{{ item.title }}</strong
+          ><small>本机</small>
         </router-link>
+        <h3 v-if="own.length">我的创作</h3>
         <button v-for="item in own" :key="item.id" class="choice" @click="$emit('private', item.id)">
           <InkIcon name="lock-key" /><strong class="spacer">{{ item.title }}</strong>
           <InkIcon v-if="privateId === item.id" name="check" />
         </button>
 
-        <button v-for="c in circles" :key="c.name" class="choice" @click="$emit('circle', c.name)">
-          <strong class="spacer">{{ c.name }}</strong>
-          <InkIcon v-if="c.name === circle" name="check" />
-        </button>
-      </div>
-      <template v-if="index">
-        <WorldEntry v-for="(w, i) in results" :key="w.version" :book="w" :lead="i === 0" />
-      </template>
-      <template v-else>
+        <h3 v-if="results.length">公开作品</h3>
         <button v-for="w in results" :key="w.version" class="choice" @click="$emit('choose', w.id)">
           <BookCover compact :title="w.title" :source="w.thumbnail || w.cover || selection(w)?.image" />
           <span class="spacer">
@@ -129,10 +171,15 @@ const results = computed(() => props.books.filter(w => {
           </span>
           <InkIcon v-if="w.id === selected" name="check" />
         </button>
+        <h3 v-if="circles.length">同人主题</h3>
+        <button v-for="c in circles" :key="c.name" class="choice" @click="$emit('circle', c.name)">
+          <strong class="spacer">{{ c.name }}</strong>
+          <InkIcon v-if="c.name === circle" name="check" />
+        </button>
+        <p v-if="query && !results.length && !circles.length && !own.length && !reading.length" class="muted">
+          没有匹配的作品或主题。
+        </p>
       </template>
-      <p v-if="query && !results.length && !circles.length && !own.length && !reading.length" class="muted">
-        没有匹配的作品或主题。
-      </p>
     </template>
   </div>
 </template>
@@ -154,52 +201,56 @@ const results = computed(() => props.books.filter(w => {
   padding: 0;
   margin: 6px 0;
 }
-.index .groups {
+.recent,
+.recent-book {
   display: flex;
-  padding: 0 var(--gutter) 6px;
-  overflow: auto;
-  scrollbar-width: none;
-  gap: 10px;
+  align-items: center;
+  min-height: 48px;
+  gap: 9px;
 }
-.index .groups .choice {
-  flex: none;
-  max-width: 80%;
-  width: auto;
-  padding: 0 12px;
-  min-height: 44px;
-  gap: 6px;
-  border: 1px solid var(--hairline-soft);
-  border-radius: 22px;
+.recent {
+  margin: 0 var(--gutter) 6px;
+  border-top: 1px solid var(--hairline-soft);
 }
-.index .choice strong {
-  font: 540 14px/1.5 var(--font-interface);
+.recent .recent-book {
+  padding: 0;
+  flex: 1;
+  min-width: 0;
+  justify-content: flex-start;
+}
+.recent strong {
+  font-weight: 550;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.index .choice svg {
-  width: 16px;
-  height: 16px;
+.recent small {
+  flex: none;
+}
+.recent .all {
+  font-size: 13px;
+  color: var(--text-secondary);
+  min-height: 48px;
+  gap: 3px;
+  padding: 0;
+}
+.recent svg {
+  color: var(--text-secondary);
+  width: 17px;
+  height: 17px;
+}
+.recent .all svg {
+  width: 13px;
+}
+.world-picker h3 {
+  margin: 12px 0 7px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-secondary);
 }
 .choice {
   display: flex;
   align-items: center;
-}
-.links {
-  gap: 24px;
-  margin: 4px 0;
-}
-.links :is(a, button) {
-  padding: 0;
-  min-height: 44px;
-  gap: 3px;
-  font-size: 14px;
-}
-.links svg {
-  width: 14px;
-  height: 14px;
-}
-.choice {
   gap: 14px;
   width: 100%;
   min-height: 48px;

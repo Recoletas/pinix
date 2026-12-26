@@ -1,12 +1,12 @@
 <script setup>
 import InkIcon from '../shell/ui/InkIcon.vue'
-import ReadingType from './public/ReadingType.vue'
+import ReadingDisplay from './public/ReadingDisplay.vue'
 import { computed } from 'vue'
 import { useChapterReading } from './useChapterReading'
 import { Loading } from 'vant'
 import { card, reacted, readLink } from '../shell/runtime/scope'
 import { react, write } from '../shell/runtime/actions'
-import { options, saveOptions } from '../shell/runtime/theme'
+import { options } from '../shell/runtime/theme'
 import { authorship, modes, kinds } from '../../../community/content.mjs'
 import ChapterBranches from './ChapterBranches.vue'
 import ReaderGallery from './public/ReaderGallery.vue'
@@ -271,16 +271,8 @@ function parentLink(p) {
     <button v-if="selection && !panel && !ui.panel" class="selection-tools" @pointerdown.prevent
       @click="open('tools', selection.index)"><InkIcon name="chat" />段落操作</button>
     <Sheet :title="anchorTitle" :show="Boolean(anchorTitle)" @close="panel = ''">
-      <section v-if="panel === 'text'" class="stack" @change="saveOptions">
-        <ReadingType v-model:face="options.face" v-model:font="options.font" v-model:leading="options.leading" />
-        <label class="row">段末气泡<input type="checkbox" v-model="options.bubbles" /></label>
-        <label v-if="!options.pure" class="row">提示人名<input type="checkbox" v-model="options.nameHints"/></label>
-        <label class="row">纯文字<input type="checkbox" v-model="options.pure" /></label>
-        <select aria-label="外观" v-model="options.theme">
-          <option value="auto">跟随系统</option>
-          <option value="light">浅色</option>
-          <option value="dark">深色</option>
-        </select>
+      <section v-if="panel === 'text'" class="reading-settings">
+        <ReadingDisplay typography />
       </section>
       <div class="actions" v-else-if="panel === 'tools'">
         <button @click="panel = 'comments'"><InkIcon name="chat" />写段评</button>

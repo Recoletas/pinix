@@ -7,7 +7,6 @@ import { useWritingLibrary, useWritingPosition } from './useWritingLibrary'
 import ChapterList from './editor/ChapterList.vue'
 import NoteList from './editor/NoteList.vue'
 import InkIcon from '../shell/ui/InkIcon.vue'
-import { options } from '../shell/runtime/theme'
 import { notice } from '../shell/runtime/navigation'
 import { me } from '../shell/runtime/scope'
 import { drafts as submissionDrafts } from './public/drafts'
@@ -161,7 +160,7 @@ function importDraft(id) {
 </script>
 
 <template>
-  <main class="writing-library" :class="{ bound: !empty, 'text-only': options.pure }">
+  <main class="writing-library" :class="{ bound: !empty }">
     <header class="bar">
       <h1 v-if="book">
         <button
@@ -187,7 +186,6 @@ function importDraft(id) {
     </div>
     <template v-if="loaded">
       <section v-if="empty" class="first-page">
-        <div class="writing-river" aria-hidden="true" />
         <div class="beginnings">
           <button class="ink-action" @click="editName(true)"><InkIcon name="plus" />新建作品</button>
           <button class="jot" @click="router.push(quickNote())"><InkIcon name="note-pencil" />记一句</button>
@@ -419,13 +417,6 @@ function importDraft(id) {
   justify-content: center;
   min-height: calc(100svh - var(--dock-height) - var(--writing-bar));
   padding-block: 24px clamp(28px, 10vh, 108px);
-}
-.writing-river {
-  width: calc(100% + 2 * var(--gutter));
-  height: min(65vw, 32svh);
-}
-.first-page .writing-river {
-  margin-bottom: clamp(28px, 7svh, 60px);
 }
 .beginnings,
 .imports {

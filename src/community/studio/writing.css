@@ -1,28 +1,3 @@
-.writing-river {
-  display: block;
-  pointer-events: none;
-  background: url('/writing-river.webp') no-repeat 60% 55% / cover;
-  mix-blend-mode: multiply;
-  mask-image: linear-gradient(transparent, black 21%, black 92%, transparent);
-}
-.single .writing-river,
-.empty-notes .writing-river {
-  margin: auto calc(-1 * var(--gutter)) 2svh;
-  flex: 0 1 min(67vw, 32svh);
-}
-.theme-dark .writing-river {
-  filter: invert(1);
-  mix-blend-mode: screen;
-  opacity: 0.72;
-}
-.text-only .writing-river {
-  display: none;
-}
-@media (max-height: 520px) {
-  .writing-river {
-    display: none;
-  }
-}
 .writing-library .ink-action {
   display: inline-flex;
   align-items: center;

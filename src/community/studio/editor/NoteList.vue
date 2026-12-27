@@ -26,7 +26,6 @@ const preview = (item) => item.preview || item.title || (item.images.length ? '�
   <div v-else class="empty-notes">
     <p>还没有速记</p>
     <small>点「记一句」存下灵感，写作时可以插入正文。</small>
-    <div class="writing-river" aria-hidden="true" />
   </div>
 </template>
 
@@ -69,18 +68,12 @@ const preview = (item) => item.preview || item.title || (item.images.length ? '�
   flex-direction: column;
   justify-content: center;
   text-align: center;
-  height: 100%;
-  padding-top: 13svh;
+  min-height: 100%;
 }
 .empty-notes p {
   font: 670 23px/1.6 var(--book-type);
 }
 .empty-notes small {
   margin: 8px 0 20px;
-}
-@media (max-height: 520px) {
-  .empty-notes {
-    padding-top: 0;
-  }
 }
 </style>

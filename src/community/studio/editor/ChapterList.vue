@@ -36,7 +36,6 @@ const contents = computed(() =>
         </template>
         <small v-else-if="item.opening" class="opening">{{ item.opening }}</small>
       </button>
-      <span v-if="current && !image" class="writing-river" aria-hidden="true" />
     </li>
   </ol>
 </template>
@@ -46,9 +45,6 @@ const contents = computed(() =>
   list-style: none;
   margin: 0;
   padding: 0 0 18px;
-}
-.chapters li {
-  position: relative;
 }
 .chapters li + li {
   border-top: 1px solid var(--hairline-soft);
@@ -144,25 +140,7 @@ const contents = computed(() =>
 .continue .ink-action {
   margin-top: 22px;
 }
-.chapters:not(.single) .writing-river {
-  position: absolute;
-  right: calc(-1 * var(--gutter));
-  width: min(60%, 244px);
-  bottom: 13px;
-  height: 84px;
-  mask-image: linear-gradient(to right, transparent, black 35%);
-}
-.single {
-  padding: 0;
-  height: 100%;
-}
-.single li {
-  display: flex;
-  flex-direction: column;
-  height: 100%;
-}
 .single .continue {
-  flex: none;
   padding: clamp(28px, 18svh - 80px, 84px) 8px 20px;
 }
 .single .heading {

@@ -4,7 +4,7 @@
 
 | 来源 | 复用方式 |
 | --- | --- |
-| `ChapterList`、`LastLine`、`useManuscript`、`useChapterArt` | 单章与长篇读取同一份目录、光标与参考图。`NoteList` 读取速记摘要，保存仍交给 `privateLibrary`。`InkIcon` 直接引用构建产物，与离线预缓存共享图标文件。 |
+| `ChapterList`、`LastLine`、`useManuscript`、`useChapterArt` | 单章与长篇共用目录和光标，附图只取本章的作者参考图。`NoteList` 读取速记摘要，保存仍交给 `privateLibrary`。`InkIcon` 直接引用构建产物，与离线预缓存共享图标文件。 |
 | `ReadingType`、`Sheet`、`useReadingSpans` | `ReadingDisplay` 组合字体、字号、间距、主题和开关。在线章节与 TXT 共用字形定位，设置仍分应用与单本书。 |
 | `worldGraph`、`RelationGraph`、`readArchive` | `castGraph` 从可见关系选取直接人物对。预览与完整图共用图组件，分开记录选中项与视野。目录与书内档案使用相同的回看范围。 |
 | `turnIssue`、`DeviceShelf`、`ItemMenu` | 在原推荐顺序中轮换三本，继续使用原导书流程、推荐来源及偏好动作。 |

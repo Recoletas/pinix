@@ -1,3 +1,53 @@
+.writing-river {
+  display: block;
+  pointer-events: none;
+  background: url('/writing-river.webp') no-repeat 60% 55% / cover;
+  mix-blend-mode: multiply;
+  mask-image: linear-gradient(transparent, black 21%, black 92%, transparent);
+}
+.single .writing-river,
+.empty-notes .writing-river {
+  margin: auto calc(-1 * var(--gutter)) 2svh;
+  flex: 0 1 min(67vw, 32svh);
+}
+.theme-dark .writing-river {
+  filter: invert(1);
+  mix-blend-mode: screen;
+  opacity: 0.72;
+}
+.text-only .writing-river {
+  display: none;
+}
+@media (max-height: 520px) {
+  .writing-river {
+    display: none;
+  }
+}
+.writing-library .ink-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 0 22px;
+  min-height: 46px;
+  border-radius: 24px;
+  color: var(--surface-workbench);
+  background: var(--text-primary);
+  font: 560 15px/1.4 var(--font-interface);
+  transition: transform 180ms var(--ease-paper);
+}
+.ink-action svg {
+  width: 18px;
+  height: 18px;
+}
+.writing-library .continue:active,
+.writing-library .ink-action:active {
+  opacity: 1;
+}
+.writing-library .continue:active .ink-action,
+.writing-library .ink-action:active {
+  transform: scale(0.96);
+}
 .pinix .writing-actions button {
   display: flex;
   padding: 0;

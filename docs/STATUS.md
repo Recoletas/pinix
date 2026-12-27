@@ -4,7 +4,7 @@
 
 ## 当前基线
 
-- **2026-12-27 · [手机读写与世界](plan/pinix-reading-world-plan-20261224.md#mobile-finish-result) · 组合验证**　移动仓 `feat/reading-world-delta` 已同步本机预览。点[停笔章](http://127.0.0.1:5182/phone.html#/writing)继续写，在[世界](http://127.0.0.1:5182/phone.html#/worlds)按人物查原句。[八页实屏](screenshots/pinix-phone-20261227.pdf)　[Android 调试包](http://127.0.0.1:5184/pinix-phone-20261227-debug.apk)。
+- **2026-12-27 · [手机读写与世界](plan/pinix-reading-world-plan-20261224.md#mobile-finish-result) · 组合验证**　移动仓 `feat/reading-world-delta` 已同步本机预览。[写作首页](http://127.0.0.1:5182/phone.html#/writing)按单章和长篇排版，断网重开仍有工具图标。[世界](http://127.0.0.1:5182/phone.html#/worlds)按人物查原句。[写作实屏](screenshots/pinix-writing-20261227.pdf)　[读写与世界实屏](screenshots/pinix-phone-20261227.pdf)　[Android 调试包](http://127.0.0.1:5184/pinix-writing-20261227-debug.apk)
 
 - 2026-12-26 · [长篇与私人世界](plan/pinix-reading-world-plan-20261224.md#long-result)　移动仓 `feat/reading-world-delta` 从 `42fefa13de05` 到 `4f0cc45`。用[手机预览](http://127.0.0.1:5182/phone.html#/)导入 TXT，点人物核对原句。结构化整理需先验证个人连接。两款 Flash 56 次中 23 次截断，首轮整章整理 0/4，已收短提示，尚未付费复测。[实测](plan/pinix-reading-world-eval-20261226.md)　[七页实屏](screenshots/pinix-long-reading-20261226.pdf)　交付版 Web 与 Android USB 总脚本 1,412,278 和 1,400,196 字节。Android 16 模拟器通过，实体机与首次读者待验。
 

@@ -1,5 +1,5 @@
 <script setup>
-import symbols from '../../../assets/ink-symbols.svg?no-inline'
+import symbols from '../../../assets/ink-symbols.svg'
 defineProps({ name: { type: String, required: true }, size: Number })
 </script>
 

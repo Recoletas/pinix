@@ -11,20 +11,39 @@ export function useWritingPosition(list, book, tab, loaded) {
     () => (!loaded.value ? undefined : tab.value === 'notes' ? null : book.value?.id),
     async (key, _, cleanup) => {
       let active = true
+      let layout
       cleanup(() => {
         active = false
+        layout?.disconnect()
         if (list.value) offsets.set(key, list.value.scrollTop)
       })
       await nextTick()
       const el = list.value
       if (!active || !el) return
       const current = el.querySelector('[aria-current="location"]')?.parentElement
-      let top = offsets.get(key)
-      if (top == null && current && current.offsetTop + current.offsetHeight > el.clientHeight) {
-        const previous = current.previousElementSibling
-        top = previous && el.clientHeight > 320 ? previous.offsetTop : current.offsetTop
-      }
-      el.scrollTop = top ?? 0
+      const previous = current?.previousElementSibling
+      el.scrollTop = offsets.get(key) ?? 0
+      if (!previous || offsets.has(key)) return
+
+      // The saved line and the reference image arrive after the chapter list.
+      // Only position a book on first entry, until the author moves the list.
+      let placed = el.scrollTop
+      layout = new ResizeObserver(() => {
+        if (el.scrollTop !== placed) return layout.disconnect()
+        const bottom = current.offsetTop + current.offsetHeight
+        if (bottom <= placed + el.clientHeight) return
+        let anchor = current
+        const max = el.scrollHeight - el.clientHeight
+        // Near the end, start on a whole row if the preceding chapter fits.
+        while (anchor.previousElementSibling && (anchor === current || anchor.offsetTop > max)) {
+          const before = anchor.previousElementSibling
+          if (bottom - before.offsetTop > el.clientHeight) break
+          anchor = before
+        }
+        el.scrollTop = anchor.offsetTop
+        placed = el.scrollTop
+      })
+      layout.observe(current)
     },
     { immediate: true },
   )

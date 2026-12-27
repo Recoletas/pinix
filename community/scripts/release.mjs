@@ -276,7 +276,7 @@ export async function verifyRelease({ base, api, owner, writer }) {
     log('✓ 推荐阅读、世界地图、进度解锁此刻、原句到独立插图、接读后回到原段与停读处、公共关系探索')
     await page.emulateMedia({ colorScheme: 'light' })
     await page.goto(base + '/#/writing')
-    await wait('随手记')
+    await wait('记一句')
     requests.length = 0
     await click('新建作品')
     await label('书名').fill('灯下书')

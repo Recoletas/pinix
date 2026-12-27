@@ -14,6 +14,11 @@ export async function verifyOfflineWriting({ browser, page, base, capture }) {
   page.on('request', watch)
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto(base + '/#/writing')
+  // An empty SVG still has a sized button when the offline sprite is missing.
+  await page.waitForFunction(() => {
+    const icons = document.querySelectorAll('.writing-library .bar use, .dock a use')
+    return icons.length && [...icons].every((icon) => icon.getBBox().width > 0)
+  })
   await click('记一句')
   const note = page.getByLabel('速记内容')
   await note.waitFor()

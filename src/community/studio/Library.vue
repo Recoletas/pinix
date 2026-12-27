@@ -5,9 +5,9 @@ import { useRoute, useRouter } from 'vue-router'
 import { showConfirmDialog } from 'vant'
 import { useWritingLibrary, useWritingPosition } from './useWritingLibrary'
 import ChapterList from './editor/ChapterList.vue'
+import NoteList from './editor/NoteList.vue'
 import InkIcon from '../shell/ui/InkIcon.vue'
-import Cover from '../shell/ui/Cover.vue'
-import { sampleArt } from '../../../community/sampleArt.mjs'
+import { options } from '../shell/runtime/theme'
 import { notice } from '../shell/runtime/navigation'
 import { me } from '../shell/runtime/scope'
 import { drafts as submissionDrafts } from './public/drafts'
@@ -15,7 +15,7 @@ import Sheet from '../shell/ui/Sheet.vue'
 import { showInArchive } from '../world/public/worldChoice'
 const CollectNote = defineAsyncComponent(() => import('./editor/CollectNote.vue'))
 import ImportManuscript from './ImportManuscript.vue'
-import { displayDate, locationFor, quickNote, nextChapterTitle } from './public/locations'
+import { locationFor, quickNote, nextChapterTitle } from './public/locations'
 import './writing.css'
 
 useAssistantBack()
@@ -161,7 +161,7 @@ function importDraft(id) {
 </script>
 
 <template>
-  <main class="writing-library" :class="{ bound: book }">
+  <main class="writing-library" :class="{ bound: !empty, 'text-only': options.pure }">
     <header class="bar">
       <h1 v-if="book">
         <button
@@ -170,12 +170,12 @@ function importDraft(id) {
           :aria-description="book.title"
           @click="panel = 'choose'"
         >
-          <span>{{ book.title }}</span
+          <span :style="{ '--letters': book.title.length }">{{ book.title }}</span
           ><InkIcon name="caret-down" />
         </button>
       </h1>
       <h1 v-else>写作</h1>
-      <button v-if="book" class="jot" @click="router.push(quickNote())">
+      <button v-if="!empty" class="jot" @click="router.push(quickNote())">
         <InkIcon name="note-pencil" />记一句
       </button>
       <button aria-label="助手" @click="openTool('assistant')"><InkIcon name="chat-text" /></button>
@@ -186,36 +186,33 @@ function importDraft(id) {
       ><button @click="refresh">重试</button>
     </div>
     <template v-if="loaded">
-      <section v-if="!book" class="first-page">
-        <div class="resume blank" :class="{ compact: !empty }">
-          <Cover v-if="empty" :source="sampleArt.cover" />
-          <div class="opening">
-            <h2>随手记</h2>
-            <button class="action" @click="router.push(quickNote())">
-              <InkIcon name="note-pencil" />记一句
-            </button>
-          </div>
-        </div>
+      <section v-if="empty" class="first-page">
+        <div class="writing-river" aria-hidden="true" />
         <div class="beginnings">
-          <button @click="editName(true)">
-            <InkIcon name="file-plus-duotone" />新建作品<InkIcon name="caret-right" />
-          </button>
-          <button @click="importer.file()">
-            <InkIcon name="file-arrow-up-duotone" />导入书稿<InkIcon name="caret-right" />
-          </button>
-          <button v-if="empty" @click="router.push('/writing/relay')">
-            <InkIcon name="devices" />从电脑接稿<InkIcon name="caret-right" />
-          </button>
+          <button class="ink-action" @click="editName(true)"><InkIcon name="plus" />新建作品</button>
+          <button class="jot" @click="router.push(quickNote())"><InkIcon name="note-pencil" />记一句</button>
+        </div>
+        <div class="imports">
+          <button @click="importer.file()"><InkIcon name="file-arrow-up" />导入书稿</button>
+          <button @click="router.push('/writing/relay')"><InkIcon name="devices" />从电脑接稿</button>
         </div>
       </section>
-      <template v-if="!empty">
+      <template v-else>
         <div class="line-tabs">
-          <button v-if="book" :aria-pressed="tab === 'books'" @click="changeTab('books')">章节</button>
-          <button :aria-pressed="tab === 'notes'" @click="changeTab('notes')">速记</button>
-          <span class="spacer" />
-          <button v-if="tab === 'books' && book" class="add" @click="createChapter">
-            <InkIcon name="plus" />新章节
-          </button>
+          <template v-if="book">
+            <button :aria-pressed="tab === 'books'" @click="changeTab('books')">章节</button>
+            <button :aria-pressed="tab === 'notes'" @click="changeTab('notes')">速记</button>
+            <span class="spacer" />
+            <button v-if="tab === 'books'" class="add" @click="createChapter">
+              <InkIcon name="plus" />新章节
+            </button>
+          </template>
+          <template v-else>
+            <h2>速记</h2>
+            <span class="spacer" />
+            <button @click="importer.file()">导入书稿</button>
+            <button class="add" @click="editName(true)"><InkIcon name="plus" />新建作品</button>
+          </template>
         </div>
         <div ref="list" class="writing-pages">
           <template v-if="tab === 'books' && book">
@@ -228,24 +225,13 @@ function importDraft(id) {
             />
             <small v-if="artError" role="alert">{{ artError }}</small>
           </template>
-          <template v-else>
-            <div v-for="item in notes" :key="item.key" class="writing-item">
-              <button class="pick" @click="router.push(locationFor(item))">
-                <span class="note-text">{{
-                  item.preview || item.title || (item.images.length ? '图片速记' : '未命名')
-                }}</span>
-                <small v-if="bookTitles.has(item.ideaBookId)">{{ bookTitles.get(item.ideaBookId) }}</small>
-                <small v-if="item.images.length"
-                  ><InkIcon name="images" /> {{ item.images.length }} 张参考图</small
-                >
-              </button>
-              <small>{{ displayDate(item) }}</small>
-              <button :aria-label="'管理' + (item.title || '速记')" @click="showOptions(item)">
-                <InkIcon name="dots-three" />
-              </button>
-            </div>
-            <p v-if="!notes.length" class="muted">速记会留在这里，写正文时可以直接插入。</p>
-          </template>
+          <NoteList
+            v-else
+            :notes="notes"
+            :book-titles="bookTitles"
+            @open="router.push(locationFor($event))"
+            @options="showOptions"
+          />
         </div>
       </template>
     </template>
@@ -349,11 +335,12 @@ function importDraft(id) {
 </template>
 <style scoped>
 .writing-library {
-  padding: 0 var(--gutter) 30px;
+  --writing-bar: calc(clamp(60px, 9svh, 80px) + var(--safe-top));
+  padding: 0 var(--gutter);
 }
 .writing-library .bar {
   margin: 0 calc(-1 * var(--gutter));
-  height: calc(64px + var(--safe-top));
+  height: var(--writing-bar);
   padding: var(--safe-top) calc(var(--gutter) - 11px) 0 var(--gutter);
 }
 .writing-library.bound {
@@ -363,16 +350,20 @@ function importDraft(id) {
   padding-bottom: 0;
 }
 .bound .writing-pages {
+  flex: 1;
   position: relative;
   overflow-y: auto;
   overscroll-behavior-y: contain;
   scrollbar-width: none;
-  padding-bottom: 24px;
+  margin-inline: calc(-1 * var(--gutter));
+  padding-inline: var(--gutter);
 }
 .writing-library h1 {
   flex: 1;
   min-width: 0;
-  font: 740 26px/1.35 var(--book-type);
+  container-type: inline-size;
+  font: 760 clamp(26px, 7.8vw, 32px)/1.3 var(--book-type);
+  letter-spacing: 0.02em;
 }
 .writing-library .bar,
 .writing-library .line-tabs {
@@ -390,17 +381,19 @@ function importDraft(id) {
 .bar .book-name {
   max-width: 100%;
   justify-content: flex-start;
-  gap: 8px;
+  gap: 6px;
 }
 .book-name span {
+  /* Reserve the chevron before fitting the title in the space left by the tools. */
+  font-size: clamp(clamp(18px, 5.3vw, 22px), (100cqi - 24px) / max(1, var(--letters)), 1em);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  text-align: left;
+  text-wrap: pretty;
 }
 @media (max-width: 360px) {
-  .writing-library h1 {
-    font-size: 21px;
-  }
   .bar .jot svg {
     display: none;
   }
@@ -413,112 +406,91 @@ function importDraft(id) {
   gap: 5px;
   font-size: 14px;
   font-weight: 550;
-  margin-inline: 12px 4px;
+  margin-inline: 16px 4px;
 }
 .jot svg {
   width: 18px;
   height: 18px;
 }
-.resume {
-  position: relative;
+.first-page {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: calc(100svh - var(--dock-height) - var(--writing-bar));
+  padding-block: 24px clamp(28px, 10vh, 108px);
+}
+.writing-river {
+  width: calc(100% + 2 * var(--gutter));
+  height: min(65vw, 32svh);
+}
+.first-page .writing-river {
+  margin-bottom: clamp(28px, 7svh, 60px);
+}
+.beginnings,
+.imports {
   display: flex;
   align-items: center;
-  padding: 32px 0 34px;
-  isolation: isolate;
-}
-.resume img {
-  position: absolute;
-  right: calc(-1 * var(--gutter));
-  top: 0;
-  width: 68%;
-  height: 100%;
-  z-index: -1;
-  object-fit: cover;
-  mask-image:
-    linear-gradient(90deg, transparent 2%, #0001 26%, #000a 59%, black 84%),
-    linear-gradient(transparent, #000 16%, #000 77%, transparent);
-  mask-composite: intersect;
-}
-.opening {
-  min-width: 0;
-  width: 100%;
-}
-.blank h2 {
-  font: 770 clamp(30px, 9.6vw, 42px)/1.3 var(--book-type);
-  letter-spacing: 0.045em;
-}
-.note-text {
-  font: 480 17px/1.85 var(--prose);
-  line-break: strict;
-  text-spacing-trim: trim-start;
-}
-.resume .action {
-  padding-inline: 21px;
-  border-radius: 14px;
-  font-weight: 560;
-}
-.blank svg {
-  width: 19px;
-  height: 19px;
-}
-.blank:has(img) {
-  min-height: min(39svh, 90vw);
-}
-.blank img {
-  width: 86%;
-  object-position: 32% center;
-}
-.blank .action {
-  margin-top: 24px;
-}
-.beginnings {
-  margin-bottom: 24px;
-  display: grid;
+  gap: 12px;
 }
 .beginnings button {
-  justify-content: flex-start;
-  gap: 14px;
+  min-height: 48px;
+  padding: 0 clamp(14px, 6vw, 28px);
+  border-radius: 26px;
   font-size: 16px;
-  padding-inline: 0;
-  min-height: 64px;
-  border-bottom: 1px solid var(--hairline-soft);
 }
-.beginnings svg:first-child {
-  width: 23px;
-  height: 23px;
+.beginnings .jot {
+  border: 1px solid var(--hairline-soft);
 }
-.beginnings svg:last-child {
-  margin-left: auto;
+.imports {
+  margin-top: 18px;
   color: var(--text-secondary);
-  width: 16px;
+  font-size: 14px;
 }
-.compact .opening {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
+.imports button {
+  gap: 6px;
+  padding: 0 8px;
 }
-.compact .action {
-  margin: 0;
+.imports svg {
+  width: 18px;
+  height: 18px;
 }
-.compact h2 {
-  font-size: 23px;
+.imports button + button::before {
+  content: '';
+  height: 14px;
+  margin-inline: -14px 14px;
+  border-left: 1px solid var(--hairline-soft);
+}
+@media (max-height: 520px) {
+  .first-page {
+    padding: 8px 0;
+  }
 }
 .writing-library .line-tabs {
-  gap: 21px;
+  gap: 14px;
 }
 .writing-library .line-tabs button {
-  font-size: 15px;
+  font-size: 14px;
   min-width: 48px;
   min-height: 48px;
   padding: 0;
 }
-.writing-library .line-tabs button:not(.add) {
+.writing-library .line-tabs button[aria-pressed] {
   justify-content: start;
   font-size: 17px;
 }
-.line-tabs button[aria-pressed='true']::after {
-  left: 0;
-  width: 2em;
+.line-tabs button[aria-pressed]::after {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  left: 0.35em;
+  width: 1.3em;
+  height: 2px;
+  background: var(--accent);
+  transition: transform 200ms var(--ease-paper);
+}
+.line-tabs button[aria-pressed='false']::after {
+  transform: scaleX(0);
 }
 .line-tabs .add {
   gap: 4px;
@@ -530,8 +502,5 @@ function importDraft(id) {
 }
 .writing-library .muted {
   margin-top: 24px;
-}
-.writing-pages .writing-item:first-child {
-  border-top: 0;
 }
 </style>

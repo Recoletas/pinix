@@ -96,6 +96,8 @@ export async function studyPlan(
   const parts = sections(text, seen)
   const mode = question ? 'ask' : worldMode(item)
   const delta = mode === 'schema' || mode === 'tools'
+  // A page turn must not spend another request on a failed manual selection.
+  if (automatic && state.receipts.some((r) => r.failed && r.end > start && r.end <= end && r.mode === mode)) return
   const history = automatic
     ? joinRanges([...state.done, ...worldProgress(state)])
     : delta
@@ -207,6 +209,7 @@ export async function studyRequest(owner, item, plan, signal) {
   return async () => {
     const result = await providerTurn(config, plan.messages, {
       signal: AbortSignal.any([signal, AbortSignal.timeout(60000)]),
+      task: plan.delta ? 'world' : 'reading',
       maxOutput: plan.output,
       tools: plan.tools,
       schema: plan.schema,
@@ -269,7 +272,11 @@ export function settle(state, id, plan, result) {
     (plan.automatic && (!result?.items || result.rejected || (!plan.delta && !result.items.length)))
   )
     delete state.auto
-  if (plan.delta && result?.changes) commitChanges(state, result, id)
+  if (plan.delta && result?.changes) {
+    const ranges = plan.sources.map((s) => [s.from, s.to])
+    const coverage = remaining(ranges, joinRanges(result.deferred))
+    commitChanges(state, { changes: result.changes, coverage }, id)
+  }
   if (!plan.question && result?.items?.length) {
     if (!plan.delta) state.done = joinRanges([...state.done, ...plan.sources.map((s) => [s.from, s.to])])
     // Keep standalone quotations; claims have their own evidence and edit history.

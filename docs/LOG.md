@@ -2,6 +2,8 @@
 
 ## 2026-12-27 · Pinix 手机读写与世界
 
+[第 41 节](plan/pinix-reading-world-plan-20261224.md#reading-world-v2)　私人 TXT 的「整理世界」使用原句编号和角色原词。局部核对失败时只重选未处理原文，读者也可重选已读片段。关系图先开本次可见的连线。个人连接升级需要重新验证整理方式，书中更正、已合并称呼和进度保留。[两章复测与用量](plan/pinix-reading-world-eval-20261226.md#flash-rows)含 42 次请求，共 118,087 token。保留手动选段，未加自动拆章或重试。
+
 [第 40 节](plan/pinix-reading-world-plan-20261224.md#mobile-pen)　移动仓 `feat/reading-world-delta` · [九页实屏](screenshots/pinix-pen-20261227.pdf)　按章号找章、速记搜全文，替换多处一次撤销。输入中打开助手后问题写进提问框。问书按已读区间检索，发送前可逐段勾选。「换一本」不写偏好。Web 200 项、隔离联调 39 项、Android 同步与调试构建、模拟器断网重开通过。[整章复测](plan/pinix-reading-world-eval-20261226.md#flash-chapter)另计 52,726 token。S6 仍须拆段评估。
 
 [写作实屏](screenshots/pinix-writing-20261227.pdf)　单章突出章题和停笔句，长篇在目录中展开当前章。仅展示作者添加的章节参考图，无图时保留纯文字。离线重开时工具栏和底栏共用缓存中的图标。Android 16 模拟器用 178 字临时稿核对浅色、深色和光标复位。

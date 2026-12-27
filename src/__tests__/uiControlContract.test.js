@@ -984,7 +984,7 @@ expect(uiAudit).toContain("id: 'authoring'")
 })
 
 describe('authoring memory projection contracts', () => {
-  it("shows a transient candidate count and reserves review for exceptions（合并3例）", async () => {
+  it("shows a transient candidate count and reserves review for exceptions（合并4例）", async () => {
 {
 const source = await readFile(resolve(__dirname, '../pages/Authoring.vue'), 'utf8')
     expect(source).toContain('<AuthoringKnowledgeAssistant')
@@ -1003,5 +1003,33 @@ const reviewSource = await readFile(resolve(__dirname, '../components/authoring/
     expect(reviewSource).toContain('@keydown.esc')
     expect(reviewSource).not.toMatch(/#[0-9a-fA-F]{6}/)
 }
+    // Only the disputed occurrence should be offered for a second request.
+    const { deltaVersion, groundedDelta } = await import('../services/reading/worldDelta')
+    const { studyPlan, reserve, settle } = await import('../services/reading/readingStudy')
+    const { shallowMount } = await import('@vue/test-utils')
+    const { default: StudySources } = await import('../community/reading/StudySources.vue')
+    const line = '陆川把钥匙递给阿乐。'
+    const raw = [line, '阿乐将钥匙放回原处。', line].join('\n')
+    const text = { chapters: [], slice: (a, b) => raw.slice(a, b) }
+    const book = { ranges: [[0, raw.length]] }
+    const state = { done: [], notes: [], receipts: [] }
+    const item = { personal: {}, world: { version: deltaVersion, mode: 'tools', tools: true } }
+    const preview = (opts) => studyPlan(book, text, state, item, raw.length, opts)
+    const plan = await preview()
+    const give = (ref, a, b) => ({ refs: [ref], kind: '交接', words: [a, '递给', b, '钥匙'], status: '明示' })
+    const rows = [give(1, '陆川', '阿乐'), give(3, '阿乐', '陆川')]
+    reserve(state, book, plan, 'first')
+    const delta = groundedDelta({
+      finishReason: 'tool_use', calls: [{ name: 'world_delta', arguments: { rows } }],
+    }, plan)
+    settle(state, 'first', plan, { ...delta, usage: { totalTokens: 300 } })
+    expect(state.world.changes).toHaveLength(1)
+    expect(await preview({ automatic: 'session' })).toBeUndefined()
+    const retry = await preview()
+    const panel = shallowMount(StudySources, { props: { base: retry, selected: retry.sources, revise: true } })
+    expect(panel.get('.excerpt-row p').text()).toBe(line)
+    expect(retry.sources.map((s) => s.from)).toEqual([raw.lastIndexOf(line)])
+    expect((await preview({ redo: true })).sources[0].raw).toBe(raw)
+    panel.unmount()
 })
 })

@@ -5,6 +5,7 @@
 | 来源 | 复用方式 |
 | --- | --- |
 | `manuscriptIndex`、`scanLiteral`、`selectionBand`、`useProseInput` | `FindEntry` 在原库按需找速记正文。`ReplaceBar` 使用现有匹配偏移、正文标记与单步撤销。键盘弹起时助手接收问题，正文继续使用自己的光标。 |
+| `@pinax/core/fact/domain/segment.js`、`worldRecords`、`graphView` | `worldEvidence` 直接使用 `splitSentences`。沿用原书的原句、已整理区间、读者更正和图中选择。整理改为 v2，旧存档保持 v1。[参考项目和实际取舍](plan/pinix-reading-world-plan-20261224.md#reading-world-v2) |
 | `readingPositions`、`studyEvidence`、`worldDelta`、`providerTurn` | 在已读范围查早期和上次原句，按预览中选取的段落重排引用，提交前重新确认权限及范围。两款模型实测见[逐次用量](plan/pinix-reading-world-eval-20261226.md#flash-chapter)。 |
 | `useDiscussion`、`useDockTurn`、`turnIssue` | 助手共用发送材料与回执。推荐沿用当前候选，不给翻看封面写入偏好。 |
 | `ChapterList`、`LastLine`、`useManuscript`、`useChapterArt` | 单章与长篇共用目录和光标，附图只取本章的作者参考图。`NoteList` 读取速记摘要，保存仍交给 `privateLibrary`。`InkIcon` 直接引用构建产物，与离线预缓存共享图标文件。 |

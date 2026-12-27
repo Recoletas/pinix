@@ -92,7 +92,8 @@
 | `src/services/reading/textIndex.js`、`deviceBooks.js` | 固定批次读原字节，按顺序合并各批 SHA-256 摘要计算内容指纹。去掉开头 BOM，换行统一为 LF。偏移按 UTF-16 计数。换编码后按前后文重定位，无法唯一匹配时先征得确认。 |
 | `src/community/reading/useBookWindow.js` | 用正文行偏移和可视位置读相邻块。滚动合并保存，主动跳读立即保存。阅读位置与写作光标分别维护。 |
 | `src/services/reading/readingPositions.js`、`readingClues.js` | 按可见片段复用分词与出现位置。`bookWorld.js` 聚合同一对人物的多处原句。回看、跳读和撤销后依据本轮区间重新投影。 |
-| `src/services/reading/readingStudy.js`、`worldDelta.js` | 问书核对 `reading_evidence`，已验证的整理连接才发送 `world_delta`。原生工具和严格 JSON 共用字段与出处校验。名册只含已确认、已读、允许发送的条目。 |
+| `src/services/reading/readingStudy.js`、`worldDelta.js` | 问书沿用 `reading_evidence`。整理连接须验证 `world_delta` v2。工具和严格 JSON 共用同一份字段约束。名册只含已确认、已读、允许发送的条目。 |
+| `src/services/reading/worldEvidence.js`、`worldRecords.js` | 原句编号仅在单次请求内有效。复用 Core 分句，按原词、动作参与人、状态和方向核对，用本机位置回查出处。原有 `studies` 事务按通过的范围记进度，存档仍为 v1。协议版本只用于模型能力与随读授权。 |
 | `src/services/reading/worldRecords.js`、`readingFiles.studies` | 按书和账号分别存摘句、变化、已处理区间与人工决定。揭晓位置、引文和名册依据都可见时才能显示或带入下一轮。问答只在当次会话保留。 |
 | `src/community/reading/StudyPanel.vue`、`WorldChanges.vue`、`BookWorld.vue` | 预览将发的片段、名册和消耗，显示原句，处理别名合并、分开与撤销。书内整理和作者公开档案独立。[结构和验证](plan/pinix-reading-world-eval-20261226.md) |
 | `ReadingNote.vue`、`ReadingOrigin.vue` | 作者保存时才创建速记。想法是速记正文，书名、章节、位置和可选摘录在 `readingOrigin`。速记备份可带走来源，设备副本和阅读进度不打包。 |

@@ -110,7 +110,22 @@ watch([data, () => props.study.state], async ([world, state], _, cleanup) => {
 })
 const content = ref()
 
-let view = graphView()
+// Only a visible, verified edge can open a new result. Seed the same view
+// memory the reader uses, so picking another person still takes precedence.
+const view = computed(() => {
+  const memory = graphView()
+  const graph = data.value?.graph
+  if (batch.value && graph) {
+    for (const { a, b, evidence } of graph.edges) {
+      const page = evidence.findIndex((e) => e.change?.startsWith(batch.value + '/'))
+      if (page < 0) continue
+      memory.selectLine({ a, b, page }, evidence[page].a)
+      memory.change = evidence[page].change
+      break
+    }
+  }
+  return memory
+})
 watch(
   [
     through,
@@ -124,7 +139,6 @@ watch(
   async (values, old, clean) => {
     const same = [0, 2, 3, 4, 5, 6].every((i) => values[i] === old[i])
     if (same && data.value && !data.value.term && (!term.value || selected.value)) return
-    if (!same) view = graphView()
     const task = new AbortController()
     clean(() => task.abort())
     const refresh = data.value && [0, 1, 2, 3, 4, 5].every((i) => values[i] === old[i])
@@ -412,6 +426,7 @@ async function decide(kind, as = '', name = term.value) {
           <template v-else>
             <RelationGraph
               v-if="graphFirst"
+              :key="view.change"
               ref="graph"
               compact
               direct

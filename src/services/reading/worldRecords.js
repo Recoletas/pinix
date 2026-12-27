@@ -1,9 +1,10 @@
 import { visibleClues } from './readingClues'
 import { readThrough, joinRanges } from './deviceBooks'
-import { deltaVersion } from './worldDelta'
+
+const recordVersion = 1
 
 export function worldProgress(state) {
-  return state.world?.version === deltaVersion ? state.world.done : []
+  return state.world?.version === recordVersion ? state.world.done : []
 }
 
 function signature(c) {
@@ -15,13 +16,14 @@ function signature(c) {
     c.kind === 'alias' ? '' : c.action,
     c.item,
     c.place,
+    c.amount,
     c.status,
     c.sources.map((s) => s.offset),
   ])
 }
 
 export function commitChanges(state, result, id) {
-  const world = (state.world ||= { version: deltaVersion, done: [], changes: [], edits: [] })
+  const world = (state.world ||= { version: recordVersion, done: [], changes: [], edits: [] })
   const keys = new Set(world.changes.map(signature))
   for (const [i, c] of result.changes.entries()) {
     if (keys.has(signature(c))) continue
@@ -40,7 +42,7 @@ export function commitChanges(state, result, id) {
     keys.add(signature(row))
   }
   world.done = joinRanges([...worldProgress(state), ...result.coverage])
-  world.version = deltaVersion
+  world.version = recordVersion
   world.revision = (world.revision || 0) + 1
 }
 
@@ -122,7 +124,7 @@ export async function projectWorld(text, book, state, end, signal, current = end
   const candidates = world.changes.filter(
     (c) =>
       validAt(c, end, spans) &&
-      ![c.subject, c.object, c.item, c.place, ...c.via.map((l) => l.as)].some(
+      ![c.subject, c.object, c.item, c.place, c.amount, ...c.via.map((l) => l.as)].some(
         (w) => hidden.has(w) || now.get(w)?.kind === 'hidden',
       ),
   )

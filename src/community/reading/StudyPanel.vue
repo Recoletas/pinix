@@ -10,7 +10,7 @@ import {
 } from 'vue'
 import { showConfirmDialog } from 'vant'
 import { studyPlan, studyPacket, destination, settle } from '../../services/reading/readingStudy'
-import { worldMode } from '../../services/reading/worldDelta'
+import { deltaVersion, worldMode } from '../../services/reading/worldDelta'
 import { citedPeople, readNotes, visibleNotes } from '../../services/reading/studyEvidence'
 import { sessionScope } from '../shell/runtime/scope'
 import { options } from '../shell/runtime/theme'
@@ -68,6 +68,13 @@ const roster = ref(false)
 const label = computed(
   () => ({ tools: '工具整理', schema: '严格 JSON 整理', quotes: '摘录原句' })[worldMode(model.value)],
 )
+const modeAction = computed(() => {
+  if (worldMode(model.value) !== 'quotes') return '调整整理方式'
+  const previous = model.value?.world
+  return previous && previous.version !== deltaVersion && previous.mode !== 'quotes'
+    ? '新版整理需重新验证'
+    : '验证模型以整理关系'
+})
 async function configure() {
   const item = model.value
   choosing.value = true
@@ -194,6 +201,7 @@ async function preview(redo = false) {
   const id = props.book.id
   const request = props.ask ? question.value.trim() : ''
   const scope = range.value
+  const excluded = plan.value?.excluded
   study.warning = ''
   issue.value = ''
   preparing.value = true
@@ -215,6 +223,7 @@ async function preview(redo = false) {
       return
     }
     base.value = plan.value = { ...proposal, owner }
+    if (excluded?.length) omit(excluded)
   } catch (e) {
     plan.value = null
     issue.value = e.message
@@ -263,11 +272,15 @@ defineExpose({ back, title })
   <div v-else class="study" :class="{ illustrated: cast || sequence }">
     <p v-if="message" role="status">{{ message }}</p>
     <template v-if="plan">
-      <h3>{{ descriptions.length > 2 ? descriptions.length + ' 章已读原文' : descriptions.join(' · ') }}</h3>
-      <small
-        >{{ plan.length.toLocaleString() }} 字符{{ plan.more ? ' · 还有片段留在本机' : '' }} · 预计输入
-        {{ plan.input.toLocaleString() }} tokens · 最多输出 {{ plan.output.toLocaleString() }}</small
-      >
+      <div class="source-heading">
+        <h3>{{ descriptions.length > 2 ? descriptions.length + ' 章已读原文' : descriptions.join(' · ') }}</h3>
+        <button v-if="revise && !plan.redo" :disabled="preparing" @click="preview(true)">重选已读原文</button>
+      </div>
+      <small class="estimate">
+        <span>{{ plan.length.toLocaleString() }} 字符{{ plan.more ? ' · 还有片段留在本机' : '' }}</span>
+        <span>预计输入 {{ plan.input.toLocaleString() }}</span>
+        <span>最多输出 {{ plan.output.toLocaleString() }} tokens</span>
+      </small>
       <p v-if="plan.question">{{ plan.question }}</p>
       <p v-else>{{ label }}{{ plan.delta ? ' · 核对身份、来往、地点与规则' : ' · 只保存逐字核对的原句' }}</p>
       <details v-if="plan.cards?.length || plan.excluded.length">
@@ -301,7 +314,6 @@ defineExpose({ back, title })
           恢复名册
         </button>
       </details>
-      <small v-if="revise">上次整理未全部通过核对。可以只选一段再发送。</small>
       <StudySources :base="base" :selected="plan.sources" :revise="revise" @select="select" />
       <p v-if="limit" role="status">{{ limit }}</p>
       <div class="buttons send-plan">
@@ -354,7 +366,7 @@ defineExpose({ back, title })
           ><InkIcon name="caret-right" />
         </button>
         <button v-if="!ask && model" class="mode" @click="configure">
-          {{ label }}<span>{{ worldMode(model) === 'quotes' ? '验证模型以整理关系' : '调整整理方式' }}</span
+          {{ label }}<span>{{ modeAction }}</span
           ><InkIcon name="caret-right" />
         </button>
         <template v-if="ask">
@@ -452,6 +464,13 @@ defineExpose({ back, title })
 :global(.world-leaf .sheet.stretch:not(.tall):has(.study.illustrated)) {
   height: clamp(62dvh, 570px, 78dvh);
 }
+:global(.world-leaf .sheet.stretch:has(.send-plan)) {
+  min-height: min(480px, 78dvh);
+}
+:global(.world-leaf .book-world:has(.send-plan)) {
+  height: 100%;
+  padding-bottom: 0;
+}
 .study :deep(.chart.two-nodes) {
   height: clamp(128px, 19dvh, 178px);
 }
@@ -536,15 +555,38 @@ label,
   justify-content: space-between;
   margin: 8px 0;
 }
+.source-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.source-heading button {
+  min-height: 44px;
+  padding: 0;
+  font-size: 14px;
+  flex: none;
+}
+.estimate {
+  display: flex;
+  gap: 0 12px;
+  flex-wrap: wrap;
+}
 .send-plan {
   position: sticky;
   bottom: 0;
   border-top: 1px solid var(--hairline-soft);
   background: var(--surface-workbench);
-  padding: 9px 0;
+  padding: 9px 0 max(9px, var(--safe-bottom));
+  margin-top: auto;
   margin-bottom: 0;
 }
-.study:has(.send-plan) { padding-bottom: 0; }
+.study:has(.send-plan) {
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+  padding-bottom: 0;
+}
 .send-plan button { flex-shrink: 0; padding-inline: 4px; }
 .send-plan button.action { padding-inline: 14px; }
 .destination { flex: 1; min-width: 0; }

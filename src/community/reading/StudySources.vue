@@ -47,7 +47,7 @@ function choose(part, only) {
 </script>
 
 <template>
-  <details :open="base.search || revise">
+  <details :open="base.delta || base.search || revise">
     <summary>
       {{ base.search ? '已读中找到的原文' : '查看将发送的原文' }}<InkIcon name="caret-down" />
     </summary>

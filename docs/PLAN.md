@@ -2,7 +2,7 @@
 
 ## 本机阅读与随文助手 · 2026-12-27
 
-**[手机读写与世界](plan/pinix-reading-world-plan-20261224.md#mobile-pen) · 组合验证**　[手机预览](http://127.0.0.1:5182/phone.html#/writing)　[九页实屏](screenshots/pinix-pen-20261227.pdf)　[阅读与世界](screenshots/pinix-phone-20261227.pdf)　P14、P15 已交付停笔位置、按章号与速记全文检索、专注写作、查找替换。P16 可在已读中找原句并逐段选择。P17 已接入随文引用预览，P18 可轮换主推。下一步核对 S6 关系方向、实体机候选词与读者回访。
+**[手机读写与世界](plan/pinix-reading-world-plan-20261224.md#mobile-pen) · 组合验证**　[手机预览](http://127.0.0.1:5182/phone.html#/writing)　[九页实屏](screenshots/pinix-pen-20261227.pdf)　[阅读与世界](screenshots/pinix-phone-20261227.pdf)　P14、P15 已交付停笔位置、按章号与速记全文检索、专注写作、查找替换。P16 可在已读中找原句并逐段选择。P17 已接入随文引用预览，P18 可轮换主推。[按原句整理世界](plan/pinix-reading-world-plan-20261224.md#reading-world-v2)已接入个人模型。下一步用新样章盲测亲属、师承、同名与传闻，另做实体机输入及读者回访。
 
 **[长篇续读与世界变化](plan/pinix-reading-world-plan-20261224.md#long-result) · 本机试用**　[Step 0](plan/pinix-reading-world-plan-20261224.md#long-step-zero) 已完成。P7 至 P9 可从推荐导入 TXT，按已读人物查原句，用可见名册整理关系并撤销别名，也可按连接选择[记住密钥](plan/pinix-reading-world-plan-20261224.md#long-key)。[首轮实测](plan/pinix-reading-world-eval-20261226.md)中，初版结构化整理仅 4/12 完整，整章均截断。[整章复测](plan/pinix-reading-world-eval-20261226.md#flash-chapter)已另计 12 笔。
 

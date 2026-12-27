@@ -1,6 +1,6 @@
 import { createParser } from 'eventsource-parser'
-import { messagesApi, providerUrls } from '../../platform/network/personalProvider'
-import { providerRequest } from '../../platform/network/providerTransport'
+import { messagesApi, providerUrls } from '../../platform/network/personalProvider.js'
+import { providerRequest } from '../../platform/network/providerTransport.js'
 
 import { requestBody, collect, json } from '../../../community/modelProtocol.mjs'
 
@@ -23,7 +23,7 @@ export async function listProviderModels(provider, key, signal) {
 export async function providerTurn(
   config,
   messages,
-  { signal, delta, picture, tools, schema, maxOutput, answerOnly } = {},
+  { signal, delta, picture, tools, schema, maxOutput, answerOnly, task } = {},
 ) {
   const anthropic = config.api === messagesApi
   const body = requestBody(config, messages, {
@@ -35,6 +35,15 @@ export async function providerTurn(
     maxOutput,
     answerOnly,
   })
+  // Reasoning shares the output budget on MiniMax Messages. A proxy using
+  // the same model name need not understand this provider-specific option.
+  if (
+    task === 'world' &&
+    anthropic &&
+    ['DeepSeek-Flash', 'MiniMax-M3.1-Flash'].includes(config.model) &&
+    /^https:\/\/api\.(?:minimaxi\.com|minimax\.io)\/anthropic\/v1\/messages\/?$/u.test(config.baseUrl)
+  )
+    body.output_config = { effort: 'low' }
   const response = collect(anthropic, delta)
   const parser = createParser({
     maxBufferSize: 1048576,

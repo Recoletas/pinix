@@ -19,7 +19,7 @@ const expanded = ref(''),
 function relevant(c) {
   if (!props.term) return true
   const focus = props.data.names.get(props.term)
-  return [c.subject, c.object, c.place, c.item].some(
+  return [c.subject, c.object, c.place, c.item, c.amount].some(
     (w) => w === props.term || (focus && props.data.names.get(w) === focus),
   )
 }
@@ -72,8 +72,8 @@ const transfer = (c) => c.item && c.object && /^(?:交|递|送|转交|还|借|�
 function display(c) {
   if (c.kind === 'alias') return c.subject + ' / ' + c.object
   if (c.kind === 'identity') return c.subject + ' · ' + c.object
-  if (transfer(c)) return c.subject + ' → ' + c.object + ' · ' + c.item
-  return [c.subject + c.action + c.object, c.item, c.place].filter(Boolean).join(' · ')
+  const title = transfer(c) ? c.subject + ' → ' + c.object : c.subject + c.action + c.object
+  return [title, c.item, c.place, c.amount].filter(Boolean).join(' · ')
 }
 </script>
 <template>
@@ -118,7 +118,7 @@ function display(c) {
       <template v-if="expanded === c.id">
         <div class="links">
           <button
-            v-for="w in [...new Set([c.subject, c.object, c.item, c.place])].filter(
+            v-for="w in [...new Set([c.subject, c.object, c.item, c.place, c.amount])].filter(
               (w) => w && w !== term && data.names.get(w)?.count,
             )"
             :key="w"

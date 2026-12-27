@@ -153,7 +153,8 @@ export function useReadingStudy(info, text) {
       state.value = saved
       if (!plan.automatic) reply.value = { ...result, end: plan.end, question: plan.question }
       if (plan.delta) {
-        if (result.rejected) warning.value = '部分原句或对象未通过核对，相应片段可以重新整理。'
+        if (result.rejected)
+          warning.value = result.rejected + ' 条未通过核对，可重新选择原文。'
         else if (!result.changes.length) warning.value = '已核对，没有新变化。'
       } else if (!result.items.length)
         warning.value = plan.question ? '没有找到可核对的原句。' : '没有核对到原句，未写入世界。'

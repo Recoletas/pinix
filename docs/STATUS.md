@@ -4,7 +4,7 @@
 
 ## 当前基线
 
-- **2026-12-27 · [手机读写与世界](plan/pinix-reading-world-plan-20261224.md#mobile-pen) · 组合验证**　移动仓 `feat/reading-world-delta`。[手机预览](http://127.0.0.1:5182/phone.html#/writing)　[九页实屏](screenshots/pinix-pen-20261227.pdf)　[Android 调试包](http://127.0.0.1:5184/pinix-pen-20261227-debug.apk)　写作按章号与速记原句检索，批量替换一次撤销。助手与正文可切换输入。问书可只发勾选片段。[整章复测](plan/pinix-reading-world-eval-20261226.md#flash-chapter)中 S6 仍无合格结果。实体机输入法与读者回访待验。
+- **2026-12-27 · [手机读写与世界](plan/pinix-reading-world-plan-20261224.md#mobile-pen) · 组合验证**　移动仓 `feat/reading-world-delta`。[手机预览](http://127.0.0.1:5182/phone.html#/)　[九页实屏](screenshots/pinix-pen-20261227.pdf)　[Android 调试包](http://127.0.0.1:5184/pinix-world-model-20261227-debug.apk)　写作按章号与速记原句检索，批量替换一次撤销。助手与正文可切换输入。问书可只发勾选片段。[整理世界 v2](plan/pinix-reading-world-plan-20261224.md#reading-world-v2)按原句核对建议。旧书记录保留，连接需重新验证。两款 Flash 在两章的[目标覆盖](plan/pinix-reading-world-eval-20261226.md#flash-rows)从 3/16 到 11/16，仍漏师父本名和师承。
 
 - 2026-12-26 · [长篇与私人世界](plan/pinix-reading-world-plan-20261224.md#long-result)　移动仓 `feat/reading-world-delta` 从 `42fefa13de05` 到 `4f0cc45`。用[手机预览](http://127.0.0.1:5182/phone.html#/)导入 TXT，点人物核对原句。结构化整理需先验证个人连接。两款 Flash 56 次中 23 次截断，首轮整章整理 0/4，已完成[整章复测](plan/pinix-reading-world-eval-20261226.md#flash-chapter)。[实测](plan/pinix-reading-world-eval-20261226.md)　[七页实屏](screenshots/pinix-long-reading-20261226.pdf)　交付版 Web 与 Android USB 总脚本 1,412,278 和 1,400,196 字节。Android 16 模拟器通过，实体机与首次读者待验。
 
@@ -92,7 +92,7 @@
 
 ## 验证状态
 
-- 2026-12-27 · 手机读写与世界　Web 全量 20 文件、200 项通过。独立数据库联调 39 项通过。Android 同步、构建及 16 模拟器飞行模式强停重开通过。两款 Flash 共 12 笔整章复测，精简格式 2/4 有合格建议。
+- 2026-12-27 · [整理世界 v2](plan/pinix-reading-world-plan-20261224.md#reading-world-v2)　Web 20 文件、200 项。独立数据库与浏览器 39 项。Android 同步、调试包和 16 模拟器旧包升级、强停重开通过。两款 Flash 共 42 次真实工具请求，严格 JSON 只做本机回放与模拟联调。
 
 | 项目 | 状态 |
 |---|---|
@@ -137,7 +137,7 @@
 
 ## 下一步领取
 
-- [长篇复测](plan/pinix-reading-world-eval-20261226.md)　按 S6 的 5 个目标复核小段师承与事实状态。另取三部独立题材作品评测人名。实体机补测首查、触摸与返回。
+- [长篇复测](plan/pinix-reading-world-eval-20261226.md#flash-rows)　换未调试过的作品，盲测亲属称谓、师承、同名异人和引用状态。另取三部独立题材作品评测人名。实体机补测首查、触摸与返回。Web 脚本距总量上限余 3,957 B。
 
 - [读者试用](plan/pinix-reading-world-plan-20261224.md)　分别观察是否找到下一篇、是否能回原处、推荐原因是否可信，以及读者愿意留下哪些生成结果。
 - [世界与画页](PLAN.md#comic-world)　逐格核对已接通。下一批按话发布、按格接读，之后做跨端编辑。

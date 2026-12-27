@@ -213,6 +213,7 @@ async function run(action) {
     } else if (['tools', 'schema'].includes(action)) {
       const { messages, tools, schema } = deltaPrompt([{ raw: probeLine }], [], action)
       const reply = await providerTurn(config, messages, {
+        task: 'world',
         tools,
         schema,
         signal: timeout,

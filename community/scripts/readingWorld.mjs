@@ -35,21 +35,14 @@ export async function verifyReadingWorld({ browser, base }) {
     '第3章　未到的明天',
     '秘密是二十七号。',
   ].join('\n')
-  const rows = (entries, known) => ({
-    evidence: entries.map(([quote], i) => ({ id: 'E' + (i + 1), ref: 'R1', quote })),
-    changes: entries.map(([, kind, subject, action, object, item = ''], i) => ({
-      kind,
-      subject,
-      action,
-      object,
-      item,
-      ...(known.length ? { subjectRef: '', objectRef: '' } : {}),
-      status: '明示',
-      place: '',
-      basis: ['E' + (i + 1)],
-    })),
+  const move = [transfer, '交接', '林晚', '交给', '沈砚', '八号票']
+  const rows = (entries, data) => ({
+    rows: entries.map(([quote, kind, ...words]) => {
+      const source = data.find((s) => s.text.includes(quote))
+      assert.ok(source)
+      return { refs: [source.ref], kind, words, status: '明示' }
+    }),
   })
-  const move = [transfer, 'relation', '林晚', '交给', '沈砚', '八号票']
   try {
     await page.addInitScript(() => sessionStorage.setItem('pinix.offline', '1'))
     await page.route('https://reader.invalid/**', async (route) => {
@@ -64,14 +57,18 @@ export async function verifyReadingWorld({ browser, base }) {
       calls.push({ body, known })
       const result =
         body === transfer
-          ? rows([move], known)
+          ? rows([move, [transfer, '事件', '林晚', '交给', '八号票']], data)
           : body.includes(title)
-            ? rows([
-                [title, 'identity', '陆成海', '担任', '调度员'],
-                [alias, 'alias', '老陆', '又名', '陆成海'],
-                move,
-              ], known)
-            : rows([], known)
+            ? rows(
+                [
+                  [title, '身份', '陆成海', '调度员'],
+                  [alias, '称呼', '老陆', '陆成海'],
+                  move,
+                  [transfer, '交接', '沈砚', '交给', '林晚', '八号票'],
+                ],
+                data,
+              )
+            : rows([], data)
       const message = schema
         ? { content: JSON.stringify(result) }
         : {
@@ -125,7 +122,12 @@ export async function verifyReadingWorld({ browser, base }) {
     )
     await click('确认发送')
     await changes.getByText('本次整理').waitFor()
+    await page.getByText(/1 条未通过核对/).waitFor()
+    const graph = page.locator('.connections .chart')
+    await graph.getByRole('button', { name: /林晚 → 沈砚.*交给/, pressed: true }).waitFor()
+    await graph.getByRole('button', { name: '沈砚', exact: true, pressed: false }).click()
     await click(/查看 3 条/)
+    await graph.getByRole('button', { name: '沈砚', exact: true, pressed: true }).waitFor()
     await changes
       .getByRole('button', { name: /调度员/ })
       .first()
@@ -141,6 +143,14 @@ export async function verifyReadingWorld({ browser, base }) {
     await changes.getByRole('button', { name: /收起/ }).click()
     await changes.getByRole('button', { name: '查看原句 1' }).click()
     await click('回到线索')
+    await click('关闭')
+    await read()
+    await page.locator('.excerpt-row p').first().waitFor()
+    assert.deepEqual(await page.locator('.excerpt-row p').allTextContents(), [transfer])
+    assert.equal(calls.length, 3)
+    await click('重选已读原文')
+    await page.locator('.excerpt-row p').filter({ hasText: title }).first().waitFor()
+    assert.equal(calls.length, 3)
     await click('关闭')
     await page.reload()
     await page.waitForFunction(() => CSS.highlights?.get('pinix-name')?.size)

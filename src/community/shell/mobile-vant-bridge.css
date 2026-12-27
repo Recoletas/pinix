@@ -27,7 +27,13 @@
   max-height: 92dvh;
 }
 .van-popup--bottom .sheet {
-  padding-bottom: max(20px, env(safe-area-inset-bottom));
+  padding-bottom: max(20px, var(--safe-bottom));
+}
+.van-popup--bottom.van-popup--round {
+  box-shadow: 0 -5px 32px rgb(0 0 0 / 7%);
+}
+.van-popup--bottom.van-popup-slide-bottom-enter-active {
+  transition-timing-function: var(--ease-paper);
 }
 .van-toast {
   overflow-wrap: anywhere;

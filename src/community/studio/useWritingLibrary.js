@@ -61,7 +61,7 @@ export function useWritingLibrary(route, panel) {
   const book = computed(() => books.value.find((b) => b.id === route.query.book) || books.value[0])
   const latest = computed(() => book.value?.last)
   const latestRow = shallowRef()
-  const stopped = computed(() => stoppingPoint(latestRow.value))
+  const stopped = computed(() => stoppingPoint(latestRow.value, book.value?.rows.length === 1 && !picture.value))
   watch(latest, async (item, _, cleanup) => {
     latestRow.value = null
     if (!item) return

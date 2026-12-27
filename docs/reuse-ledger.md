@@ -4,6 +4,9 @@
 
 | 来源 | 复用方式 |
 | --- | --- |
+| `manuscriptIndex`、`scanLiteral`、`selectionBand`、`useProseInput` | `FindEntry` 在原库按需找速记正文。`ReplaceBar` 使用现有匹配偏移、正文标记与单步撤销。键盘弹起时助手接收问题，正文继续使用自己的光标。 |
+| `readingPositions`、`studyEvidence`、`worldDelta`、`providerTurn` | 在已读范围查早期和上次原句，按预览中选取的段落重排引用，提交前重新确认权限及范围。两款模型实测见[逐次用量](plan/pinix-reading-world-eval-20261226.md#flash-chapter)。 |
+| `useDiscussion`、`useDockTurn`、`turnIssue` | 助手共用发送材料与回执。推荐沿用当前候选，不给翻看封面写入偏好。 |
 | `ChapterList`、`LastLine`、`useManuscript`、`useChapterArt` | 单章与长篇共用目录和光标，附图只取本章的作者参考图。`NoteList` 读取速记摘要，保存仍交给 `privateLibrary`。`InkIcon` 直接引用构建产物，与离线预缓存共享图标文件。 |
 | `ReadingType`、`Sheet`、`useReadingSpans` | `ReadingDisplay` 组合字体、字号、间距、主题和开关。在线章节与 TXT 共用字形定位，设置仍分应用与单本书。 |
 | `worldGraph`、`RelationGraph`、`readArchive` | `castGraph` 从可见关系选取直接人物对。预览与完整图共用图组件，分开记录选中项与视野。目录与书内档案使用相同的回看范围。 |

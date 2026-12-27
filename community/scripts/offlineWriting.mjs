@@ -33,7 +33,10 @@ export async function verifyOfflineWriting({ browser, page, base, capture }) {
   await note.fill(line.slice(0, -2))
   await click('助手')
   const prompt = page.getByLabel('问助手')
-  await prompt.fill('这是最后一班船吗？')
+  await prompt.waitFor()
+  assert(await prompt.evaluate(el => el === document.activeElement))
+  await page.keyboard.insertText('这是最后一班船吗？')
+  assert.equal(await note.inputValue(), line.slice(0, -2))
   await click('撤销')
   assert.equal(await note.inputValue(), '')
   assert.equal(await prompt.inputValue(), '这是最后一班船吗？')
@@ -80,6 +83,24 @@ export async function verifyOfflineWriting({ browser, page, base, capture }) {
   await click('开始写作')
   const area = page.getByLabel('章节正文')
   const before = '阿禾没有抬头。\n'
+  await area.fill(before.repeat(2))
+  await area.press('Control+h')
+  await page.getByLabel('要查找的文字').fill('阿禾')
+  const replacement = page.getByLabel('替换为', { exact: true })
+  await replacement.fill('$&')
+  // Enter confirms a Chinese IME candidate before it can replace a match.
+  assert(await replacement.evaluate((input) =>
+    input.dispatchEvent(new KeyboardEvent('keydown', {
+      key: 'Enter', isComposing: true, bubbles: true, cancelable: true,
+    })),
+  ))
+  await click('全部替换')
+  assert.equal(await area.inputValue(), before.repeat(2))
+  await click('确认替换')
+  assert.equal(await area.inputValue(), '$&没有抬头。\n'.repeat(2))
+  await click('关闭替换')
+  await click('撤销')
+  assert.equal(await area.inputValue(), before.repeat(2))
   await area.fill(before)
   await click('返回写作')
   await click('速记')

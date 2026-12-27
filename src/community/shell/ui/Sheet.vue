@@ -185,7 +185,7 @@ function closed() {
   display: flex;
   flex-direction: column;
   padding-top: 0;
-  transition: height 200ms var(--ease-paper);
+  transition: height var(--ink-reveal);
   overflow: hidden;
 }
 .movable.dragging {
@@ -219,9 +219,10 @@ function closed() {
 .movable .grip {
   touch-action: none;
   width: 100%;
-  min-height: 28px;
+  min-height: 36px;
   padding: 0;
-  height: 28px;
+  height: 36px;
+  margin-bottom: -6px;
   display: grid;
   place-items: center;
   flex: none;
@@ -230,9 +231,14 @@ function closed() {
 .grip::after {
   content: '';
   height: 4px;
-  width: 34px;
+  width: 36px;
   background: color-mix(in srgb, var(--text-secondary) 38%, transparent);
   border-radius: 4px;
+  transition: background var(--ink-press), width var(--ink-press);
+}
+.movable .grip:active::after {
+  width: 42px;
+  background: var(--text-secondary);
 }
 .scroll {
   overflow-y: auto;

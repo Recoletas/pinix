@@ -2,6 +2,8 @@
 
 ## 2026-12-27 · Pinix 手机读写与世界
 
+[第 40 节](plan/pinix-reading-world-plan-20261224.md#mobile-pen)　移动仓 `feat/reading-world-delta` · [九页实屏](screenshots/pinix-pen-20261227.pdf)　按章号找章、速记搜全文，替换多处一次撤销。输入中打开助手后问题写进提问框。问书按已读区间检索，发送前可逐段勾选。「换一本」不写偏好。Web 200 项、隔离联调 39 项、Android 同步与调试构建、模拟器断网重开通过。[整章复测](plan/pinix-reading-world-eval-20261226.md#flash-chapter)另计 52,726 token。S6 仍须拆段评估。
+
 [写作实屏](screenshots/pinix-writing-20261227.pdf)　单章突出章题和停笔句，长篇在目录中展开当前章。仅展示作者添加的章节参考图，无图时保留纯文字。离线重开时工具栏和底栏共用缓存中的图标。Android 16 模拟器用 178 字临时稿核对浅色、深色和光标复位。
 
 [第 39 节](plan/pinix-reading-world-plan-20261224.md#mobile-finish-result) 已实施。写作合并重复的章节摘要，在线阅读与本机 TXT 共用排版面板。世界目录分开封面、人物和地点的去向，人物近景按章节显示直接来往。主推下方的续读与导入互斥，换组保留位置。沿用现有接口、数据结构和依赖。

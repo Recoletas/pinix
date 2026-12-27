@@ -45,6 +45,7 @@ const {
   quota,
   requiresKey,
   lookupNotice,
+  attachmentLabel,
   history,
   sending,
   allowed,
@@ -257,15 +258,18 @@ watch([messages, pending, section], async ([turns, running], [previous, wasSendi
       </div>
     </div>
     <div v-else-if="section === 'materials'" class="chat-context">
-      <div class="row material-actions">
-        <strong v-if="!referencesOnly">本次引用</strong>
-        <button v-if="original" class="link" @click="section = 'find'">
-          <InkIcon name="magnifying-glass" />{{ quote ? '更换引文' : '查前文' }}
-        </button>
-        <button v-if="chapter?.photos.length" @click="section = 'pictures'"><InkIcon name="image-square" />图片</button>
-        <FramePicker v-else :disabled="processing" @frame="attach" @working="processing = $event" />
-        <span class="spacer" />
-        <button class="link" @click="section = ''">完成</button>
+      <div class="material-header">
+        <div class="row material-actions">
+          <strong v-if="!referencesOnly">本次引用</strong>
+          <button v-if="original" class="link" @click="section = 'find'">
+            <InkIcon name="magnifying-glass" />{{ quote ? '更换引文' : '查前文' }}
+          </button>
+          <button v-if="chapter?.photos.length" @click="section = 'pictures'"><InkIcon name="image-square" />图片</button>
+          <FramePicker v-else :disabled="processing" @frame="attach" @working="processing = $event" />
+          <span class="spacer" />
+          <button class="link" @click="section = ''">完成</button>
+        </div>
+        <small role="status">{{ attachmentLabel }}</small>
       </div>
       <label v-if="session.scope && !frame">
         <input type="checkbox" aria-label="查本书" v-model="lookup" :disabled="sending && !lookup" />

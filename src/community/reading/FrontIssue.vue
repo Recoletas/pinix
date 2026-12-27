@@ -32,13 +32,19 @@ const composing = ref(false)
 const suggestions = computed(() => storyIdeas(data.value.feed, myPreferences.value))
 
 const offset = ref(0)
-const front = computed(() => {
-  const pool = props.items.length
+const selected = ref('')
+const pool = computed(() => props.items.length
     ? props.items
     : props.current && !classicalSelection(props.current)
       ? [props.current]
-      : []
-  return turnIssue(pool, offset.value, props.limit).map((work, i) => {
+      : [])
+// A reader browsing covers has not rated a book. Keep this local to the
+// current issue and keep a partially read book in its own continue row.
+const front = computed(() => {
+  const index = pool.value.findIndex(w => w.id === selected.value)
+  const ordered = index > 0 ? [...pool.value.slice(index), ...pool.value.slice(0, index)] : pool.value
+  const rows = ordered.filter((w, i) => !i || w.id !== props.current?.id)
+  return turnIssue(rows, offset.value, props.limit).map((work, i) => {
     const pick = selection(work)
     const { link, action } = startReading(work)
     const origin = work.fandoms.join(' × ') || (work.id !== work.world ? work.worldTitle : '')
@@ -60,6 +66,15 @@ const front = computed(() => {
   })
 })
 const lead = computed(() => front.value[0])
+const nextPick = computed(() => {
+  const list = pool.value.filter(w => w.id !== props.current?.id)
+  const i = list.findIndex(w => w.id === lead.value?.work.id)
+  return i < 0 ? list[0] : list.length > 1 ? list[(i + 1) % list.length] : null
+})
+function nextBook() {
+  selected.value = nextPick.value.id
+  offset.value = 0
+}
 const resume = computed(
   () => props.current && props.current.id !== lead.value?.work.id && startReading(props.current),
 )
@@ -81,7 +96,7 @@ onMounted(issueVisit)
         <Cover :source="lead.image" loading="eager" fetchpriority="high" />
         <div class="intro">
           <small>{{ lead.byline }}</small>
-          <h1>{{ lead.work.title }}</h1>
+          <h1 aria-live="polite">{{ lead.work.title }}</h1>
           <p v-if="lead.quote && lead.quote.length <= 36">
             <span v-for="(part, i) in lead.quote.split(/(?<=[。？！])/u)" :key="i">{{ part }}</span>
           </p>
@@ -89,9 +104,9 @@ onMounted(issueVisit)
           <span><InkIcon name="book-open" />{{ lead.action }}</span>
         </div>
       </router-link>
-      <div class="controls" v-if="!temporary">
+      <div class="controls" v-if="!temporary || nextPick">
         <button
-          v-if="!preview"
+          v-if="!preview && !temporary"
           :aria-label="'收藏《' + lead.work.title + '》'"
           :aria-pressed="reacted('save', lead.work.id)"
           @click="react('save', lead.work.id)"
@@ -101,7 +116,10 @@ onMounted(issueVisit)
             v-else
           />
         </button>
-        <button :aria-label="'更多关于《' + lead.work.title + '》'" @click="menu(lead.work)">
+        <button v-if="nextPick" aria-label="换一本推荐" class="next" @click="nextBook">
+          <InkIcon name="arrows-clockwise" /><span>换一本</span>
+        </button>
+        <button v-if="!temporary" :aria-label="'更多关于《' + lead.work.title + '》'" @click="menu(lead.work)">
           <InkIcon name="dots-three" />
         </button>
       </div>
@@ -326,7 +344,7 @@ onMounted(issueVisit)
   background: #19191a;
 }
 .feature-main:has(img) {
-  min-height: calc(clamp(306px, 86vw, 410px) + var(--safe-top));
+  min-height: calc(clamp(340px, 78vw + 62px, 410px) + var(--safe-top));
   padding-top: calc(139px + var(--safe-top));
 }
 .feature-main:active {
@@ -417,10 +435,26 @@ header svg {
   pointer-events: auto;
   border: 1px solid color-mix(in srgb, currentColor 37%, transparent);
   border-radius: 50%;
+  padding: 0;
+  min-width: 44px;
+  min-height: 44px;
 }
 .lead:has(img) .controls button {
   backdrop-filter: blur(10px);
   background: #16181e45;
+}
+.controls .next {
+  border-radius: 23px;
+  margin-left: auto;
+  gap: 5px;
+  font-size: 13px;
+}
+.controls .next svg { width: 17px; height: 17px; }
+.next span { margin-right: 12px; }
+.next svg { margin-left: 12px; }
+@media (max-width: 374px) {
+  .controls:has(button:nth-child(3)) .next span { display: none; }
+  .controls:has(button:nth-child(3)) .next svg { margin-left: 0; }
 }
 .controls button:only-child {
   margin-left: auto;

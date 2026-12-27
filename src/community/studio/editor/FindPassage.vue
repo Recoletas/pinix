@@ -10,7 +10,7 @@ const props = defineProps({
   jump: Function,
   cite: Boolean,
 })
-const emit = defineEmits(['close', 'choose'])
+const emit = defineEmits(['close', 'choose', 'replace'])
 const query = ref(props.seed)
 const limit = ref(25)
 const results = shallowRef([])
@@ -95,6 +95,7 @@ async function open(hit, go = false) {
             :placeholder="cite ? '查前文，含当前章节' : '搜索本书正文'"
         /></label>
       </div>
+      <button v-if="!cite" class="link" @click="emit('replace', query)"><InkIcon name="swap" />在本章替换</button>
       <p v-if="!query.trim()" class="muted">
         {{ cite ? '输入关键词，选中要引用的原文。' : '输入人名、地名或一句原文，查找这本书在本机的章节。' }}
       </p>

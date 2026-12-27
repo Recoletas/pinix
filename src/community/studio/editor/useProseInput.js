@@ -75,8 +75,12 @@ export function useProseInput(input, changed, afterComposition) {
     const el = input.value
     if (document.activeElement !== el || composing.value) return
     const { selectionStart: start, selectionEnd: end } = el
-    const pair = mark === '“”'
-    replaceText(start, end, pair ? '“' + el.value.slice(start, end) + '”' : mark, pair)
+    const pair = ['“”', '《》', '（）', '「」'].includes(mark)
+    if (pair && start === end && el.value[end] === mark[1]) {
+      el.setSelectionRange(end + 1, end + 1)
+      return
+    }
+    replaceText(start, end, pair ? mark[0] + el.value.slice(start, end) + mark[1] : mark, pair)
   }
   function compositionStart(event) {
     preedit.begin(event)

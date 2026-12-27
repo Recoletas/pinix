@@ -9,7 +9,7 @@ import {
   watch,
 } from 'vue'
 import { showConfirmDialog } from 'vant'
-import { studyPlan, destination, settle } from '../../services/reading/readingStudy'
+import { studyPlan, studyPacket, destination, settle } from '../../services/reading/readingStudy'
 import { worldMode } from '../../services/reading/worldDelta'
 import { citedPeople, readNotes, visibleNotes } from '../../services/reading/studyEvidence'
 import { sessionScope } from '../shell/runtime/scope'
@@ -19,6 +19,7 @@ import { useTrialSession } from '../studio/public/useTrialSession'
 import { modelLabel } from '../studio/public/useWritingModels'
 import AssistantModels from '../studio/public/AssistantModels.vue'
 import InkIcon from '../shell/ui/InkIcon.vue'
+import StudySources from './StudySources.vue'
 import SourceLines from './public/SourceLines.vue'
 import RelationGraph from '../world/public/LazyRelationGraph'
 const props = defineProps({
@@ -43,11 +44,26 @@ const picker = ref(),
   setting = ref(false),
   preparing = ref(false)
 const question = ref(props.ask && props.focus ? '「' + props.focus + '」在前文是怎么写的？' : ''),
-  earlier = ref(!!question.value),
+  range = ref(question.value ? '已读中找' : '本章'),
   chapters = ref(3),
   tokens = ref(24000),
   issue = ref('')
 const plan = shallowRef()
+const base = shallowRef()
+const limit = computed(() => {
+  const p = plan.value
+  if (!p?.sources.length) return '至少选一段原文。'
+  if (p.sources.length > 24) return '一次最多发送 24 段，请减少选段。'
+  if (p.tooBig) return '已超出模型上下文，请减少选段。'
+  return ''
+})
+function select(sources, excluded = plan.value.excluded) {
+  const original = base.value
+  plan.value = studyPacket(original, model.value, sources, original.cards, excluded)
+}
+function omit(excluded) {
+  select(plan.value.sources, excluded)
+}
 const roster = ref(false)
 const label = computed(
   () => ({ tools: '工具整理', schema: '严格 JSON 整理', quotes: '摘录原句' })[worldMode(model.value)],
@@ -98,6 +114,11 @@ const long = computed(
 )
 const active = ref('')
 const receipt = computed(() => study.state?.receipts.findLast((r) => r.end <= props.through))
+const revise = computed(() => {
+  const last = receipt.value
+  return !props.ask && last?.failed && last.end === props.through && last.model === model.value?.model &&
+    last.mode === worldMode(model.value)
+})
 const scope = computed(() => props.data.chapters.at(-1))
 const complete = computed(
   () =>
@@ -137,7 +158,8 @@ watch(
   },
   { immediate: true },
 )
-watch([sessionScope, () => destination(model.value)], () => {
+watch([sessionScope, () => props.through, () => props.book.id, () => destination(model.value)], () => {
+  base.value = null
   plan.value = null
   setting.value = roster.value = false
   issue.value = ''
@@ -161,33 +183,38 @@ function back() {
   issue.value = ''
   return true
 }
-async function preview(redo = false, excluded = []) {
+async function preview(redo = false) {
   if (!model.value) {
     choosing.value = true
     return
   }
-  const owner = sessionScope(),
-    item = model.value
+  const owner = sessionScope()
+  const item = model.value
+  const through = props.through
+  const id = props.book.id
+  const request = props.ask ? question.value.trim() : ''
+  const scope = range.value
   study.warning = ''
   issue.value = ''
   preparing.value = true
   try {
     const state = await study.update()
-    const proposal = await studyPlan(props.book, props.text, state, item, props.through, {
-      earlier: earlier.value,
-      question: props.ask ? question.value.trim() : '',
+    const proposal = await studyPlan(props.book, props.text, state, item, through, {
+      earlier: scope === '近三章已读',
+      readIndex: scope === '已读中找' ? props.data.names : null,
+      question: request,
       signal: lifetime.signal,
       redo,
-      excluded,
     })
-    if (owner !== sessionScope() || destination(item) !== destination(model.value)) return
+    if (lifetime.signal.aborted || owner !== sessionScope() || destination(item) !== destination(model.value)
+      || through !== props.through || id !== props.book.id || scope !== range.value || (props.ask && request !== question.value.trim())) return
     if (!proposal) {
       plan.value = null
       if (props.ask || redo) throw Error('选定范围没有可发送的原文。')
       issue.value = '已整理过这些片段'
       return
     }
-    plan.value = { ...proposal, owner, excluded }
+    base.value = plan.value = { ...proposal, owner }
   } catch (e) {
     plan.value = null
     issue.value = e.message
@@ -196,6 +223,7 @@ async function preview(redo = false, excluded = []) {
   }
 }
 async function send() {
+  if (limit.value) return
   const confirmed = plan.value
   plan.value = null
   expanded.value = false
@@ -235,7 +263,7 @@ defineExpose({ back, title })
   <div v-else class="study" :class="{ illustrated: cast || sequence }">
     <p v-if="message" role="status">{{ message }}</p>
     <template v-if="plan">
-      <h3>{{ descriptions.join(' · ') }}</h3>
+      <h3>{{ descriptions.length > 2 ? descriptions.length + ' 章已读原文' : descriptions.join(' · ') }}</h3>
       <small
         >{{ plan.length.toLocaleString() }} 字符{{ plan.more ? ' · 还有片段留在本机' : '' }} · 预计输入
         {{ plan.input.toLocaleString() }} tokens · 最多输出 {{ plan.output.toLocaleString() }}</small
@@ -258,32 +286,33 @@ defineExpose({ back, title })
             <small>本机依据 · 不随名册发送</small>
             <blockquote v-for="(source, i) in card.sources" :key="i">{{ source.quote }}</blockquote>
           </details>
-          <button :disabled="preparing" @click="preview(plan.redo, [...plan.excluded, card.name])">
+          <button :disabled="preparing" @click="omit([...plan.excluded, card.name])">
             移除
           </button>
         </div>
         <button
           v-if="plan.cards.length > 1"
           :disabled="preparing"
-          @click="preview(plan.redo, [...plan.excluded, ...plan.cards.map((c) => c.name)])"
+          @click="omit([...plan.excluded, ...plan.cards.map((c) => c.name)])"
         >
           本次不附名册
         </button>
-        <button v-if="plan.excluded.length" :disabled="preparing" @click="preview(plan.redo)">
+        <button v-if="plan.excluded.length" :disabled="preparing" @click="omit([])">
           恢复名册
         </button>
       </details>
-      <details>
-        <summary>查看将发送的原文<InkIcon name="caret-down" /></summary>
-        <blockquote v-for="s in plan.sources" :key="s.from">
-          <small>{{ s.title }}</small
-          >{{ s.raw }}
-        </blockquote>
-      </details>
-      <small class="to">{{ model.provider }} · {{ model.model }}<br />{{ model.personal.baseUrl }}</small>
-      <div class="buttons">
-        <button @click="back">取消</button
-        ><button class="action" :disabled="preparing" @click="send">确认发送</button>
+      <small v-if="revise">上次整理未全部通过核对。可以只选一段再发送。</small>
+      <StudySources :base="base" :selected="plan.sources" :revise="revise" @select="select" />
+      <p v-if="limit" role="status">{{ limit }}</p>
+      <div class="buttons send-plan">
+        <details class="destination">
+          <summary aria-label="查看模型和发送地址">
+            <strong>{{ model.model }}</strong>
+            <small>{{ model.personal.baseUrl }}</small>
+          </summary>
+        </details>
+        <button @click="back">取消</button>
+        <button class="action" :disabled="preparing || !!limit" @click="send">确认发送</button>
       </div>
     </template>
     <form v-else-if="setting" @submit.prevent="authorize">
@@ -339,8 +368,13 @@ defineExpose({ back, title })
             spellcheck="false"
           />
         </template>
+        <div class="ranges" role="radiogroup" aria-label="原文范围">
+          <label v-for="name in ask ? ['本章', '近三章已读', '已读中找'] : ['本章', '近三章已读']" :key="name">
+            <input type="radio" v-model="range" :value="name" /><span>{{ name }}</span>
+          </label>
+        </div>
         <div class="buttons">
-          <label><input type="checkbox" v-model="earlier" />近三章已读</label>
+          <small>{{ range === '已读中找' ? '先在本机找原句' : '可选取部分原文' }}</small>
           <button class="action" :disabled="preparing || (ask && !question.trim())" @click="preview()">
             {{ ask ? '预览提问' : complete ? '更新至当前章' : '更新到这里' }}
           </button>
@@ -358,7 +392,7 @@ defineExpose({ back, title })
         </div>
       </template>
       <small v-if="!receipt && !study.busy"
-        >{{ scope?.title }} · 默认只查本章已读，发送前可核对原文与用量。</small
+        >{{ scope?.title }} · 确认后才发送所选原文。</small
       >
       <template v-if="reply?.answer && ask">
         <p class="answer" :class="{ clamp: long && !expanded }">{{ reply.answer }}</p>
@@ -407,7 +441,7 @@ defineExpose({ back, title })
           {{ receipt.total == null ? '用量未知' : receipt.total + ' tokens' }}<InkIcon name="caret-down" />
         </summary>
         <small
-          >{{ receipt.length }} 字符 · 输入 {{ receipt.usage?.inputTokens ?? '未知' }} · 输出
+          >{{ receipt.failed ? '未全部通过核对 · ' : '' }}{{ receipt.length }} 字符 · 输入 {{ receipt.usage?.inputTokens ?? '未知' }} · 输出
           {{ receipt.usage?.outputTokens ?? '未知' }}</small
         >
       </details>
@@ -502,6 +536,62 @@ label,
   justify-content: space-between;
   margin: 8px 0;
 }
+.send-plan {
+  position: sticky;
+  bottom: 0;
+  border-top: 1px solid var(--hairline-soft);
+  background: var(--surface-workbench);
+  padding: 9px 0;
+  margin-bottom: 0;
+}
+.study:has(.send-plan) { padding-bottom: 0; }
+.send-plan button { flex-shrink: 0; padding-inline: 4px; }
+.send-plan button.action { padding-inline: 14px; }
+.destination { flex: 1; min-width: 0; }
+.study .destination summary { display: block; cursor: pointer; min-height: 42px; padding: 2px 0; }
+.destination summary::-webkit-details-marker { display: none; }
+.destination[open] :is(strong, small) { white-space: normal; overflow-wrap: anywhere; }
+.destination strong, .destination small {
+  font: 13px/1.5 var(--font-interface);
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.destination strong { font-weight: 600; }
+.destination small { font-size: 12px; }
+.ranges {
+  display: flex;
+  gap: 3px;
+  padding: 3px;
+  border-radius: 12px;
+  background: var(--paper-fold);
+  margin-top: 10px;
+}
+.ranges label { flex: 1; position: relative; min-height: 44px; cursor: pointer; }
+.ranges input[type=radio] {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  margin: 0;
+}
+.ranges span {
+  text-align: center;
+  width: 100%;
+  padding: 9px 0;
+  font-size: 14px;
+  border-radius: 10px;
+  transition: background-color var(--ink-press);
+}
+.ranges input:checked + span {
+  background: var(--surface-workbench);
+  color: var(--text-primary);
+  box-shadow: 0 1px 5px rgb(0 0 0 / 7%);
+  font-weight: 600;
+}
+.ranges input:focus-visible + span { outline: 1px solid currentColor; }
 .study .action {
   font-size: 14px;
   min-height: 44px;

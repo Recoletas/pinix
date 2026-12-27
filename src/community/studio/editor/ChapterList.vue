@@ -68,6 +68,7 @@ const contents = computed(() =>
   font-weight: 550;
   overflow-wrap: anywhere;
   text-wrap: pretty;
+  line-height: 1.52;
 }
 .heading .long {
   display: -webkit-box;
@@ -107,8 +108,8 @@ const contents = computed(() =>
   flex-basis: 100%;
 }
 .continue .ordinal {
-  font: 570 14px/1.5 var(--book-type);
-  color: var(--text-primary);
+  font: 600 14px/1.5 var(--book-type);
+  color: var(--text-secondary);
   letter-spacing: 0.1em;
 }
 .continue small::before {
@@ -141,7 +142,14 @@ const contents = computed(() =>
   margin-top: 22px;
 }
 .single .continue {
-  padding: clamp(28px, 18svh - 80px, 84px) 8px 20px;
+  padding: clamp(32px, 8svh, 86px) 4px 30px;
+}
+.single .continue:has(img) {
+  padding-top: clamp(18px, 3.6svh, 42px);
+}
+.single .continue img {
+  height: clamp(100px, 23svh, 212px);
+  margin-top: 21px;
 }
 .single .heading {
   row-gap: 12px;
@@ -150,19 +158,29 @@ const contents = computed(() =>
   font-size: 13px;
 }
 .single strong {
-  font-size: clamp(30px, 9.25vw, 38px);
-  letter-spacing: 0.04em;
+  font-size: clamp(32px, 9.4vw, 40px);
+  letter-spacing: 0.045em;
 }
 .single strong.long {
   font-size: clamp(24px, 7.2vw, 30px);
 }
 .single .at-caret {
-  margin-top: 22px;
+  --lines: 5;
+  white-space: pre-line;
+  margin-top: 26px;
   font-size: clamp(17px, 4.85vw, 20px);
-  line-height: 1.9;
+  line-height: 1.88;
+  letter-spacing: 0.012em;
+}
+.single img + .at-caret {
+  --lines: 3;
+  margin-top: 16px;
 }
 .single .ink-action {
-  margin-top: 32px;
+  margin-top: 34px;
+  min-height: 48px;
+  padding-inline: 24px 19px;
+  gap: 16px;
 }
 @media (max-height: 520px) {
   .chapters .continue {

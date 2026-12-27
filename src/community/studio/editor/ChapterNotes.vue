@@ -5,6 +5,8 @@ import { onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router'
 import { blankNote, library } from '../../../services/writing/privateLibrary'
 import { displayDate } from '../public/locations'
 import { useChapterArt } from '../art/useChapterArt'
+import FindEntry from './FindEntry.vue'
+import InkIcon from '../../shell/ui/InkIcon.vue'
 
 const props = defineProps({ bookId: String, insert: Function })
 const draft = ref(''),
@@ -15,7 +17,11 @@ const notes = shallowRef([]),
   preview = shallowRef(),
   include = ref(false)
 const { images, error: imageError } = useChapterArt(preview, 4)
-const title = computed(() => (preview.value ? '速记原文' : '速记'))
+const searching = ref(false)
+const title = computed(() => (preview.value ? '速记原文' : searching.value ? '查找速记' : '速记'))
+async function search() {
+  if (await commit()) searching.value = true
+}
 let capture, saving
 async function load() {
   try {
@@ -70,7 +76,8 @@ async function show(note) {
   }
 }
 function back() {
-  preview.value = null
+  if (preview.value) preview.value = null
+  else searching.value = false
   error.value = ''
 }
 async function file() {
@@ -102,7 +109,7 @@ onBeforeUnmount(() => {
 })
 onBeforeRouteLeave(commit)
 onBeforeRouteUpdate(commit)
-defineExpose({ title, commit, back: computed(() => (preview.value ? back : null)) })
+defineExpose({ title, commit, back: computed(() => (preview.value || searching.value ? back : null)) })
 </script>
 <template>
   <p v-if="error" role="alert">{{ error }}</p>
@@ -127,6 +134,7 @@ defineExpose({ title, commit, back: computed(() => (preview.value ? back : null)
       </button>
     </div>
   </template>
+  <FindEntry v-else-if="searching" focus :notes="notes" :book-id="bookId" @choose="show" />
   <template v-else>
     <form @submit.prevent="commit">
       <textarea
@@ -139,7 +147,10 @@ defineExpose({ title, commit, back: computed(() => (preview.value ? back : null)
         spellcheck="false"
         autocorrect="off"
       />
-      <button type="submit" :disabled="busy || !draft.trim()">保存</button>
+      <button v-if="notes.length && !draft.trim()" type="button" aria-label="查找速记" :disabled="busy" @click="search">
+        <InkIcon name="magnifying-glass" />
+      </button>
+      <button v-else type="submit" :disabled="busy || !draft.trim()">保存</button>
     </form>
     <div class="writing-item" v-for="item in notes" :key="item.key">
       <button class="pick" @click="show(item)" :disabled="busy">

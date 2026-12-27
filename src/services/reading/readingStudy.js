@@ -3,6 +3,7 @@ import { worldProgress, knownPeople, commitChanges, checkedSources } from './wor
 import { studyPrompt, grounded, queryTerms } from './studyEvidence'
 import { atOffset } from './textIndex'
 import { readThrough, joinRanges } from './deviceBooks'
+import { questionSources } from './questionSources'
 import { sections } from './bookWorld'
 import { modelConfig, readKey } from '../../platform/network/personalProvider'
 
@@ -82,13 +83,14 @@ export async function studyPlan(
   state,
   item,
   end,
-  { question = '', earlier, automatic, redo, signal, excluded = [], roster = true } = {},
+  { question = '', earlier, readIndex, automatic, redo, signal, excluded = [], roster = true } = {},
 ) {
   if (!item?.personal) throw Error('请先选择个人 API。')
   const index = atOffset(text.chapters, end - 1)
   const start = text.chapters[Math.max(-1, index - (earlier ? 2 : 0))]?.offset || 0
   const seen = readThrough(book.ranges, end)
-  const ranges = seen.filter(([, b]) => b > start).map(([a, b]) => [Math.max(a, start), b])
+  const search = !!(question && readIndex && !automatic)
+  const ranges = search ? seen : seen.filter(([, b]) => b > start).map(([a, b]) => [Math.max(a, start), b])
   if (!ranges.length) throw Error('这里还没有已读片段。回到正文，停留两秒后再试。')
   if (automatic && (ranges.length !== 1 || ranges[0][0] !== start || ranges[0][1] !== end)) return
   const parts = sections(text, seen)
@@ -101,6 +103,14 @@ export async function studyPlan(
       : state.done
   const pending = question || redo ? ranges : remaining(ranges, history)
   if (!pending.length) return
+  const base = {
+    mode, delta, revision: scopeRevision(state, book), seen, question, redo, automatic, end,
+    model: item.model, target: destination(item), search,
+  }
+  if (search) {
+    const sources = await questionSources(text, seen, parts, end, question, readIndex, signal)
+    return studyPacket(base, item, sources)
+  }
   const sources = []
   let left = 5000
   const total = pending.reduce((n, [a, b]) => n + b - a, 0)
@@ -128,6 +138,15 @@ export async function studyPlan(
   sources.sort((a, b) => a.from - b.from)
   const includeRoster = delta && roster && (!automatic || !!state.auto?.roster)
   const people = includeRoster ? await knownPeople(text, book, state, sources[0].from, signal, end) : []
+  base.more = total > 5000 - left
+  return studyPacket(base, item, sources, people, excluded)
+}
+
+// Rebuild the exact outbound payload from the preview. Editing the selection
+// cannot fetch any new text, repair a gap or silently add another person.
+export function studyPacket(base, item, sources, people = [], excluded = []) {
+  const { delta, question, mode } = base
+  const length = sources.reduce((n, s) => n + s.raw.length, 0)
   const prompt = delta
     ? withRoster(sources, mode, people, excluded)
     : studyPrompt(sources, question, !!question && item.tools)
@@ -135,33 +154,20 @@ export async function studyPlan(
   const bytes = new TextEncoder().encode(JSON.stringify({ messages, tools, schema })).length
   const input = Math.ceil(bytes / 2) + 128
   const output = item.maxOutputTokens || (mode === 'quotes' ? 1200 : 4096)
-  if (item.contextWindow && item.contextWindow < input + output)
-    throw Error('预计超过模型上下文，请缩小阅读范围或更换模型。')
+  const tooBig = !!item.contextWindow && item.contextWindow < input + output
+  if (base.automatic && tooBig) throw Error('预计超过模型上下文。')
   return {
-    ...prompt,
-    mode,
-    delta,
-    revision: scopeRevision(state, book),
-    seen,
-    sources,
-    question,
-    redo,
-    automatic,
-    end,
-    input,
-    output,
-    model: item.model,
-    bytes,
-    target: destination(item),
-    length: 5000 - left,
-    more: total > 5000 - left,
+    ...base, ...prompt, sources, input, output, bytes, length, excluded, tooBig,
+    more: !!base.more || length < base.length,
   }
 }
 
 const scopeRevision = (state, book) => JSON.stringify([state.world?.revision || 0, book.clues || []])
 
 export function checkPlan(state, book, plan) {
-  if (!plan.question && plan.revision !== scopeRevision(state, book))
+  if (!plan.sources.length || plan.sources.length > 24 || plan.length > 5000 || plan.tooBig)
+    throw Error('请重新选择要发送的原文。')
+  if ((plan.search || !plan.question) && plan.revision !== scopeRevision(state, book))
     throw Error('线索或名册有变化，请重新预览。')
   const spans = [
     ...plan.sources.map((s) => [s.from, s.to]),

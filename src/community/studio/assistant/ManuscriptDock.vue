@@ -26,34 +26,11 @@ const turn = useDockTurn(props, emit)
 const {
   trial, session, chat, ask, quota, keyNeeded, busy, typing, composing, field, reply, hasWork,
   detached, editMode, panel, prompt, canSend, canApply, restart, begin, fold, goBack, openPanel,
-  followEdit, rewriteWithReply, followSuggestion, send, discard,
+  sourceLabel, cited, problem, followEdit, rewriteWithReply, followSuggestion, send, discard,
 } = turn
 const output = ref()
 const overflow = ref(false),
   short = ref(false)
-const sourceLabel = computed(() => {
-  const lookup = chat.reply?.lookup
-  if (!lookup) return chat.reply?.excerpts.length || chat.reply?.picture ? '引用' : '详情'
-  if (!lookup.records.length) return '未查书'
-  if (lookup.passages.length) return lookup.passages.length + ' 处原文'
-  if (lookup.records.some(r => r.cards?.length)) return '查到设定'
-  return lookup.records.every(r => r.ok) ? '未找到' : '查书失败'
-})
-const cited = computed(() => ask.value && chat.reply)
-const problem = computed(
-  () =>
-    session.error ||
-    chat.issue ||
-    (ask.value && chat.lookupNotice) ||
-    (chat.frame && session.quota?.personal && !quota.value?.model
-      ? '此模型不支持看图，请移除附图或另选模型。'
-      : (session.quota && !quota.value?.model) ||
-          (session.models.choice && !session.models.selected && !session.preparing)
-        ? '请重新选择可用模型。'
-        : '') ||
-    (typing.value && quota.value && !quota.value.remaining ? '当前模型额度已用完。' : '') ||
-    (ask.value && chat.here.length > 3000 && !chat.include ? '选文超过 3,000 字，本次不会发送选文。' : ''),
-)
 const scope = computed(() => {
   if (detached.value) return '原引用'
   if (ask.value) {
@@ -81,6 +58,15 @@ const question = computed(() =>
 const modelName = computed(
   () => modelLabel(quota.value || session.models.selected) || (session.preparing ? '读取模型…' : '选择模型'),
 )
+const actionLabel = computed(() =>
+  ask.value ? '提问' : session.checking ? '核对' : session.mode === 'rewrite' ? '微调' : '接写',
+)
+const placeholder = computed(() => {
+  if (!ask.value) return session.hint
+  if (chat.reply) return '继续问…'
+  if (session.hasSelection) return '想问这段的哪一处？'
+  return session.lookup ? '问问这段，或查前文…' : '想问助手什么？'
+})
 const changes = computed(() => {
   if (session.mode !== 'rewrite' || !session.candidate || !session.excerpt) return
   return diffChars(session.excerpt.text, session.candidate.text, { maxEditLength: 512 })
@@ -105,7 +91,7 @@ watchEffect(
   { flush: 'post' },
 )
 const revision = computed(() => showResult.value && canApply.value && changes.value)
-defineExpose({ fold, goBack, hasWork, busy, panel, applying: trial.applying, revision })
+defineExpose({ prompt, fold, goBack, hasWork, busy, panel, applying: trial.applying, revision })
 </script>
 <template>
   <section v-show="open" aria-label="随文助手" class="manuscript-dock" @keydown.esc.prevent.stop="goBack">
@@ -179,8 +165,8 @@ defineExpose({ fold, goBack, hasWork, busy, panel, applying: trial.applying, rev
         本次密钥<input v-model="session.secret" type="password" autocomplete="off" aria-label="本次密钥" />
       </label>
       <div class="inline-actions compose-tools">
-        <button type="button" aria-label="助手操作" :disabled="composing" @click="typing = false">
-          <InkIcon name="dots-three" />
+        <button type="button" class="mode" aria-label="助手操作" :disabled="composing" @click="typing = false">
+          <InkIcon name="chat-teardrop-text-duotone" />{{ actionLabel }}<InkIcon name="caret-down" />
         </button>
         <button
           type="button"
@@ -198,7 +184,7 @@ defineExpose({ fold, goBack, hasWork, busy, panel, applying: trial.applying, rev
           :title="modelName"
           @click="openPanel('model')"
         >
-          <span>{{ modelName }}</span>
+          <span>{{ modelName }}</span><InkIcon name="caret-right" />
         </button>
         <button type="button" aria-label="收起助手" @click="fold"><InkIcon name="caret-down" /></button>
       </div>
@@ -214,7 +200,7 @@ defineExpose({ fold, goBack, hasWork, busy, panel, applying: trial.applying, rev
           spellcheck="false"
           :aria-label="ask ? '问助手' : '助手要求'"
           :maxlength="ask ? 1000 : 500"
-          :placeholder="ask ? (chat.reply ? '继续问…' : '想问什么？') : session.hint"
+          :placeholder="placeholder"
         />
         <button v-if="detached" type="button" class="link retarget" :disabled="composing" @click="restart()">
           {{ selected ? '用选段' : ask || session.checking ? '用本段' : '从此接写' }}
@@ -258,6 +244,7 @@ defineExpose({ fold, goBack, hasWork, busy, panel, applying: trial.applying, rev
   max-height: min(46%, max(96px, calc(100% - 68px - var(--writing-size) * var(--writing-leading) * 3)));
   overscroll-behavior: contain;
   border-top: 1px solid var(--hairline-soft);
+  box-shadow: 0 -5px 20px rgb(0 0 0 / 3%);
   scroll-padding-block: 6px;
   background: var(--surface-workbench);
   scrollbar-width: none;
@@ -330,15 +317,38 @@ defineExpose({ fold, goBack, hasWork, busy, panel, applying: trial.applying, rev
   border-radius: 10px;
 }
 .compose-tools {
-  padding: 0 4px;
+  padding: 0 4px 0 max(9px, var(--gutter) - 6px);
   min-height: 44px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.compose-tools button {
+  gap: 4px;
+  flex: none;
+  padding: 0 6px;
+}
+.compose-tools .mode {
+  font-weight: 610;
+  color: var(--text-primary);
+  margin-right: 6px;
+}
+.compose-tools .mode svg:last-child,
+.compose-tools .model svg {
+  width: 13px;
+  height: 13px;
+  color: var(--text-secondary);
+}
+@media (max-width: 364px) {
+  .compose-tools .mode svg:first-child { display: none; }
+  .compose-tools .mode { margin-right: 1px; }
 }
 .compose-tools .scope svg {
   width: 18px;
   height: 18px;
 }
 .compose-tools .model {
-  min-width: 48px;
+  flex: 0 1 auto;
+  min-width: 60px;
   margin-left: auto;
   font-size: 13px;
   padding-inline: 8px;
@@ -356,14 +366,15 @@ defineExpose({ fold, goBack, hasWork, busy, panel, applying: trial.applying, rev
 }
 .compose {
   margin: 0 max(12px, var(--gutter) - 5px) 10px;
-  background: color-mix(in srgb, var(--surface-workbench) 95%, var(--text-primary));
-  box-shadow: inset 0 0 0 1px transparent;
+  background: var(--paper-fold);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text-primary) 4%, transparent);
   padding: 0 1px 0 14px;
-  border-radius: 17px;
-  transition: box-shadow 140ms var(--ease-paper);
+  border-radius: 19px;
+  transition: box-shadow var(--ink-press), background var(--ink-press);
 }
 .compose:focus-within {
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text-primary) 24%, transparent);
+  background: var(--surface-workbench);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text-primary) 22%, transparent), 0 2px 9px rgb(0 0 0 / 4%);
 }
 .compose .send {
   position: relative;

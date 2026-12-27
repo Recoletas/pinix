@@ -4,9 +4,9 @@
 
 ## 当前基线
 
-- **2026-12-27 · [手机读写与世界](plan/pinix-reading-world-plan-20261224.md#mobile-finish-result) · 组合验证**　移动仓 `feat/reading-world-delta` 已同步本机预览。[写作首页](http://127.0.0.1:5182/phone.html#/writing)仅显示作者选定的章节参考图，断网重开仍有工具图标。[世界](http://127.0.0.1:5182/phone.html#/worlds)按人物查原句。[写作实屏](screenshots/pinix-writing-20261227.pdf)　[读写与世界实屏](screenshots/pinix-phone-20261227.pdf)　[Android 调试包](http://127.0.0.1:5184/pinix-writing-20261227-debug.apk)
+- **2026-12-27 · [手机读写与世界](plan/pinix-reading-world-plan-20261224.md#mobile-pen) · 组合验证**　移动仓 `feat/reading-world-delta`。[手机预览](http://127.0.0.1:5182/phone.html#/writing)　[九页实屏](screenshots/pinix-pen-20261227.pdf)　[Android 调试包](http://127.0.0.1:5184/pinix-pen-20261227-debug.apk)　写作按章号与速记原句检索，批量替换一次撤销。助手与正文可切换输入。问书可只发勾选片段。[整章复测](plan/pinix-reading-world-eval-20261226.md#flash-chapter)中 S6 仍无合格结果。实体机输入法与读者回访待验。
 
-- 2026-12-26 · [长篇与私人世界](plan/pinix-reading-world-plan-20261224.md#long-result)　移动仓 `feat/reading-world-delta` 从 `42fefa13de05` 到 `4f0cc45`。用[手机预览](http://127.0.0.1:5182/phone.html#/)导入 TXT，点人物核对原句。结构化整理需先验证个人连接。两款 Flash 56 次中 23 次截断，首轮整章整理 0/4，已收短提示，尚未付费复测。[实测](plan/pinix-reading-world-eval-20261226.md)　[七页实屏](screenshots/pinix-long-reading-20261226.pdf)　交付版 Web 与 Android USB 总脚本 1,412,278 和 1,400,196 字节。Android 16 模拟器通过，实体机与首次读者待验。
+- 2026-12-26 · [长篇与私人世界](plan/pinix-reading-world-plan-20261224.md#long-result)　移动仓 `feat/reading-world-delta` 从 `42fefa13de05` 到 `4f0cc45`。用[手机预览](http://127.0.0.1:5182/phone.html#/)导入 TXT，点人物核对原句。结构化整理需先验证个人连接。两款 Flash 56 次中 23 次截断，首轮整章整理 0/4，已完成[整章复测](plan/pinix-reading-world-eval-20261226.md#flash-chapter)。[实测](plan/pinix-reading-world-eval-20261226.md)　[七页实屏](screenshots/pinix-long-reading-20261226.pdf)　交付版 Web 与 Android USB 总脚本 1,412,278 和 1,400,196 字节。Android 16 模拟器通过，实体机与首次读者待验。
 
 - 2026-12-26 · [移动构建](plan/pinix-reading-world-plan-20261224.md#long-step-zero)　Step 0 后 Web 和 Android USB 各剩 89,458 和 87,218 字节。两端共用原生 IndexedDB 库，沿用旧版表结构。
 
@@ -92,7 +92,7 @@
 
 ## 验证状态
 
-- 2026-12-27 · 手机读写与世界　Web 全量 20 文件、200 项通过。社区与双端回归 39 项通过。Android 同步、构建与独立模拟器验证通过。待实机中文输入与首次试读。
+- 2026-12-27 · 手机读写与世界　Web 全量 20 文件、200 项通过。独立数据库联调 39 项通过。Android 同步、构建及 16 模拟器飞行模式强停重开通过。两款 Flash 共 12 笔整章复测，精简格式 2/4 有合格建议。
 
 | 项目 | 状态 |
 |---|---|
@@ -126,7 +126,7 @@
 | 无 Key 作者 / 工作区备份 smoke | 通过；合成数据浏览器流程；不代表设备原生写盘 |
 | 上下文/流式/恢复 fixture | 合同通过；context 6/6，SSE/tool/error 与 abort/late-result |
 | UI 自动审计 | 历史记录：55 截图、0 console、0 scenario；20 个继承 a11y 告警未修 |
-| Android 实体机、中文输入法、系统回收 | 无实体机。已在 Android 16 模拟器通过强制停止进程和重新启动 |
+| Android 实体机、中文输入法、系统回收 | 实体机待测。Android 16 模拟器注入 159 组组合输入，530 字逐字核对，合段、撤销与强制停止重开通过 |
 
 ## 最高风险
 
@@ -137,7 +137,7 @@
 
 ## 下一步领取
 
-- [长篇复测](plan/pinix-reading-world-eval-20261226.md)　先用 S1、S6 检验整章整理，再核算每条有效建议的用量。另取三部独立题材作品评测人名。实体机补测首查、触摸与返回。
+- [长篇复测](plan/pinix-reading-world-eval-20261226.md)　按 S6 的 5 个目标复核小段师承与事实状态。另取三部独立题材作品评测人名。实体机补测首查、触摸与返回。
 
 - [读者试用](plan/pinix-reading-world-plan-20261224.md)　分别观察是否找到下一篇、是否能回原处、推荐原因是否可信，以及读者愿意留下哪些生成结果。
 - [世界与画页](PLAN.md#comic-world)　逐格核对已接通。下一批按话发布、按格接读，之后做跨端编辑。

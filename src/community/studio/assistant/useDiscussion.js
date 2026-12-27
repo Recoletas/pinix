@@ -101,6 +101,43 @@ export function useDiscussion(props) {
   })
   watch(searching, () => { session.secret = '' })
   const history = computed(() => followUp(messages.value))
+  // Preview, transport and the in-memory receipt share the same snapshot.
+  // A late response must not acquire the next question's materials.
+  const attachment = computed(() => {
+    const sources = picked.value.map((i) => session.evidence.sources[i])
+    if (quote.value) sources.push({ passage: quote.value })
+    const picture = frame.value.split(',')[1]
+    const input = {
+      picture,
+      text: include.value ? here : '',
+      ...Object.fromEntries(
+        nearby.filter((item) => attached.value.includes(item.side)).map((item) => [item.side, item.text]),
+      ),
+      quote: quote.value?.quote || '',
+    }
+    const prior = carry.value ? history.value : []
+    const excerpts = [
+      ['上文', input.before],
+      [session.hasSelection ? '选段' : '本段', input.text],
+      ['下文', input.after],
+      [quote.value?.title, input.quote],
+      ...sources
+        .filter((s) => s.payload)
+        .map((s) => [s.payload.kind === 'fact' ? '事实' : '人物所知', s.payload.text]),
+    ].filter(([, text]) => text)
+    const size = excerpts.reduce((n, [, text]) => n + text.length, 0)
+    for (const turn of prior) excerpts.push([turn.question, turn.answer])
+    return { body: input, sources, excerpts, size, image: frame.value, prior }
+  })
+  const attachmentLabel = computed(() => {
+    const { size, image, prior } = attachment.value
+    return [
+      size && '引用 ' + size.toLocaleString() + ' 字符',
+      image && '1 张图',
+      prior.length && prior.length + ' 轮问答',
+      searching.value && '允许查书',
+    ].filter(Boolean).join(' · ') || '仅发送问题'
+  })
   const sending = computed(() => session.sending || saving.value)
   const allowed = computed(
     () =>
@@ -197,7 +234,7 @@ export function useDiscussion(props) {
     const owner = account.value
     const prompt = question.value.trim()
     const destination = session.destination
-    const prior = carry.value ? history.value : []
+    const { body, sources, excerpts, image, prior } = attachment.value
     if (
       destination &&
       prior.length &&
@@ -225,19 +262,7 @@ export function useDiscussion(props) {
       }
       if (!live || !allowed.value || owner !== account.value || session.destination !== destination) return
     }
-    const sources = picked.value.map((i) => session.evidence.sources[i])
-    if (quote.value) sources.push({ passage: quote.value })
-    const picture = frame.value.split(',')[1]
-    const input = {
-      instruction: prompt,
-      picture,
-      text: include.value ? here : '',
-      ...Object.fromEntries(
-        nearby.filter((item) => attached.value.includes(item.side)).map((item) => [item.side, item.text]),
-      ),
-      quote: quote.value?.quote || '',
-      history: prior,
-    }
+    const input = { ...body, instruction: prompt, history: prior }
     const previous = reply.value
     reply.value = null
     pending.value = prompt
@@ -263,7 +288,7 @@ export function useDiscussion(props) {
       tokens: result.tokens,
       elapsedMs: result.elapsedMs,
       inputChars: result.inputChars,
-      image: Boolean(picture),
+      image: Boolean(input.picture),
     }
     const last = messages.value.at(-1)?.id
     messages.value = [...messages.value, turn].slice(-20)
@@ -276,17 +301,7 @@ export function useDiscussion(props) {
     }
     // Review what was sent without adding the manuscript or picture to the saved thread.
     if (props.inline) {
-      const excerpts = [
-        ['上文', input.before],
-        [session.hasSelection ? '选段' : '本段', input.text],
-        ['下文', input.after],
-        [quote.value?.title, input.quote],
-        ...sources
-          .filter((s) => s.payload)
-          .map((s) => [s.payload.kind === 'fact' ? '事实' : '人物所知', s.payload.text]),
-        ...input.history.map((t) => [t.question, t.answer]),
-      ].filter(([, text]) => text)
-      reply.value = { ...turn, excerpts, lookup: lookups.value.get(turn.id), picture: frame.value }
+      reply.value = { ...turn, excerpts, lookup: lookups.value.get(turn.id), picture: image }
     }
     carry.value = true
     question.value = frame.value = ''
@@ -345,6 +360,7 @@ export function useDiscussion(props) {
     quota,
     requiresKey,
     lookupNotice,
+    attachmentLabel,
     history,
     sending,
     allowed,

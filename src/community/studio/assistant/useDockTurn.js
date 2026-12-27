@@ -77,6 +77,29 @@ export function useDockTurn(props, emit) {
         (quota.value?.model && quota.value.remaining && (!keyNeeded.value || session.secret.trim()))) &&
       (ask.value ? chat.allowed : !!session.excerpt),
   )
+  const sourceLabel = computed(() => {
+    const lookup = chat.reply?.lookup
+    if (!lookup) return chat.reply?.excerpts.length || chat.reply?.picture ? '引用' : '详情'
+    if (!lookup.records.length) return '未查书'
+    if (lookup.passages.length) return lookup.passages.length + ' 处原文'
+    if (lookup.records.some(r => r.cards?.length)) return '查到设定'
+    return lookup.records.every(r => r.ok) ? '未找到' : '查书失败'
+  })
+  const cited = computed(() => ask.value && chat.reply)
+  const problem = computed(
+    () =>
+      session.error ||
+      chat.issue ||
+      (ask.value && chat.lookupNotice) ||
+      (chat.frame && session.quota?.personal && !quota.value?.model
+        ? '此模型不支持看图，请移除附图或另选模型。'
+        : (session.quota && !quota.value?.model) ||
+            (session.models.choice && !session.models.selected && !session.preparing)
+          ? '请重新选择可用模型。'
+          : '') ||
+      (typing.value && quota.value && !quota.value.remaining ? '当前模型额度已用完。' : '') ||
+      (ask.value && chat.here.length > 3000 && !chat.include ? '选文超过 3,000 字，本次不会发送选文。' : ''),
+  )
   const canApply = computed(() => !detached.value && !busy.value)
   // A new position gets a fresh excerpt and evidence list. Never carry source
   // indices or a proposed edit to a different range.
@@ -204,7 +227,7 @@ export function useDockTurn(props, emit) {
   return {
     trial, session, chat, ask, quota, keyNeeded, busy, typing, composing, field, reply, hasWork,
     detached, editMode, panel, prompt, canSend, canApply, restart, begin, fold, goBack, openPanel,
-    followEdit, rewriteWithReply, followSuggestion, send, discard,
+    sourceLabel, cited, problem, followEdit, rewriteWithReply, followSuggestion, send, discard,
     conversation, dismissPanel,
   }
 }

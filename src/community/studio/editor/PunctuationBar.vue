@@ -1,19 +1,22 @@
 <script setup>
+import InkIcon from '../../shell/ui/InkIcon.vue'
 defineProps({ composing: Boolean })
 defineEmits(['insert'])
-const marks = ['，', '。', '“”', '？', '！', '：', '……', '——']
+const marks = ['，', '。', '“”', '？', '！', '：', '……', '——', '、', '《》', '（）', '「」', '；', '\n']
+const names = { '“”': '成对引号', '「」': '直角引号', '（）': '圆括号', '《》': '书名号', '\n': '换段' }
 </script>
 <template>
   <div class="marks" role="group" aria-label="常用标点">
     <button
       v-for="mark in marks"
       :key="mark"
-      :aria-label="mark === '“”' ? '成对引号' : mark"
+      :aria-label="names[mark] || mark"
       :aria-disabled="composing"
       @mousedown.prevent
       @click="$emit('insert', mark)"
     >
-      {{ mark }}
+      <InkIcon v-if="mark === '\n'" name="arrow-bend-down-right" />
+      <template v-else>{{ mark }}</template>
     </button>
   </div>
 </template>
@@ -27,6 +30,7 @@ const marks = ['，', '。', '“”', '？', '！', '：', '……', '——']
   flex: 1;
   container-type: inline-size;
   border-right: 1px solid var(--hairline-soft);
+  touch-action: pan-x;
 }
 .marks::-webkit-scrollbar {
   display: none;
@@ -38,8 +42,11 @@ const marks = ['，', '。', '“”', '？', '！', '：', '……', '——']
   padding: 0;
   white-space: nowrap;
   line-height: 1;
-  font: 500 19px/1 var(--font-body);
+  font: 530 20px/1 var(--prose);
+  border-radius: 8px;
 }
+.marks svg { transform: scaleX(-1); }
+.marks button:active { background: var(--paper-fold); }
 .marks button:nth-child(-n + 2) {
   text-indent: 0.4em;
 }

@@ -99,7 +99,7 @@ export function useManuscriptTools(manuscript, focused) {
       const el = input.value
       selection.value = { start: el.selectionStart, end: el.selectionEnd }
       if (!(await flush())) return
-      if (name === 'chapters') heads.value = await library.list()
+      if (name === 'chapters' || (name === 'more' && !isNote)) heads.value = await library.list()
       if (name === 'new') draftTitle.value = nextChapterTitle(chapters.value)
       if (name === 'rename') draftTitle.value = title.value
       problem.value = ''

@@ -35,7 +35,7 @@ export async function verifyReadingWorld({ browser, base }) {
     '第3章　未到的明天',
     '秘密是二十七号。',
   ].join('\n')
-  const rows = (entries) => ({
+  const rows = (entries, known) => ({
     evidence: entries.map(([quote], i) => ({ id: 'E' + (i + 1), ref: 'R1', quote })),
     changes: entries.map(([, kind, subject, action, object, item = ''], i) => ({
       kind,
@@ -43,8 +43,7 @@ export async function verifyReadingWorld({ browser, base }) {
       action,
       object,
       item,
-      subjectRef: '',
-      objectRef: '',
+      ...(known.length ? { subjectRef: '', objectRef: '' } : {}),
       status: '明示',
       place: '',
       basis: ['E' + (i + 1)],
@@ -65,14 +64,14 @@ export async function verifyReadingWorld({ browser, base }) {
       calls.push({ body, known })
       const result =
         body === transfer
-          ? rows([move])
+          ? rows([move], known)
           : body.includes(title)
             ? rows([
                 [title, 'identity', '陆成海', '担任', '调度员'],
                 [alias, 'alias', '老陆', '又名', '陆成海'],
                 move,
-              ])
-            : rows([])
+              ], known)
+            : rows([], known)
       const message = schema
         ? { content: JSON.stringify(result) }
         : {

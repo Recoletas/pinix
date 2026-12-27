@@ -3,9 +3,9 @@ function escapedLiteral(value) {
 }
 
 // Bound the browser's work when only the first few hits will be shown.
-export function* scanLiteral(source, query) {
+export function* scanLiteral(source, query, { matchCase = false } = {}) {
   if (!source || !query) return
-  const expression = new RegExp(escapedLiteral(query), 'giu')
+  const expression = new RegExp(escapedLiteral(query), matchCase ? 'gu' : 'giu')
   for (const match of String(source).matchAll(expression)) {
     yield { start: match.index, end: match.index + match[0].length, text: match[0] }
   }

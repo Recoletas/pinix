@@ -13,7 +13,7 @@ watch(
     const chars = Array.from(text)
     function fit() {
       const lineHeight = parseFloat(getComputedStyle(el).lineHeight)
-      const height = 3 * lineHeight + 1
+      const height = Number(getComputedStyle(el).getPropertyValue('--lines') || 3) * lineHeight + 1
       let low = 0,
         high = chars.length
       const render = (n) => {
@@ -27,8 +27,10 @@ watch(
         if (el.offsetHeight <= height) high = mid
         else low = mid + 1
       }
-      const pause = chars.slice(low, low + 7).findIndex((c) => '，；、：'.includes(c))
-      render(pause < 0 ? low : low + pause + 1)
+      const pause = chars.slice(low, low + 9).findIndex((c) => '，；、：。！？\n'.includes(c))
+      const next = pause < 0 ? low : low + pause + 1
+      if (next < chars.length) render(next)
+      else render(low)
     }
     let width = 0
     const resize = new ResizeObserver(() => {

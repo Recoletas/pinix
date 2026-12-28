@@ -22,7 +22,7 @@
 
 ### 读到的位置与地点
 
-`readingPositions.pieces` 只交出已读区间。`readingAtlas.localLines` 识别方向、行程和规则，`readingNames` 标记重名出处。连续分块传递至多 112 个字符与引语状态。遇到缺口清空前文。`bookWorld` 合入读者校正，再按当前范围投影地图、同段提及和行程。这些投影不写入正式世界档案。
+`readingPositions.pieces` 只交出已读区间。`readingAtlas.localLines` 识别方向、行程和规则，`readingNames` 标记重名出处。连续分块传递至多 112 个字符与引语状态。遇到缺口清空前文。行动者词尾的「刚」可能属于人名，`bookWorld` 只在当前可见的称呼中有唯一依据时关联行程，不把推断写回分块缓存。`bookWorld` 合入读者校正，再按当前范围投影地图、同段提及和行程。这些投影不写入正式世界档案。
 
 `ReadingMap` 沿用 `world/public/Atlas` 的触摸、缩放和选择。`placeIndex` 只认有出处的直接方位。`scenePassages` 把同一句中写明的行程与 `worldGraph` 中同段提及的原文分开展示。总览用最近 16 条方位和 16 条行程补充候选名，查人和地点时从对应记录补充。`useClueTrail` 在面板内保存每一步的中心、筛选和滚动位置，查证时不改停读点。
 

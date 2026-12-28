@@ -18,13 +18,22 @@ const trials = JSON.parse(await readFile(new URL('./fixtures/reading-double.json
 // A journey must survive a page break. The same words in reported speech,
 // a future plan or a sentence with two travellers cannot become a route.
 const trip = '方晴从春和剧院出发，经过柳桥，走进清江书店。'
-const lines = [trip, '“我听过。' + trip + '真的。”', '方晴打算从柳桥走到春和剧院。', '方晴从柳桥出发，许梨走到春和剧院。']
-for (const body of lines) {
+const lines = [
+  [trip, ['方晴', '春和剧院', '柳桥', '清江书店']],
+  ['陈茵已经从东站搭车到了市立医院，才发现手机没电了。', ['陈茵', '东站', '市立医院']],
+  ['“我听过。' + trip + '真的。”'],
+  ['方晴打算从柳桥走到春和剧院。'],
+  ['周遥拟从北桥走到东桥。'],
+  ['孙海称从西镇赶到了东镇。'],
+  ['马车从北门走到南门。'],
+  ['方晴从柳桥出发，许梨走到春和剧院。'],
+]
+for (const [body, expected] of lines) {
   for (let i = 1; i < body.length; i++) {
     const first = localLines({ from: 0, body: body.slice(0, i) }, '', body)
     const second = localLines({ from: i, body: body.slice(i) }, body.slice(0, i), body, first.depth)
     const routes = [...first.hits, ...second.hits].filter((l) => l.kind === 'route')
-    assert.deepEqual(routes.map((r) => r.stops), body === trip ? [['春和剧院', '柳桥', '清江书店']] : [])
+    assert.deepEqual(routes.map((r) => [r.person, ...r.stops]), expected ? [expected] : [], body)
   }
 }
 for (const row of trials) {

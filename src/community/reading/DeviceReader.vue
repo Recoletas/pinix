@@ -347,6 +347,7 @@ onBeforeUnmount(() => {
       :class="{ story: info?.generatedBy }"
       :data-face="prefs.face"
       ref="plane"
+      :inert="!position"
       tabindex="0"
       aria-label="本机书籍正文"
       :style="{
@@ -377,7 +378,8 @@ onBeforeUnmount(() => {
         {{ p.line }}
       </p>
     </article>
-    <footer v-if="info" class="reading-controls">
+    <!-- Reserve the footer height for alignment without showing a guessed chapter. -->
+    <footer v-if="info" class="reading-controls" :style="{ visibility: position ? undefined : 'hidden' }">
       <div v-if="tools && !selected" class="track">
         <button
           v-if="segmented"

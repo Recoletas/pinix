@@ -2,7 +2,7 @@
 
 ## 人物、地点与原句 · 2026-12-28
 
-[人物、地点与原句](plan/pinix-reading-world-plan-20261224.md#reading-paths)　P25 至 P27 已接入。导入 TXT，点「世界 → 地点」查人、行程和方位。名字有歧义时可读原句，整理世界暂停使用重名名片。只读书时不加载整理请求代码。
+[人物、地点与原句](plan/pinix-reading-world-plan-20261224.md#reading-paths)　P25 至 P27 已接入。导入 TXT，点「世界 → 地点」查人、行程和方位。名字有歧义时可读原句，整理世界暂停使用重名名片。只读书时不加载整理请求代码。重开正文时底栏与停读位置一起出现。[哪些话能画成行程](plan/pinix-reading-world-eval-20261226.md#journey-verbs)
 
 [模拟手机](http://127.0.0.1:5182/phone.html#/)　[样书《替补》](http://127.0.0.1:5184/%E6%9B%BF%E8%A1%A5.txt)　[六页实屏与数据](http://127.0.0.1:5184/pinix-paths-20261228.pdf)　[Android 调试包](http://127.0.0.1:5184/pinix-paths-20261228-debug.apk)
 

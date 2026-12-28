@@ -4,8 +4,9 @@
 
 [人物、地点与原句](plan/pinix-reading-world-plan-20261224.md#reading-paths)　P25 至 P27 已接入。导入 TXT，点「世界 → 地点」查人、行程和方位。名字有歧义时可读原句，整理世界暂停使用重名名片。只读书时不加载整理请求代码。
 
+- [行程核对](plan/pinix-reading-world-eval-20261226.md#journey-verbs)　「拟从」和「称从」不再产生假人名与路线，遇到「刚」可能属于姓名时结合已读上下文判断。重开书时，进度等正文定位后再显示。
 - [《替补》实测](plan/pinix-reading-world-eval-20261226.md#flash-double)　两款 Flash 首次合计命中 6/12，同稿复测 12/12。本轮 8 次调用共 19,154 token。33 万字长稿只在本机查找。
-- 关闭缓存后重开同一本 TXT，脚本 345,613 → 286,070 B，请求 12 → 16 次。Web 总脚本 1,431,846 B，Android USB 1,439,889 B。见[逐步测量](plan/pinix-reading-world-plan-20261224.md#reading-paths)。
+- 关闭缓存后重开同一本 TXT，脚本 345,613 → 286,676 B，请求 12 → 16 次。Web 总脚本 1,432,784 B，Android USB 1,440,827 B。见[逐步测量](plan/pinix-reading-world-plan-20261224.md#reading-paths)。
 - `npm run verify:full` 通过，20 个测试文件共 200 项。308 个移动模块边界检查与 39 个隔离联调场景通过。Android USB 调试包签名及 117 项资源比对通过。断网 Android 16 模拟器覆盖安装并强停重开，保留进度、书签和速记。
 
 ## 2026-12-28 · 本机书与写作

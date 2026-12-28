@@ -1,7 +1,7 @@
 import { projectWorld } from './worldRecords.js'
 import { locationOf, placeIndex } from './readingAtlas.js'
 import { pieces, matches, suggest, sections } from './readingPositions.js'
-import { visibleClues } from './readingClues.js'
+import { splitActor, visibleClues } from './readingClues.js'
 import { repeatedNames } from './readingNames.js'
 import { atOffset } from './textIndex.js'
 import { readThrough } from './deviceBooks.js'
@@ -96,7 +96,14 @@ export async function bookWorld(text, book, end, term, signal, compare, state) {
   const marks = []
   const found = compare ? [] : await suggest(text, spans, signal, lines, marks)
   const directions = lines.filter((l) => l.kind === 'place')
-  const routes = lines.filter((l) => l.kind === 'route')
+  const routes = lines.flatMap((line) => {
+    if (line.kind !== 'route') return []
+    if (!splitActor.test(line.person)) return [line]
+    const known = [line.person, line.person.slice(0, -1)].filter((name) =>
+      (choices.get(name) || found.find((o) => o.name === name))?.kind === 'person',
+    )
+    return known.length === 1 ? [{ ...line, person: known[0] }] : []
+  })
   const rules = lines.filter((l) =>
     l.kind === 'rule' && !hidden.some((h) => l.quote.includes(h.name)) &&
     ![...world.removed, ...world.records].some((r) =>

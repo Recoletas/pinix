@@ -4,7 +4,7 @@
 
 ## 当前基线
 
-- **2026-12-28 · 移动仓 `feat/reading-world-delta` · 组合验证**　[人物、地点与原句](plan/pinix-reading-world-plan-20261224.md#reading-paths)　P25 至 P27 已接入。导入 TXT，点「世界 → 地点」查人、行程和方位。名字有歧义时可读原句，整理世界暂停使用重名名片。只读书时不加载整理请求代码。
+- **2026-12-28 · 移动仓 `feat/reading-world-delta` · 组合验证**　[人物、地点与原句](plan/pinix-reading-world-plan-20261224.md#reading-paths)　P25 至 P27 已接入。导入 TXT，点「世界 → 地点」查人、行程和方位。名字有歧义时可读原句，整理世界暂停使用重名名片。只读书时不加载整理请求代码。重开书时底栏等正文定位后再显示进度。[行程核对](plan/pinix-reading-world-eval-20261226.md#journey-verbs)记录了仍未认出的四种写法。
 
   [模拟手机](http://127.0.0.1:5182/phone.html#/)　[样书《替补》](http://127.0.0.1:5184/%E6%9B%BF%E8%A1%A5.txt)　[六页实屏与数据](http://127.0.0.1:5184/pinix-paths-20261228.pdf)　[Android 调试包](http://127.0.0.1:5184/pinix-paths-20261228-debug.apk)
 
@@ -145,7 +145,7 @@
 
 ## 下一步领取
 
-- [长篇复测](plan/pinix-reading-world-eval-20261226.md#flash-double)　下一步用独立的多题材样本人工标注人物与行程，再量误认和漏认。实体机核对弱网重开、中文输入与后台恢复。首次试读时观察读者能否区分「同段提及」和「行程」，并找到原句。 Web 脚本距总量上限余 18,154 B，Android USB 余 10,111 B。
+- [长篇复测](plan/pinix-reading-world-eval-20261226.md#flash-double)　下一步用独立的多题材样本人工标注人物与行程，再量误认和漏认。实体机核对弱网重开、中文输入与后台恢复。首次试读时观察读者能否区分「同段提及」和「行程」，并找到原句。 Web 脚本距总量上限余 17,216 B，Android USB 余 9,173 B。
 
 - [读者试用](plan/pinix-reading-world-plan-20261224.md)　分别观察是否找到下一篇、是否能回原处、推荐原因是否可信，以及读者愿意留下哪些生成结果。
 - [世界与画页](PLAN.md#comic-world)　试读画页已支持按格进入原文、看地点及返回。下一批补按话发布和跨端编辑。

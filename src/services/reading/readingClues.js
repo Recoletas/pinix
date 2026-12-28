@@ -21,9 +21,9 @@ const spokenName = /(?<=问|喊|叫住|告诉|望向|看着)(\p{Script=Han}{2,3}
 const place =
   /(?<=^|[，。！？；：“”\s]|推开|经过|走上|去了|进入|穿过|到|向|在|从|沿着|离开|回|回了|住进|去|[那这][座家间条栋]|了)((?:(?![把在的来到去向回和从是过进沿走开了拍您他她我你])\p{Script=Han}){1,5}?(?:市场|广场|车站|大道|公馆|码头|渡口|大厦|学院|书院|学校|旅馆|酒店|客栈|大街|公园|医院|教堂|剧院|书店|山门|城门|台|邮局|公寓|灯塔|车行|港|城|村|镇|路|街|宫|巷|桥|河|岛|楼|山|寺|站))(?=$|[，。！？：；、“”\s的里上下内外边前旁后口见有等时去来住发生开通站停遇找出])/gu
 const common =
-  /^(?:他们|她们|我们|你们|自己|来人|这人|众人|别人|大家|有人|男人|女人|孩子|老人|少年|少女|两人|对方|父亲|母亲|老板|客人|此时|现在|终于|突然|然后|只是|可惜|没有|原来|今天|昨天|明天|刚才|一直|转身|抬头|回头|低声|轻声|小声|大声|摇头|点头|一句|声音|门外|大门|出门|开门|房门|身后|眼前|这里|那里|还是|已经|一边|什么|怎么|为什么|仿佛|谁也|所有人|最后|于是|却又|直到|这样|这个|那个|果然|似乎|好像|其实|不过|可是|但是|隔街|铁门|马路|司机|麻烦|大伙|大家伙|头一个|铺面|前天|隔壁|邻居|后来|您好|开车|转头|房间|一会儿|以前)$|^[他她它我你这那一有把被从到向在等又先别正也再和了是]|[了是着过地得还都却也又才就只便没能要想会可该已不吗呢的很]$/u
+  /^(?:他们|她们|我们|你们|自己|来人|这人|众人|别人|大家|有人|男人|女人|孩子|老人|少年|少女|两人|对方|父亲|母亲|老板|客人|此时|现在|终于|突然|然后|只是|可惜|没有|原来|今天|昨天|明天|刚才|一直|转身|抬头|回头|低声|轻声|小声|大声|摇头|点头|一句|声音|门外|大门|出门|开门|房门|身后|眼前|这里|那里|还是|已经|一边|什么|怎么|为什么|仿佛|谁也|所有人|最后|于是|却又|直到|这样|这个|那个|果然|似乎|好像|其实|不过|可是|但是|隔街|铁门|马路|马车|马队|白马|车队|江水|司机|麻烦|大伙|大家伙|头一个|铺面|前天|隔壁|邻居|后来|您好|开车|转头|房间|一会儿|以前)$|^[他她它我你这那一有把被从到向在等又先别正也再和了是]|[了是着过地得还都却也又才就只便没能要想会可该已不吗呢的很]$/u
 const family =
-  /^[王李张刘陈杨黄赵周吴徐孙胡朱高林何郭马罗梁宋郑谢韩唐冯于董萧程曹袁邓许傅沈曾彭吕苏卢蒋蔡贾丁魏薛叶方江杜戴夏钟田任姜范崔陆汪金石谭廖邹熊孟秦路白顾侯邵龙段雷史陶黎贺孔毛温莫严常文安乔易阮穆楚柳霍燕裴余齐季舒贺葛]/u
+  /^[王李张刘陈杨黄赵周吴徐孙胡朱高林何郭马罗梁宋郑谢韩唐冯于董萧程曹袁邓许傅沈曾彭吕苏卢蒋蔡贾丁魏薛叶方江杜戴夏钟田任姜范崔陆汪金石谭廖邹熊孟秦路白顾侯邵龙段雷史陶黎贺孔毛温莫严常文安乔易阮穆楚柳霍燕裴余齐季舒贺葛卫]/u
 
 const namesWithMarker = [
   [/·/u, translated],
@@ -85,8 +85,12 @@ export function candidates(line, add) {
     if (re === address && !/[“「『]/u.test(line)) continue
     if (re === honorific && !/[生姐士授官傅太叔伯妹兄长爵]/u.test(line)) continue
     for (const hit of line.matchAll(re)) {
-      const base = hit[1],
-        word = base.length === 1 || /^[公侯伯子男]爵$/u.test(hit[2]) ? hit[0] : base
+      let base = hit[1]
+      if (re === actor && /^(?:从|走出)/u.test(line.slice(hit.index + base.length, hit.index + base.length + 2))) {
+        base = travelSubject(base)
+        if (!base || splitActor.test(base)) continue
+      }
+      const word = base.length === 1 || /^[公侯伯子男]爵$/u.test(hit[2]) ? hit[0] : base
       if (
         word.length < 2 ||
         common.test(word) ||
@@ -134,6 +138,16 @@ export function visibleClues(book, end, owner) {
   return choices
 }
 
+// In "叶君刚从…" the last character could be a name or an adverb.
+// Another occurrence in the visible text must decide between the two.
+export const splitActor = /^..[刚正]$/u
+const speechOrIntent =
+  /[我他她你说看见跟与把想将和等]|(?:[欲拟或若应要会能须得让请叫称]|大约|似乎|本来|以为|认为|原本|梦到|打算|计划|准备|明天|听闻|据传|据称|差点|险些|做梦)$/u
+export function travelSubject(lead) {
+  const name = lead.replace(/(?<=..)(?:刚刚|刚好|已经|早已|已|独自|连夜|昨[晚日]|[连急慌匆赶]?忙)$/u, '')
+  if (!common.test(name) && !speechOrIntent.test(name)) return name
+}
+
 export function namedActor(name) {
-  return name.length <= 3 && family.test(name) && !common.test(name) && !/[说看等见把和与将跟正想]/u.test(name)
+  return name.length <= 3 && !splitActor.test(name) && family.test(name)
 }

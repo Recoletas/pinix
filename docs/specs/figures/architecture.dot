@@ -1,0 +1,12 @@
+digraph G {
+ graph [ranksep=.32, nodesep=.2, bgcolor="white", margin=0, pad=0.06, splines=ortho]
+ node [shape=box,fontname="Microsoft YaHei",color="#6D7378",fontsize=14,penwidth=.85,margin="0.15,0.10"]
+ edge [arrowsize=.67,color="#555C64", penwidth=1]
+ shell [width=7.1,style=filled, fillcolor="#EDEFF0",label="应用外壳   /   shell     ·     路由、身份、页面恢复与公共控件"]
+ ui [shape=plain,label=<<table border="0" cellborder="1" cellspacing="0" cellpadding="8"><tr><td width="128">阅读<br/>reading</td><td width="128">世界<br/>world</td><td width="128">写作<br/>studio</td><td width="128">互动<br/>social</td></tr></table>>]
+ logic [width=7.1,label="应用服务   /   services\n书稿保存与备份   ·   已读范围与原句   ·   模型请求与结果核对"]
+ base [shape=plain,label=<<table border="0" cellborder="1" cellspacing="0" cellpadding="10"><tr><td width="256">共享领域逻辑 · @pinax/core<br/>章节、世界书、工具协议与画格</td><td width="256">平台适配 · platform<br/>设备存储、原生文件与网络</td></tr></table>>]
+ end [shape=plain,label=<<table border="0" cellborder="1" cellspacing="0" cellpadding="8"><tr><td width="176">设备<br/>本机库与私有文件</td><td width="174">社区服务<br/>Express 与 PostgreSQL</td><td width="162">个人连接<br/>模型供应商</td></tr></table>>]
+ shell->ui->logic->base
+ base->end
+}

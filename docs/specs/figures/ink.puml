@@ -1,0 +1,20 @@
+skinparam defaultFontName Microsoft YaHei
+skinparam defaultFontSize 15
+skinparam dpi 225
+skinparam monochrome true
+skinparam shadowing false
+skinparam roundCorner 3
+skinparam backgroundColor white
+skinparam arrowColor #454545
+skinparam arrowFontSize 13
+skinparam arrowThickness 1.1
+skinparam classAttributeIconSize 0
+skinparam classBackgroundColor white
+skinparam classHeaderBackgroundColor #ECECEC
+skinparam participantBackgroundColor #F0F0F0
+skinparam sequenceLifeLineBorderColor #AAAAAA
+skinparam usecaseBackgroundColor white
+skinparam actorStyle awesome
+skinparam rectangleBackgroundColor white
+skinparam nodesep 32
+skinparam ranksep 38

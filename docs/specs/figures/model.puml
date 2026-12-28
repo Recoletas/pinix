@@ -1,0 +1,239 @@
+
+@startuml save
+!include ink.puml
+hide footbox
+participant "章节编辑器" as E
+participant "保存队列" as Q
+participant "私稿事务" as L
+database "IndexedDB" as I
+participant "原生文件" as N
+E -> Q : ① 输入确认，内容入队
+Q -> L : ② 取快照与原修订号
+L -> I : 按键重读
+alt 项已删除或版本冲突
+ L --> Q : 拒绝覆盖
+ Q --> E : 保留输入，可另存
+else 版本一致
+ L -> I : ③ 写内容与摘要
+ I --> L : 事务提交
+ opt Android
+  L -> N : ④ 写入本次变动项
+  N --> L : 回执或失败
+ end
+ L --> Q : ⑤ 返回新版本或已提交状态
+ Q --> E : 刷新保存状态
+end
+@enduml
+
+@startuml assistant
+!include ink.puml
+hide footbox
+actor 作者 as A
+participant "原位助手" as H
+participant "模型连接" as M
+participant "本机查书" as T
+participant "编辑器" as E
+A -> H : 选段、提问并授权
+H -> M : 片段与可用工具
+opt 模型请求查阅本书
+ M --> H : 查询词与工具名
+ H -> T : 校验权限和范围
+ T --> H : 引文编号、原句与位置
+ H -> M : 允许发送的引文
+end
+M --> H : 答复或改稿建议
+H --> A : 查看来源与差异
+opt 作者选择采用
+ A -> H : 选定改动
+ H -> E : 核对目标和版本
+ E --> A : 写入或提示重新核对
+end
+@enduml
+
+@startuml state
+!include ink.puml
+hide empty description
+state "可编辑" as Ready
+state "输入中" as Typing
+state "等待提交" as Queue
+state "提交中" as Saving
+state "需要处理" as Fail
+[*] --> Ready : 加载完成
+Ready --> Typing : 修改正文
+Typing --> Queue : 确认输入
+Queue --> Saving : 定时或离开页面
+Saving --> Ready : 最新版本已保存
+Saving --> Queue : 仍有新输入
+Saving --> Fail : 冲突或存储失败
+Fail --> Queue : 核对后重试
+Fail --> Ready : 保留副本并重新打开
+@enduml
+
+@startuml er
+!include ink.puml
+hide circle
+hide empty methods
+entity readers {
+ * id <<PK>>
+ --
+ name
+ preferences
+}
+entity works {
+ * id <<PK>>
+ --
+ owner <<FK>>
+ world_id <<FK>>
+ current_version
+}
+entity editions {
+ * id <<PK>>
+ --
+ work_id <<FK>>
+ base_snapshot_id
+ parent_snapshot_id
+ payload
+}
+entity passages {
+ * edition <<PK, FK>>
+ * chapter <<PK>>
+ --
+ body
+}
+entity progress {
+ * viewer <<PK>>
+ * edition <<PK>>
+ * chapter <<PK>>
+ --
+ viewed_at
+}
+entity comments {
+ * id <<PK>>
+ --
+ owner <<FK>>
+ edition, chapter
+ paragraph, reply
+ spoiler_at
+}
+entity reading_positions {
+ * viewer <<PK>>
+ * work_id <<PK, FK>>
+ --
+ edition, chapter
+ paragraph, ratio
+}
+readers ||-right-o{ works
+works ||-right-|{ editions
+editions ||-down-o{ passages
+passages ||-down-o{ progress
+passages ||-left-o{ comments
+passages ||-down-o{ reading_positions
+readers ||-down-o{ comments
+works ||-down-o{ reading_positions
+@enduml
+
+@startuml manuscript
+!include ink.puml
+hide circle
+hide empty methods
+class "作品" as B {
+ id
+ chapterIds
+ worldbookId
+ revision
+}
+class "章节" as C {
+ id
+ content
+ editorDocument
+ revision
+}
+class "世界书" as W {
+ id
+ revision
+}
+class "设定条目" as E {
+ id
+ metadata.pinixNote
+}
+class "速记" as N {
+ id
+ ideaBookId
+ readingOrigin
+}
+class "段落" as P {
+ nodeId
+ sceneId
+}
+B "1" *-right- "0..*" C : 章序
+B "1" -down- "0..1" W : 绑定
+W "1" *-down- "0..*" E
+C "1" *-down- "0..*" P
+C ..> N : 插入来源
+E .right.> N : 收入设定
+@enduml
+
+@startuml usecases
+!include ink.puml
+skinparam nodesep 18
+skinparam ranksep 64
+left to right direction
+actor 作者 as A
+actor 读者 as R
+rectangle "Pinix  /  移动端" {
+ (01–03　编写分章书稿) as e
+ (04–05　维护设定资料) as s
+ (06–08　核对并采用建议) as a
+ (09　迁移作品) as z
+ (14　制作画页) as i
+ (15　发布作品) as p
+ (16　与电脑交接私稿) as d
+ (10　导入并接读私书) as b
+ (11　追溯人物与行程) as t
+ (12　核对整理建议) as q
+ (13　追更与讨论) as c
+}
+A -- e
+A -- s
+A -- a
+A -- z
+A -- i
+A -- p
+A -- d
+b -- R
+t -- R
+q -- R
+c -- R
+e -[hidden]-> b
+s -[hidden]-> t
+a -[hidden]-> q
+z -[hidden]-> c
+@enduml
+@startuml deploy
+!include ink.puml
+skinparam linetype ortho
+skinparam nodesep 54
+skinparam ranksep 52
+node "Android 手机" as Phone {
+ [WebView] as Web
+ [Capacitor] as Native
+ database "IndexedDB" as Data
+ folder "私有文件" as FS
+ Web -right-> Native
+ Web -down-> Data
+ Native -down-> FS
+}
+node "社区服务" as Server {
+ [Express] as API
+ database "PostgreSQL" as DB
+ folder "私稿暂存" as Box
+ API -down-> DB
+ API -down-> Box
+}
+cloud "模型服务" as Model
+node "桌面端" as Desk
+Phone -down-> Server
+Phone -right-> Model
+Server -right-> Model
+Desk -left-> Server
+@enduml

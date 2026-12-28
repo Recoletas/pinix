@@ -5,6 +5,7 @@ import { VitePWA } from 'vite-plugin-pwa'
 import { resolve } from 'path'
 import { readFileSync } from 'node:fs'
 import { resolveBuildInfo } from './scripts/lib/resolve-build-info.mjs'
+import { sharePageText } from './scripts/lib/share-page-text.mjs'
 
 // 仅 dev server 代理读取，不进入前端构建；多工作树各自指向本树后端，默认连接 Pinix 5182。
 function resolveDevBackendOrigin(raw) {
@@ -34,6 +35,7 @@ export default defineConfig(({ mode, command }) => ({
   },
   cacheDir: mode === 'authoring-smoke' ? 'node_modules/.vite-authoring' : 'node_modules/.vite',
   plugins: [
+    (mode === 'production' || mode === 'mobile') && sharePageText(),
     // Small mobile templates cost more as separate hoisted nodes. Keep Vue's
     // patch flags and handler cache, and leave the desktop/probe builds alone.
     vue(mode === 'production' || mode === 'mobile'
@@ -127,11 +129,21 @@ export default defineConfig(({ mode, command }) => ({
     ...((mode === 'production' || mode === 'mobile') && { minify: 'terser', terserOptions: { maxWorkers: 3, ecma: 2020, module: true, compress: { passes: 3 } } }),
     // The mobile reader already uses matchAll and optional chaining in its runtime.
     target: mode === 'authoring-smoke' ? 'modules' : 'es2020',
-    // The WebView reads local assets. Load one stylesheet from the APK so
-    // opening a sheet needs no extra CSS bridge request or preload table.
+    // The APK loads its stylesheet locally. The PWA pre-caches route modules
+    // already. Keep the HTML preload graph and async CSS, without repeating
+    // a dependency table for every lazy page and sheet.
     ...(mode === 'mobile' && { modulePreload: false, cssCodeSplit: false }),
+    ...(mode === 'production' && {
+      modulePreload: {
+        resolveDependencies: (_, deps, { hostType }) =>
+          hostType === 'html' ? deps : deps.filter((file) => file.endsWith('.css')),
+      },
+    }),
     outDir: mode === 'ime-probe' ? 'out/ime-probe/public' : mode === 'mobile' ? nativeConfig.webDir : 'dist',
     rollupOptions: {
+      // The app calls plugins through their imported proxy only. Skip
+      // unused built-ins (HTTP, cookies) and their browser implementations.
+      ...(mode === 'mobile' && { treeshake: { manualPureFunctions: ['registerPlugin'] } }),
       // Capacitor plugin registration has no consumer in the standalone PWA.
       ...(mode === 'production' && {
         input: ['index.html', 'phone.html'],
@@ -140,12 +152,13 @@ export default defineConfig(({ mode, command }) => ({
       output: {
         // Combine small helpers without pulling the editor, atlas or story composer into the reader.
         ...((mode === 'production' || mode === 'mobile') && {
-          experimentalMinChunkSize: 10000,
+          experimentalMinChunkSize: 15000,
           // Vite preloads the web route graph. Do not repeat transitive imports
           // in every async entry. Feature names stay in the build manifest.
           hoistTransitiveImports: false,
           generatedCode: 'es2015',
           chunkFileNames: 'assets/[hash].js',
+          assetFileNames: 'assets/[hash][extname]',
         }),
         manualChunks: {
           // Vue 核心

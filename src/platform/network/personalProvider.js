@@ -1,9 +1,9 @@
 import { normalizeRequestModelConfig } from '@pinax/core/agent/requestModelConfig'
-import { isNativePlatform } from '../runtime.js'
+import { native, deviceSecrets } from '../runtime.js'
 
 export const messagesApi = 'anthropic-messages'
 export const chatApi = 'openai-completions'
-export const browserKeys = !isNativePlatform()
+export const browserKeys = !native
 const keys = new Map()
 
 // Keep provider paths (including a gateway prefix). Only strip a known endpoint.
@@ -75,7 +75,7 @@ export async function readKey(scope, provider) {
       throw Error('无法读取已保存的密钥，请重新填写或忘记密钥。')
     }
   }
-  const { SecureStorage } = await import('@aparajita/capacitor-secure-storage')
+  const SecureStorage = await deviceSecrets()
   return SecureStorage.getItem(id)
 }
 export async function changeKey(scope, previous, next, secret, publish) {
@@ -102,7 +102,7 @@ export async function changeKey(scope, previous, next, secret, publish) {
     if (secret && !next.remember) keys.set(after, { secret, authorization: next.authorization })
     return
   }
-  const { SecureStorage } = await import('@aparajita/capacitor-secure-storage')
+  const SecureStorage = await deviceSecrets()
   const old = before && (await SecureStorage.getItem(before))
   if (secret) await SecureStorage.setItem(after, secret)
   try {

@@ -57,6 +57,14 @@ export function manuscriptParagraphs(document) {
   })
 }
 
+// Positions from an earlier revision cannot disambiguate repeated text.
+export function uniqueExcerpt({ content, revision }, excerpt) {
+  if (!excerpt) return
+  const start = content.indexOf(excerpt)
+  if (start >= 0 && start === content.lastIndexOf(excerpt))
+    return { start, end: start + excerpt.length, revision }
+}
+
 // F's TXT layout keeps ideographic indentation outside the editable paragraph.
 function keepIndentation(document) {
   for (const { node } of getWritingDocumentNodes(document)) {

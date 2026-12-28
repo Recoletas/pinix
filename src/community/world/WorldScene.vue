@@ -111,19 +111,20 @@ onBeforeUnmount(() => {
     Object.assign(props.memory, state(), { path: path.value.filter((step) => !step.lookup).slice(-8) })
   }
 })
-function save(replace) {
-  if (!replace)
+function save(replace, frame) {
+  if (!replace || frame)
     path.value.push({
       ...state(),
+      frame,
       lookup: lookup.value,
       top: props.embedded ? scroller()?.scrollTop : window.scrollY,
     })
   lookup.value = false
 }
-function pick(id) {
+function pick(id, frame) {
   const item = byId(id)
   if (!item) return
-  save(current.value === '此刻' && entry.value && !lookup.value)
+  save(current.value === '此刻' && entry.value && !lookup.value, frame)
   selection.value = id
   tab.value = '此刻'
   if (item.kind === 'place') placeId.value = id
@@ -147,15 +148,19 @@ function showGraph(id) {
   tab.value = '关系'
   top()
 }
-function showMap(id) {
+function showMap(id, frame) {
   if (!mapped.value && !props.embedded) return
-  save(showingMap.value)
+  save(showingMap.value, frame)
   tab.value = mapped.value ? '地图' : '地点'
   if (id) {
     placeId.value = id
     nextTick(() => atlas.value?.locate(id))
   }
   top()
+}
+function fromFrame(item, frame) {
+  if (mapped.value && item.kind === 'place' && Number.isFinite(item.x)) showMap(item.id, frame)
+  else pick(item.id, frame)
 }
 function gallery(id = '') {
   save(current.value === '图册')
@@ -206,6 +211,7 @@ function back() {
   placeId.value = previous?.place || placeId.value
   lookup.value = !!previous?.lookup
   top(previous?.top)
+  if (previous?.frame) nextTick(() => strips.value?.open(null, previous.frame))
   return true
 }
 defineExpose({
@@ -356,7 +362,8 @@ defineExpose({
       @pick="pick"
       @origin="origin"
     />
-    <WorldComic v-if="comic" ref="strips" :comic="comic" @origin="origin" />
+    <WorldComic v-if="comic" ref="strips" :comic="comic" :archive="archive" :memory="memory"
+      :embedded="embedded" @origin="origin" @pick="fromFrame" />
   </section>
 </template>
 <style scoped>

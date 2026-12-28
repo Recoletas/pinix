@@ -1,5 +1,16 @@
 # Pinax 复用台账
 
+## 读书、改稿与画格 · 2026-12-28
+
+| 来源 | 在 Pinix 中的职责 |
+| --- | --- |
+| Pinax `f2ddd2ee5af1` 的 `src/services/world-map/manuscriptAtlas.js`、`atlasDiscovery.js`、`atlasLayout.js` | 参考方位句两种语序及八向坐标。`readingAtlas` 只读已读区间，保留原句来源，不装载桌面地图生成器。 |
+| `readingPositions`、`worldRecords`、`world/public/Atlas.vue`、`@panzoom/panzoom` | 复用分块、可见记录和触控地图，阅读侧只提供地标及有据方位。 |
+| `worldDelta`、`worldEvidence`、`providerTurn` | 整段与分节共用同一协议和原文校验。两种模式均通过原有个人连接发送。 |
+| `diff`、`validateAssistantChanges`、`useManuscriptTrial` | 按原有字符差异分组，合并勾选结果后再次核对原稿，使用原有的一步撤销。 |
+| `noteOrigins`、`comicDrafts`、`ComicStrips`、`worldView` | 速记与画格共用唯一原句定位。公开画格沿用当版段落和可见对象。 |
+| `readingPicks`、`storyIdeas`、Vue 编译器、Rollup | 选书与换开头沿用偏好数据。构建通过编译器共享页内常量。依赖和包体上限保持不变。 |
+
 ## 移动分域与世界 · 2026-12-27
 
 | 来源 | 复用方式 |

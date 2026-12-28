@@ -1,6 +1,13 @@
 import { computed, onBeforeUnmount, ref, shallowRef } from 'vue'
 import { library, chapterKey } from '../../../services/writing/privateLibrary'
-import { comicPosition, draftPage, writePage, checkPassage } from '../../../services/writing/comicDrafts'
+import {
+  comicPosition,
+  draftPage,
+  writePage,
+  panelPassage,
+  passageLink,
+} from '../../../services/writing/comicDrafts'
+import { layoutOf } from '../../../services/writing/chapterPictures'
 
 export function useComicPage(bookId) {
   const row = ref()
@@ -9,6 +16,7 @@ export function useComicPage(bookId) {
   const error = ref('')
   const writing = ref(false)
   const stale = shallowRef([])
+  const moved = shallowRef([])
   const pending = ref(false)
   let changed = 0,
     saved = 0,
@@ -55,6 +63,7 @@ export function useComicPage(bookId) {
   function start(args) {
     row.value = draftPage(bookId, args)
     stale.value = []
+    moved.value = []
     row.value.value.revision = null
     error.value = ''
     return dirty()
@@ -62,17 +71,36 @@ export function useComicPage(bookId) {
   async function open(head, panelId) {
     const item = await library.read(head.key)
     if (item.bookId !== bookId || item.kind !== 'comic') throw Error('此画页不在当前作品内。')
-    stale.value = await library.snapshot(async (tx) => {
-      const issues = []
+    const positions = await library.snapshot(async (tx) => {
+      const issues = [],
+        shifts = []
       for (const l of item.value.links.filter((l) => l.refType === 'chapter')) {
         const chapter = await tx.read(chapterKey(bookId, l.refId))
-        if (!chapter?.value || !checkPassage(chapter, l)) issues.push(l.panelId)
+        const match = panelPassage(chapter, l)
+        if (!match) issues.push(l.panelId)
+        else if (l.start !== match.start) shifts.push(l.panelId)
       }
-      return issues
+      return { issues, shifts }
     })
+    stale.value = positions.issues
+    moved.value = positions.shifts
     row.value = item
     error.value = ''
     select(comicPosition(item, panelId))
+  }
+  async function source(link, jump) {
+    if (!(await flush())) return
+    const chapter = await library.read(chapterKey(bookId, link.refId))
+    const match = panelPassage(chapter, link)
+    if (!match) {
+      stale.value = [...stale.value, link.panelId]
+      throw Error('原句有改动或有多处相同文字，请重新关联。')
+    }
+    if (jump) return jump({ chapter, match })
+    const { ranges, selected } = layoutOf(chapter.value, { start: match.start, end: match.start })
+    Object.assign(link, passageLink(chapter, { ...match, nodeId: ranges[selected]?.nodeId }))
+    moved.value = moved.value.filter((id) => id !== link.panelId)
+    await dirty()
   }
   function visibility() {
     if (document.hidden) void flush()
@@ -84,5 +112,20 @@ export function useComicPage(bookId) {
     document.removeEventListener('visibilitychange', visibility)
     window.removeEventListener('pagehide', flush)
   })
-  return { row, page, current, stale, writing, pending, error, select, start, open, dirty, flush }
+  return {
+    row,
+    page,
+    current,
+    stale,
+    moved,
+    source,
+    writing,
+    pending,
+    error,
+    select,
+    start,
+    open,
+    dirty,
+    flush,
+  }
 }

@@ -16,6 +16,16 @@
 
 `npm run architecture:build-size` 按 Vite 清单递归统计入口静态脚本，再统计整个 `assets` 的 JavaScript。入口上限为 240,000 字节，总上限为 1,450,000 字节。`--mobile` 对 Android 的 `out/mobile` 执行相同检查。PWA 离线预缓存包含异步脚本，首次渲染执行量与离线下载量分别看待。
 
+### 入口、按需加载与原生存储
+
+`vite.config.js` 用清单保留 HTML 预载和按需页面的样式。`share-page-text.mjs` 在 Rollup 输出阶段按模块合并重复字符串，沿用 `vue/compiler-sfc` 的语法树遍历和位置编辑。`platform/runtime.js` 只向原生包提供安全存储入口，`personalProvider` 与 `communitySession` 仍分别管理个人连接和社区会话。浏览器凭证沿用原来的本机选项。离线应用缓存和 Android 私有文件分属原有平台实现。
+
+### 读到的位置与地点
+
+`readingPositions.pieces` 只交出已读区间。`readingClues` 在已有缓存页中保存方向、规则原句与偏移。遇到缺口便清空前文。`bookWorld` 结合读者隐藏、别名、确认及删除记录投影 `placeIndex` 与 `readingScenes`。`ReadingMap` 沿用世界页 `Atlas` 的触摸、缩放和标记选择。无方位时 `PlaceChapters` 按本机轨迹计数。这些投影随阅读位置重算，不写正式世界档案。
+
+`studyPlan` 先扣掉已经处理的区间。手动选节只在已有预览内切分，重新估算并核对发送原文。随读只接收已经连续读完的这一章。已手工读到某一页时，按最近一次完整整理的终点确认新增范围。跳过的片段和长章余文留在手动入口。`reserve` 和 `settle` 继续由书籍事务记录实际请求和回执。
+
 ## 稿件内助手
 
 写作首页从私稿库读取上次的光标位置。编辑器和底栏共用同一选区，打开模型、引用或完整讨论时保留输入。助手建议经 Core 的 `validateAssistantChanges`、`trialRevision` 和原稿编辑事务采纳。普通问答没有写权限。

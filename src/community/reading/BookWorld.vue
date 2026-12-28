@@ -2,6 +2,7 @@
 import { computed, defineAsyncComponent, nextTick, ref, shallowRef, watch } from 'vue'
 import { showConfirmDialog } from 'vant'
 import { bookWorld } from '../../services/reading/bookWorld'
+import { readingScenes } from '../../services/reading/readingScenes'
 import { readNotes, visibleNotes } from '../../services/reading/studyEvidence'
 import { decideChange } from '../../services/reading/worldRecords'
 import WorldChanges from './WorldChanges.vue'
@@ -11,6 +12,8 @@ import { graphView } from '../world/public/worldView'
 import Sheet from '../shell/ui/Sheet.vue'
 import InkIcon from '../shell/ui/InkIcon.vue'
 import ClueTrail from './ClueTrail.vue'
+import ReadingMap from './ReadingMap.vue'
+import ReadingScenes from './ReadingScenes.vue'
 import SourceLines from './public/SourceLines.vue'
 import RelationGraph from '../world/public/LazyRelationGraph'
 const StudyPanel = defineAsyncComponent(() => import('./StudyPanel.vue'))
@@ -42,7 +45,16 @@ const issue = ref('')
 const loading = ref(false)
 const saving = ref(false)
 const batch = ref('')
+const last = computed(() => {
+  const receipt = props.study.state?.receipts.at(-1)
+  if (receipt?.end === through.value && receipt.remaining && receipt.changes != null) return receipt
+  return null
+})
+const pane = ref('线索')
+const scenes = computed(() => data.value && readingScenes(data.value))
+const mode = computed(() => !term.value && scenes.value?.modes.includes(pane.value) ? pane.value : '线索')
 function showBatch(id) {
+  pane.value = '线索'
   open()
   batch.value = id
 }
@@ -193,6 +205,7 @@ watch([section, term, through], () => {
 })
 function rewind(end) {
   through.value = end
+  batch.value = ''
   open()
 }
 function showSource(hit) {
@@ -322,6 +335,7 @@ async function decide(kind, as = '', name = term.value) {
           :through="through"
           :focus="term"
           :ask="section === '问书'"
+          :earlier="!!last?.earlier"
           @source="showSource"
           @updated="showBatch"
         />
@@ -383,13 +397,25 @@ async function decide(kind, as = '', name = term.value) {
               >
               <InkIcon name="caret-down" />
             </button>
-            <button v-if="data.spans.length && !peer" class="study-link" @click="page('问书')">
-              <InkIcon name="chat-text" />问书
-            </button>
+            <div v-if="data.spans.length && !peer" class="study-tools">
+              <button class="study-link" @click="page('问书')"><InkIcon name="chat-text" />问书</button>
+              <button v-if="!term" class="study-link" @click="page('整理世界')">
+                {{ study.busy ? '整理中…' : '整理世界' }}
+              </button>
+            </div>
           </div>
+          <nav v-if="!term && scenes.modes.length > 1" class="views" aria-label="本书世界">
+            <button v-for="name in scenes.modes" :key="name" :aria-pressed="mode === name" @click="pane = name">
+              {{ name }}
+            </button>
+          </nav>
           <p v-if="!peer && study.warning && batch" class="muted">{{ study.warning }}</p>
+          <button v-if="!term && mode === '线索' && last && !study.busy" class="more-lines" @click="page('整理世界')">
+            <small>上次有 {{ last.remaining.toLocaleString() }} 字符未选</small>
+            继续整理<InkIcon name="caret-right" />
+          </button>
           <WorldChanges
-            v-if="!peer"
+            v-if="!peer && mode === '线索'"
             ref="changes"
             :data="data"
             :batch="batch"
@@ -413,6 +439,8 @@ async function decide(kind, as = '', name = term.value) {
           </template>
           <template v-else-if="term">
             <p v-if="chosen?.as" class="muted">已并入「{{ chosen.as }}」</p>
+            <ReadingMap v-if="!options.pure && data.sites.has(selected?.id)" :key="term" :sites="data.sites"
+              :term="selected.id" @source="showSource" @pick="open" />
             <ClueTrail
               v-if="selected?.count"
               :key="term"
@@ -423,6 +451,8 @@ async function decide(kind, as = '', name = term.value) {
             />
             <p v-else class="quiet">已读片段里还没找到「{{ term }}」。</p>
           </template>
+          <ReadingScenes v-else-if="mode !== '线索'" :data="data" :scenes="scenes" :mode="mode"
+            @source="showSource" @pick="open" />
           <template v-else>
             <RelationGraph
               v-if="graphFirst"
@@ -445,12 +475,7 @@ async function decide(kind, as = '', name = term.value) {
               /></small>
               {{ excerpt.before }}{{ excerpt.word }}{{ excerpt.after }}
             </button>
-            <div v-if="data.spans.length" class="range-row">
-              <h3 class="subtitle">书中线索</h3>
-              <button class="study-link" @click="page('整理世界')">
-                {{ study.busy ? '整理中…' : '整理世界' }}<InkIcon name="caret-right" />
-              </button>
-            </div>
+            <h3 v-if="data.spans.length && scenes.modes.length === 1" class="subtitle">书中线索</h3>
             <button v-for="o in data.objects" :key="o.id" class="clue" @click="open(o.id)">
               <span>{{ roles[o.kind] }}</span
               ><strong
@@ -536,6 +561,23 @@ form .row + .row {
   width: 17px;
   height: 17px;
 }
+.more-lines { width: 100%; padding: 0; gap: 5px; font-size: 14px; }
+.more-lines small { flex: 1; text-align: left; color: var(--text-secondary); font-size: 13px; }
+.more-lines svg { width: 16px; }
+.study-tools, .views { display: flex; align-items: center; flex: none; gap: 16px; }
+.views {
+  gap: clamp(12px, 5vw, 24px);
+  border-bottom: 1px solid var(--hairline-soft);
+  margin-bottom: 10px;
+}
+.views button {
+  min-width: 44px;
+  padding: 0;
+  font: 560 16px/1.4 var(--font-interface);
+  color: var(--text-secondary);
+  border-bottom: 2px solid transparent;
+}
+.views button[aria-pressed=true] { color: var(--text-primary); font-weight: 680; border-color: currentColor; }
 .book-world .range {
   display: flex;
   min-width: 0;

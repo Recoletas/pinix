@@ -9,11 +9,11 @@ const hooks = {
     '沿河去找一间茶馆。船夫见了我手里的地图，却把船钱退了。',
     '修复古画时，画师认出了画中人昨天才在院里栽下的树。',
   ],
-  怪客上门: ['深夜来投宿的人，带着一把已经生锈的房门钥匙。', '打烊时，门外来了一个要赎回自己影子的人。'],
+  怪客上门: ['殡仪馆今天来了个退货的。他指着花圈上自己的名字，说字写错了。', '我把驱鬼的价目表挂上门，排在头一个的就是鬼。'],
   不可能的物证: ['那幅宋画拍了三千万。我在画里挤地铁。', '停电那晚，监控拍到了明天的失窃案。'],
   迟到的归还: [
-    '拆掉老车站那天，一件寄存了四十年的行李终于等到了主人。',
-    '婚礼前一晚，失物招领处打来电话，说找到了我小时候放走的风筝。',
+    '老车站要拆了，我去取爷爷寄存的行李。站长牵出来一头牛。',
+    '我八岁放丢的风筝，昨天落在了女儿的课桌上。背面多了一行字。',
   ],
   熟人间的默契: [
     '我妈的面馆开张，我雇了八个人去排队，我爸雇了二十个。妈只擀了两碗面。',
@@ -28,18 +28,20 @@ function subject(book) {
 // never incorporates reading history, a private excerpt or a person's name.
 export function storyIdeas(feed, prefs, now) {
   const sources = prefs.paused ? [] : tasteSources(feed, prefs, now)
-  const muted = new Set()
+  const muted = new Set(sources.filter((s) => s.weight < 0).map((s) => subject(s.source)).filter(Boolean))
   const topics = new Map(),
     strengths = new Map()
   for (const { source, styles, weight } of sources.sort((a, b) => b.weight - a.weight)) {
-    for (const cue of styles) strengths.set(cue, (strengths.get(cue) || 0) + weight)
     const topic = subject(source)
-    if (weight < 0) muted.add(topic)
-    else if (topic && !topics.has(topic)) topics.set(topic, source.title)
+    if (weight < 0 || muted.has(topic)) continue
+    for (const cue of styles) strengths.set(cue, (strengths.get(cue) || 0) + weight)
+    if (!topic) continue
+    const group = topics.get(topic) || { topic, title: source.title, weight: 0 }
+    group.weight += weight
+    topics.set(topic, group)
   }
   const choices = []
-  for (const [topic, title] of topics) {
-    if (muted.has(topic)) continue
+  for (const { topic, title } of [...topics.values()].sort((a, b) => b.weight - a.weight)) {
     const hasOpening = Object.hasOwn(hooks, topic)
     const pair = hasOpening
       ? hooks[topic]

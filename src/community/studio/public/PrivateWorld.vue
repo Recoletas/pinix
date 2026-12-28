@@ -177,17 +177,19 @@ function write() {
     })
   })
 }
+function jump({ chapter, match: { start, end, revision } }) {
+  return router.push({
+    path: locationFor(chapter),
+    state: { fromArchive: true, passage: { key: chapter.key, start, end, revision } },
+  })
+}
 function source() {
   run(async () => {
     const anchor = active.value.privateSource
     const ch = await library.read(keyFor('chapter', anchor.chapterId, props.bookId))
     const match = locatePassage(ch.value, anchor)
     if (!match) throw Error('原文已改动，无法准确定位。')
-    const { start, end, revision } = match
-    await router.push({
-      path: locationFor(ch),
-      state: { fromArchive: true, passage: { key: ch.key, start, end, revision } },
-    })
+    await jump({ chapter: ch, match })
   })
 }
 function pickMap() {
@@ -369,7 +371,7 @@ async function remove() {
       ><button @click="editor.back" aria-label="上一级"><InkIcon name="caret-left" /></button
     ></template>
     <p v-if="error" role="alert">{{ error }}</p>
-    <ComicDesk v-if="panel==='comic'" ref="editor" :book-id="bookId" :world="world" :entry="current" :photo="reference[0]" @exit="closePanel" @updated="updatePages"/>
+    <ComicDesk v-if="panel==='comic'" ref="editor" :book-id="bookId" :world="world" :entry="current" :photo="reference[0]" :jump="jump" @exit="closePanel" @updated="updatePages"/>
     <WorldEntryForm
       v-else-if="panel === 'edit'"
       :world="world"

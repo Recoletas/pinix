@@ -1,5 +1,5 @@
 <script setup>
-import { computed, nextTick, ref, shallowRef, watch } from 'vue'
+import { computed, nextTick, onMounted, ref, shallowRef, watch } from 'vue'
 import { useWorldCamera } from '../worldCamera'
 import InkIcon from '../../shell/ui/InkIcon.vue'
 import { imageUrl } from '../../shell/runtime/scope'
@@ -15,6 +15,7 @@ const props = defineProps({
   expanded: Boolean,
   localUrl: String,
   marking: Boolean,
+  paper: Boolean,
 })
 const emit = defineEmits(['select', 'ready', 'mark', 'expand'])
 const container = ref(),
@@ -95,7 +96,7 @@ function imageFailed() {
 }
 async function ready() {
   const img = artwork.value
-  ratio.value = img.naturalWidth / img.naturalHeight
+  if (!props.paper) ratio.value = img.naturalWidth / img.naturalHeight
   await nextTick()
   if (img !== artwork.value) return
   const saved = props.memory
@@ -108,6 +109,9 @@ async function ready() {
   }
   attach(img, { scale: 1.22, center: [mid('x'), mid('y')] }, saved)
 }
+onMounted(() => {
+  if (props.paper) ready()
+})
 watch(
   () => !!frame.value,
   (yes) => {
@@ -140,7 +144,11 @@ defineExpose({
       tabindex="0"
       :aria-label="places.length ? '作品地图，双指缩放，轻点地名查看故事' : '作品地图，双指缩放'"
     >
+      <div v-if="paper" ref="artwork" class="atlas-art" :class="{ available: !!frame }">
+        <slot name="drawing" />
+      </div>
       <img
+        v-else
         ref="artwork"
         :src="localUrl || imageUrl(archive.map)"
         class="atlas-art"

@@ -16,7 +16,7 @@ const props = defineProps({
   returnFocus: Object,
   goBack: Function,
 })
-const emit = defineEmits(['close', 'closed'])
+const emit = defineEmits(['close', 'closed', 'opened'])
 // The owner clears its tool name before Vant finishes closing. Keep the same
 // geometry until hidden so a full page never shrinks into a sheet on exit.
 const page = ref(false)
@@ -118,6 +118,7 @@ watch(
 )
 onBeforeUnmount(detach)
 function opened() {
+  emit('opened')
   if (!ui.panel && !sheet.value?.contains(document.activeElement)) heading.value?.focus({ preventScroll: true })
 }
 function closed() {

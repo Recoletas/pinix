@@ -20,10 +20,11 @@ const props = defineProps({
   range: Object,
   photo: Object,
   apply: Function,
+  jump: Function,
 })
 const emit = defineEmits(['exit', 'updated'])
 const editor = useComicPage(props.bookId)
-const { row, page, current, stale, writing, pending, error, select, dirty, flush } = editor
+const { row, page, current, stale, moved, writing, pending, error, select, dirty, flush } = editor
 const root = ref(),
   album = ref(),
   mode = ref('list')
@@ -96,6 +97,7 @@ function bindSource() {
     )
     markLink(page.value, current.value.id, origin.value)
     stale.value = stale.value.filter((id) => id !== current.value.id)
+    moved.value = moved.value.filter((id) => id !== current.value.id)
   }
   dirty()
 }
@@ -349,11 +351,19 @@ const refStatus = (l) =>
         }}</span
         ><InkIcon name="caret-right" />
       </button>
-      <small v-if="stale.includes(current.id)">原句有变动，画格已保留。请核对。</small>
-      <p v-for="l in place" :key="l.refId" class="extract">
-        <small>{{ l.name }}</small
-        >{{ l.excerpt }}
-      </p>
+      <small v-if="stale.includes(current.id)">原句有改动或有多处相同文字，请核对。</small>
+      <template v-for="l in place" :key="l.refId">
+        <div class="row passage-actions">
+          <small class="spacer">{{ moved.includes(current.id) && !stale.includes(current.id) ? '原句已移动' : l.name === page.title ? '关联原文' : l.name }}</small>
+          <template v-if="!stale.includes(current.id)">
+            <button v-if="moved.includes(current.id)" @click="run(() => editor.source(l))">更新位置</button>
+            <button v-if="jump" @click="run(() => editor.source(l, jump))">
+              回到原句 <InkIcon name="arrow-right" />
+            </button>
+          </template>
+        </div>
+        <p class="extract">{{ l.excerpt }}</p>
+      </template>
       <button v-if="origin && (!place.length || stale.includes(current.id))" @click="bindSource">
         关联当前原句
       </button>
@@ -430,6 +440,19 @@ const refStatus = (l) =>
 }
 .extract small {
   display: block;
+}
+.passage-actions {
+  gap: 16px;
+  border-top: 1px solid var(--hairline-soft);
+}
+.passage-actions small {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.passage-actions button {
+  flex: none;
+  font-size: 14px;
 }
 .first-art img,
 .art img,

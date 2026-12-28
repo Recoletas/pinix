@@ -1,4 +1,5 @@
 import { projectWorld } from './worldRecords.js'
+import { locationOf, placeIndex } from './readingAtlas.js'
 import { pieces, matches } from './readingPositions.js'
 import { suggest, visibleClues } from './readingClues.js'
 import { atOffset } from './textIndex.js'
@@ -92,9 +93,10 @@ function links(records, names, text) {
       continue
     const hit =
       c.sources.find((s) => s.quote.includes(c.subject) && s.quote.includes(c.object)) || c.sources.at(-1)
+    const referenceFirst = locationOf(c)
     result.push({
-      a: a.id,
-      b: b.id,
+      a: referenceFirst ? b.id : a.id,
+      b: referenceFirst ? a.id : b.id,
       at: String(atOffset(text.chapters, hit.offset)),
       label: c.action,
       text: hit.quote,
@@ -116,7 +118,15 @@ export async function bookWorld(text, book, end, term, signal, compare, state) {
   const world = await projectWorld(text, book, compare ? null : state, end, signal)
   for (const [name, c] of world.merges) choices.set(name, c)
   const hidden = [...choices.values()].filter((c) => c.kind === 'hidden')
-  const found = compare ? [] : await suggest(text, spans, signal)
+  const lines = []
+  const found = compare ? [] : await suggest(text, spans, signal, lines)
+  const directions = lines.filter((l) => l.kind === 'place')
+  const rules = lines.filter((l) =>
+    l.kind === 'rule' && !hidden.some((h) => l.quote.includes(h.name)) &&
+    ![...world.removed, ...world.records].some((r) =>
+      r.kind === 'rule' && r.sources.some((s) => s.offset < l.end && l.offset < s.end),
+    ),
+  )
   const names = new Map()
   function include({ name, kind }) {
     const choice = choices.get(name)
@@ -126,9 +136,14 @@ export async function bookWorld(text, book, end, term, signal, compare, state) {
     if (!names.has(name))
       names.set(name, { name, id: name, kind: choice?.kind || kind, count: 0, trail: new Map() })
   }
-  if (term) include(found.find((c) => c.name === term) || { name: term, kind: 'concept' })
   for (const clue of choices.values()) include(clue)
+  for (const line of directions.slice(-16)) {
+    include({ name: line.subject, kind: 'place' })
+    include({ name: line.object, kind: 'place' })
+  }
+  if (term) include(found.find((c) => c.name === term) || { name: term, kind: 'concept' })
   for (const item of found.slice(0, 24)) include(item)
+  for (const place of found.filter((c) => c.kind === 'place').slice(0, 8)) include(place)
   // Bound the match set when a long-running book has hundreds of historic
   // entries. Its archive remains searchable by the literal spelling.
   for (const row of world.records.slice(-16)) entities(row, include)
@@ -189,10 +204,11 @@ export async function bookWorld(text, book, end, term, signal, compare, state) {
       tail = body.slice(-160)
     }
   const objects = [...new Set(names.values())].filter((n) => n.count)
+  const sites = placeIndex(directions, world, names)
   const observations = links(world.records, names, text)
   const archive = { objects, facts: [], pictures: [], observations }
   const graph = worldGraph(archive, [...pairs.values()].reverse())
   const moment = { chapter: chapters.at(-1), entry: names.get(term) }
   const plan = worldComposition(archive, moment, graph)
-  return { objects, graph, chapters, plan, spans, hidden, choices, names, term, world }
+  return { objects, graph, chapters, plan, spans, hidden, choices, names, term, world, sites, rules }
 }

@@ -5,6 +5,7 @@ import { comicFrames } from '../media/comicFrames'
 import { readComicPosition } from '../media/comicPositions'
 import { library, keyFor, makeEntry } from './privateLibrary'
 import { photoReference } from './privatePictures'
+import { uniqueExcerpt } from './manuscriptText'
 
 const { createComicPage, prepareComicPage, normalizeComicPanelDirection } = createComicPageCodec(normalizeSourceRefs)
 
@@ -190,11 +191,10 @@ export function bookPictures(bookId) {
     return Array.from(refs.values())
   })
 }
-export function checkPassage(row, link) {
-  if (!row || row.id !== link.refId) return false
-  return (
-    row.value.content.slice(link.start, link.end) === link.excerpt &&
-    (row.value.revision === link.version ||
-      row.value.content.indexOf(link.excerpt) === row.value.content.lastIndexOf(link.excerpt))
-  )
+export function panelPassage(row, link) {
+  if (!row?.value || row.id !== link.refId || !link.excerpt) return
+  const { revision, content } = row.value
+  if (revision !== link.version) return uniqueExcerpt(row.value, link.excerpt)
+  const { start, end } = link
+  if (content.slice(start, end) === link.excerpt) return { start, end, revision }
 }

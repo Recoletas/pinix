@@ -95,6 +95,7 @@ function usePhotos(change) {
     :initial="sketch"
     :from-chat="chatStarted"
     :apply="usePhotos"
+    :jump="jump"
     :matches="matchesTarget"
     :apply-trial="useText"
     @return="sketch = null"

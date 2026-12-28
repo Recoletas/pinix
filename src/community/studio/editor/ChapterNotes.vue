@@ -3,12 +3,27 @@ import { recent } from '../../../services/writing/manuscriptIndex'
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router'
 import { blankNote, library } from '../../../services/writing/privateLibrary'
+import { uniqueExcerpt } from '../../../services/writing/manuscriptText'
 import { displayDate } from '../public/locations'
 import { useChapterArt } from '../art/useChapterArt'
 import FindEntry from './FindEntry.vue'
 import InkIcon from '../../shell/ui/InkIcon.vue'
 
-const props = defineProps({ bookId: String, insert: Function })
+const props = defineProps({ bookId: String, chapter: Object, jump: Function, insert: Function })
+const references = computed(() => new Map(props.chapter.value.noteOrigins?.map((o) => [o.id, o])))
+const cited = computed(() => references.value.get(preview.value?.id))
+const match = computed(() => {
+  const note = preview.value?.value
+  if (!cited.value || cited.value.revision !== note?.revision || !note.content) return
+  return uniqueExcerpt(props.chapter.value, note.content)
+})
+async function locate() {
+  try {
+    await props.jump({ chapter: props.chapter, match: match.value })
+  } catch (e) {
+    error.value = e.message
+  }
+}
 const draft = ref(''),
   field = ref(),
   error = ref(''),
@@ -28,7 +43,10 @@ async function load() {
     const rows = await library.list()
     notes.value = rows
       .filter((h) => h.kind === 'note' && (!h.ideaBookId || h.ideaBookId === props.bookId))
-      .sort((a, b) => Number(!!b.ideaBookId) - Number(!!a.ideaBookId) || recent(b) - recent(a))
+      .sort((a, b) =>
+        Number(references.value.has(b.id)) - Number(references.value.has(a.id)) ||
+        Number(!!b.ideaBookId) - Number(!!a.ideaBookId) || recent(b) - recent(a),
+      )
   } catch (e) {
     error.value = e.message
   }
@@ -114,6 +132,12 @@ defineExpose({ title, commit, back: computed(() => (preview.value || searching.v
 <template>
   <p v-if="error" role="alert">{{ error }}</p>
   <template v-if="preview">
+    <button v-if="match" class="locate" @click="locate">
+      在本章查看<InkIcon name="arrow-up-right" />
+    </button>
+    <small v-else-if="cited" class="muted">
+      {{ cited.revision !== preview.value.revision ? '插入后速记有改动' : '本章原句已改动或有多处相同文字' }}
+    </small>
     <p class="full-note">{{ preview.value.content }}</p>
     <div v-if="images.length" class="thumbnails">
       <img v-for="src in images" :key="src" :src="src" alt="速记参考图" />
@@ -130,7 +154,7 @@ defineExpose({ title, commit, back: computed(() => (preview.value || searching.v
         :disabled="busy || (!include && !preview.value.content)"
         @click="insert(preview, include)"
       >
-        插入
+        {{ match ? '再次插入' : '插入' }}
       </button>
     </div>
   </template>
@@ -156,7 +180,7 @@ defineExpose({ title, commit, back: computed(() => (preview.value || searching.v
       <button class="pick" @click="show(item)" :disabled="busy">
         <span>{{ item.preview || '图片速记' }}</span>
         <small
-          >{{ item.ideaBookId ? '本书构思' : '未归档' }} · {{ displayDate(item) }}
+          >{{ references.has(item.id) ? '本章引用' : item.ideaBookId ? '本书构思' : '未归档' }} · {{ displayDate(item) }}
           {{ item.images.length ? ' · ' + item.images.length + ' 张参考图' : '' }}</small
         >
       </button>
@@ -186,6 +210,8 @@ form button {
 .commands {
   justify-content: flex-end;
 }
+.locate { padding: 0; gap: 5px; font-size: 14px; }
+.locate svg { width: 16px; }
 .commands .action {
   width: auto;
   min-width: 96px;

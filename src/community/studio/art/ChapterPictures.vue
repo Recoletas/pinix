@@ -18,6 +18,7 @@ const props = defineProps({
   apply: Function,
   matches: Function,
   applyTrial: Function,
+  jump: Function,
   standalone: Boolean,
   fromChat: Boolean,
   initial: Object,
@@ -215,7 +216,7 @@ const cards = computed(() => {
         </template>
       </Pictures>
     </section>
-    <ComicDesk v-if="tab==='comic'" ref="comic" :book-id="chapter.bookId" :chapter="chapter" :range="layout.ranges[layout.selected]" :photo="fromArt" :apply="apply" @exit="tab=''"/>
+    <ComicDesk v-if="tab==='comic'" ref="comic" :book-id="chapter.bookId" :chapter="chapter" :range="layout.ranges[layout.selected]" :photo="fromArt" :apply="apply" :jump="jump" @exit="tab=''"/>
     <SceneSketch
       v-if="tab === 'sketch'"
       :initial="sketch"

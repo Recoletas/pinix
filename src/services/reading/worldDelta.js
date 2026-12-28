@@ -228,7 +228,8 @@ export function withRoster(sources, mode, people, excluded = []) {
     .slice()
     .reverse()
     .sort((a, b) => rank(b) - rank(a))) {
-    if (seen.has(person)) continue
+    // An unrelated character should never travel with a narrower selection.
+    if (seen.has(person) || !rank(person)) continue
     const group = new Set([person])
     for (const p of group) {
       seen.add(p)

@@ -135,7 +135,7 @@ const stats = computed(() => {
       @back="panel = 'more'"
       @saved="(id, entryId) => showInArchive(router, id, entryId)"
     />
-    <ChapterNotes v-else-if="panel === 'notes'" ref="tool" :book-id="bookId" :insert="addNote" />
+    <ChapterNotes v-else-if="panel === 'notes'" ref="tool" :book-id="bookId" :chapter="entry" :jump="jump" :insert="addNote" />
     <div v-else-if="panel === 'more'" class="writing-actions">
       <small>{{ stats }}</small>
       <div class="chapter-tools">

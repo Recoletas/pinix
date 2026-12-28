@@ -9,7 +9,9 @@ defineEmits(['pick'])
     <figure v-for="(p, i) of panels" :key="p.id" :data-frame="p.id" :class="{ selected: p.id === selected }">
       <button
         type="button"
-        :aria-label="(editable ? '编辑第' : '查看第') + (i + 1) + '格'"
+        :aria-label="(editable ? '编辑第' : '查看第') + (i + 1) + '格' +
+          ($slots.source ? '原文 · 第 ' + (p.paragraph + 1) + ' 段' : '')"
+        :aria-current="p.id === selected ? 'location' : undefined"
         @click="$emit('pick', p.id)"
       >
         <span class="frame" :class="{ crop: p.crop }">
@@ -21,7 +23,7 @@ defineEmits(['pick'])
           />
           <span v-else><InkIcon v-if="!p.visual" name="image" />{{ p.visual || '选图' }}</span>
         </span>
-        <span class="words" v-if="p.caption || p.dialogue?.length || editable">
+        <span class="words" v-if="p.caption || p.dialogue?.length || editable || $slots.source">
           <span class="number" aria-hidden="true">{{ String(i + 1).padStart(2, '0') }}</span>
           <span class="type">
             <span v-if="p.caption" class="caption">{{ p.caption }}</span>
@@ -30,9 +32,11 @@ defineEmits(['pick'])
               >{{ line.text }}</span
             >
           </span>
+          <slot name="source" :panel="p" />
           <InkIcon v-if="editable" name="pencil-line" />
         </span>
       </button>
+      <slot name="references" :panel="p" />
     </figure>
   </div>
 </template>
@@ -47,7 +51,7 @@ defineEmits(['pick'])
   min-width: 0;
   scroll-margin: 18px;
 }
-.ink-strips button {
+.ink-strips figure > button {
   display: block;
   padding: 0;
   width: 100%;

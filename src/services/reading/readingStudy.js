@@ -5,6 +5,7 @@ import { atOffset } from './textIndex'
 import { readThrough, joinRanges } from './deviceBooks'
 import { questionSources } from './questionSources'
 import { sections } from './bookWorld'
+import { cutPoint } from './studySlices'
 import { modelConfig, readKey } from '../../platform/network/personalProvider'
 
 // Only material visible at the time of confirmation may become a source.
@@ -105,13 +106,21 @@ export async function studyPlan(
       : state.done
   const pending = question || redo ? ranges : remaining(ranges, history)
   if (!pending.length) return
+  // A reader may have processed everything up to their then-current page.
+  // Only a new, contiguous tail after that page can be sent on a page turn.
+  // Never fill an omitted section or continue a previous automatic batch.
+  if (automatic && (pending.length !== 1 || pending[0][1] !== end)) return
+  if (automatic && pending[0][0] > start) {
+    const last = state.receipts.findLast((r) => r.mode !== 'ask' && r.end > start && r.end <= end)
+    if (!last || last.auto || last.failed || last.remaining !== 0 || last.end !== pending[0][0]) return
+  }
   const base = {
-    mode, delta, revision: scopeRevision(state, book), seen, question, redo, automatic, end,
+    mode, delta, revision: scopeRevision(state, book), seen, question, redo, automatic, end, earlier,
     model: item.model, target: destination(item), search,
   }
   if (search) {
     const sources = await questionSources(text, seen, parts, end, question, readIndex, signal)
-    return studyPacket(base, item, sources)
+    return studyPacket({ ...base, available: sources.reduce((n, s) => n + s.raw.length, 0) }, item, sources)
   }
   const sources = []
   let left = 5000
@@ -126,21 +135,30 @@ export async function studyPlan(
     for (const [a, b] of selected) {
       if (a >= part.end || b <= part.start || !left || sources.length === 24) continue
       let from = Math.max(a, part.start)
-      let raw = (await text.slice(from, Math.min(b, part.end, from + left))).replace(/[\uD800-\uDBFF]$/u, '')
+      const to = Math.min(b, part.end)
+      let raw = await text.slice(from, Math.min(to, from + left))
+      const truncated = !question && from + raw.length < to
+      if (truncated && left >= 256) {
+        // Leave room for a complete sentence at the boundary. Never read
+        // ahead, even by one character, outside the allowed interval.
+        const stop = cutPoint(raw, left - 1, Math.floor(left * 0.85))
+        raw = raw.slice(0, stop)
+      }
+      raw = raw.replace(/[\uD800-\uDBFF]$/u, '')
       if (/^[\uDC00-\uDFFF]/u.test(raw)) {
         from++
         raw = raw.slice(1)
       }
       if (!raw.trim()) continue
       sources.push({ from, to: from + raw.length, raw, title: part.title })
-      left -= raw.length
+      left = truncated ? 0 : left - raw.length
     }
   }
   if (!sources.length) return
   sources.sort((a, b) => a.from - b.from)
   const includeRoster = delta && roster && (!automatic || !!state.auto?.roster)
   const people = includeRoster ? await knownPeople(text, book, state, sources[0].from, signal, end) : []
-  base.more = total > 5000 - left
+  base.available = total
   return studyPacket(base, item, sources, people, excluded)
 }
 
@@ -160,7 +178,7 @@ export function studyPacket(base, item, sources, people = [], excluded = []) {
   if (base.automatic && tooBig) throw Error('预计超过模型上下文。')
   return {
     ...base, ...prompt, sources, input, output, bytes, length, excluded, tooBig,
-    more: !!base.more || length < base.length,
+    more: length < base.available,
   }
 }
 
@@ -229,7 +247,7 @@ export function reserve(state, book, plan, id) {
   if (state.pending) throw Error('本书已有请求，请先核对用量。')
   const spans = plan.sources.map((s) => [s.from, s.to])
   checkPlan(state, book, plan)
-  const done = plan.delta ? worldProgress(state) : state.done
+  const done = plan.automatic ? [...state.done, ...worldProgress(state)] : plan.delta ? worldProgress(state) : state.done
   if (!plan.question && !plan.redo && spans.some(([a, b]) => done.some(([c, d]) => c < b && a < d)))
     throw Error('部分原文已经整理，请刷新后查看。')
   if (plan.automatic) {
@@ -250,6 +268,7 @@ export function reserve(state, book, plan, id) {
     mode: plan.mode,
     roster: plan.cards?.length || 0,
     length: plan.length,
+    ...(!plan.question && { remaining: plan.available - plan.length, earlier: !!plan.earlier }),
     end: plan.end,
   }
 }
@@ -265,6 +284,7 @@ export function settle(state, id, plan, result) {
     usage: result?.usage,
     reported: result?.reported,
     failed: !result?.items || !!result.rejected,
+    ...(result?.changes && { changes: result.changes.length }),
   })
   delete state.pending
   if (

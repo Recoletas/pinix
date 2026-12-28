@@ -94,7 +94,7 @@ const revision = computed(() => showResult.value && canApply.value && changes.va
 defineExpose({ prompt, fold, goBack, hasWork, busy, panel, applying: trial.applying, revision })
 </script>
 <template>
-  <section v-show="open" aria-label="随文助手" class="manuscript-dock" @keydown.esc.prevent.stop="goBack">
+  <section v-show="open" :inert="!!panel" aria-label="随文助手" class="manuscript-dock" @keydown.esc.prevent.stop="goBack">
     <div v-if="(showResult || busy) && question" class="question">
       <InkIcon class="answer-mark" name="chat-teardrop-text" /><span>{{ question }}</span>
       <button v-if="showResult" aria-label="收起助手" @click="fold"><InkIcon name="caret-down" /></button>
@@ -235,7 +235,7 @@ defineExpose({ prompt, fold, goBack, hasWork, busy, panel, applying: trial.apply
       </button>
     </div>
   </section>
-  <DockSheets :turn="turn" v-bind="{ chapter, selection, matches, apply, jump, photos }" />
+  <DockSheets :turn="turn" :changes="changes" v-bind="{ chapter, selection, matches, apply, jump, photos }" />
 </template>
 <style scoped>
 .manuscript-dock {

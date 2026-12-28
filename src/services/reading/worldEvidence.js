@@ -66,7 +66,9 @@ function unpack({ kind, words }) {
 const pronoun = /^(?:我|你|您|他|她|它|自己|对方|我们|你们|他们|她们)$/u
 const report = /据说|据传|传闻|传言|听说|听闻|谣传|播报|报道|(?:广播|电台)[^。！？]*(?:报|说|传来|宣布)/u
 const transfer = /^(?:交|递|送|转交|还|借|托付|转|交还|传递|移交|转赠)给?$/u
-const naming = /又名|又叫|也叫|名叫|名唤|原名|别名|绰号|外号|小名|称为|称作|人称|就是|化名|本名/u
+const naming =
+  /^(?:[，,]\s*)?(?:又名|又叫|也叫|名叫|名唤|人称|就是|化名为?|被?称[为作]|的?(?:本名|原名|别名|绰号|外号|小名)(?:是|叫|叫作)?)$/u
+const uncertain = /[?？]|如果|假如|假设|或许|也许|可能是|说不定|似乎|假冒|冒充|假扮|谎称/u
 const intent =
   /(?:没|未|不曾|否认|打算|想要?|准备|计划|取消|拒绝|明天|明日|后天)[有再曾能]?(?:把[^，。；！？]*)?$/u
 const unrealized =
@@ -89,14 +91,29 @@ function fixedPosition({ subject, action, object }, quotes) {
     if (/毗邻|相邻|相连/u.test(action)) return true
     if (/通往|通向/u.test(action)) return directed(q, subject, action, object)
     if (!/东|南|西|北|侧|旁|对面|隔壁|附近|上方|下方/u.test(action)) return false
-    const reference = [object + action, object + '的' + action].find((word) => q.includes(word))
-    // "甲在乙北面" and "乙北面是甲" express the same direction.
-    return (
-      reference &&
-      (directed(q, subject, '在', reference) ||
-        directed(q, subject, '位于', reference) ||
-        q.indexOf(subject) >= q.indexOf(reference) + reference.length)
-    )
+    // The two landmarks must participate in the same spatial predicate.
+    // "北桥东边有旅馆，南仓在西边" does not place 南仓 east of 北桥.
+    for (const reference of [object + action, object + '的' + action]) {
+      const i = q.indexOf(reference)
+      if (i < 0) continue
+      const before = q.slice(0, i)
+      const suffix = q.slice(i + reference.length)
+      if (
+        /^(?:$|[，,。！？；、”」』]|有|是)/u.test(suffix) &&
+        ['在', '位于', '坐落在', '就在'].some((verb) => before.endsWith(subject + verb))
+      )
+        return true
+      const after = q.slice(i + reference.length).replace(/^[，,]/u, '')
+      if (
+        ['是', '有', '就是', '便是', '坐落着', '矗立着'].some(
+          (verb) =>
+            after.startsWith(verb + subject) &&
+            /^(?:$|[，,。！？；、”」』])/u.test(after.slice(verb.length + subject.length)),
+        )
+      )
+        return true
+    }
+    return false
   })
 }
 
@@ -112,30 +129,47 @@ function namesSamePerson(q, first, second) {
   const b = q.lastIndexOf(second)
   if (a < 0 || b < a + first.length) return false
   const link = q.slice(a + first.length, b)
-  if (/不|否认|没|[，：]/u.test(link)) return false
   // Calling someone to do something is not an alias. Look for a naming
   // construction, including "管甲叫乙" and "都叫甲乙".
   const before = q.slice(0, a)
   if (link === '叫' || link === '唤') return /[管把]$/u.test(before)
+  if (link === '就是' && q[b + second.length] === '的') return false
   return naming.test(link) || (!link && /(?:都|也|常)叫$/u.test(before))
 }
 
 function apprenticeship(quotes, pupil, teacher, samePart) {
-  if (quotes.some((q) => directed(q, pupil, '师从', teacher))) return true
-  if (quotes.some((q) => directed(q, pupil, '拜', teacher) && /为师|门下/u.test(q))) return true
-  if (quotes.some((q) => directed(q, teacher, '收', pupil) && /为徒|弟子/u.test(q))) return true
+  // A bystander in the same sentence is not the apprentice.
+  for (const q of quotes) {
+    const after = (name) =>
+      q.includes(name)
+        ? q.slice(q.indexOf(name) + name.length).replace(/^(?:早年|当年|自幼|正式|已经|曾经|曾|已)/u, '')
+        : ''
+    const student = after(pupil)
+    const master = after(teacher)
+    if (
+      student.startsWith('师从' + teacher) ||
+      ['拜', '拜了', '拜入'].some((v) => student.startsWith(v + teacher) && /^(?:为师|门下)/u.test(master)) ||
+      ['收', '收下', '收了'].some(
+        (v) => master.startsWith(v + pupil) && /^(?:为徒|为弟子|做徒弟)/u.test(student),
+      )
+    )
+      return true
+  }
   // Two lines of dialogue can have different first-person speakers.
   const narrator =
     samePart &&
-    quotes.some((q) => !/[“「『"]/u.test(q) && (q.includes('我叫' + pupil) || q.includes('我是' + pupil)))
+    quotes.some(
+      (q) =>
+        !/[“「『"]/u.test(q) && q.split(/[，,]/u).some((s) => s === '我叫' + pupil || s === '我是' + pupil),
+    )
   return quotes.some((q) =>
     ['师父', '师傅', '老师', '师尊'].some(
       (title) =>
-        q.includes(pupil + '的' + title + '是' + teacher) ||
+        ['是', '就是'].some((v) => q.includes(pupil + '的' + title + v + teacher)) ||
         q.includes(teacher + '是' + pupil + '的' + title) ||
         (narrator &&
           !/[“「『"]/u.test(q) &&
-          (q.includes('我' + title + '是' + teacher) || q.includes('我' + title + teacher))),
+          ['我', '我的'].some((me) => ['是', '就是', ''].some((v) => q.includes(me + title + v + teacher)))),
     ),
   )
 }
@@ -163,6 +197,7 @@ function supported(row, quotes, refs) {
   )
     return false
   if (status === '明示' && (refs.some((r) => r.reported) || quotes.some((q) => report.test(q)))) return false
+  if (status === '明示') quotes = quotes.filter((q) => !uncertain.test(q))
   if (kind === 'identity') {
     // A job title must be attached to this person, not just found on the same line.
     return quotes.some(
@@ -179,7 +214,7 @@ function supported(row, quotes, refs) {
       (q) =>
         q.includes(subject) &&
         q.indexOf(object) >= q.indexOf(subject) + subject.length &&
-        /若|须|得|方|许|则|才|可|需|凡|必|禁止|否则/u.test(q),
+        /若|须|不得|得[去先经]|方[可能许准]|允许|则|才[可能许准]|需|凡|必|禁止|不[许能准可]/u.test(q),
     )
   if (kind === 'relation' && action === '师从')
     return apprenticeship(
@@ -232,7 +267,7 @@ export function readFact(entry, refs) {
       q.includes(row.subject + '。' + row.action + row.item)
     )
       return [q]
-    return q.match(/(?:“[^”\n]*”|「[^」\n]*」|[^“「。！？；\n])+/gu) || []
+    return q.match(/(?:“[^”\n]*”|「[^」\n]*」|[^“「。！？；\n])+[？]?/gu) || []
   })
   // A prefixed title is not a second name to merge across a book.
   if (

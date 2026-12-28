@@ -1,6 +1,7 @@
 <script setup>
 import { computed } from 'vue'
 import InkIcon from '../shell/ui/InkIcon.vue'
+import { cutPoint } from '../../services/reading/studySlices'
 
 const props = defineProps({ base: Object, selected: Array, revise: Boolean })
 const emit = defineEmits(['select'])
@@ -12,9 +13,7 @@ const pieces = computed(() =>
     let { raw, from } = source
     const width = source.words ? 360 : 160
     while (raw.length > width) {
-      let end = raw.lastIndexOf('\n', width - 1) + 1
-      if (end < 48) end = raw.lastIndexOf('。', width - 1) + 1
-      if (end < 48) end = /[\uD800-\uDBFF]/u.test(raw[width - 1]) ? width - 1 : width
+      const end = cutPoint(raw, width)
       if (!raw.slice(end).trim()) break
       parts.push({ source, from, to: from + end, raw: raw.slice(0, end) })
       from += end

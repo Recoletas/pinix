@@ -145,6 +145,21 @@ export function useManuscriptTrial(props) {
       tools,
     )
   }
+  function validateDraft(text) {
+    if (props.chapter.kind !== 'chapter' || checking.value) return
+    const range = excerpt.value
+    const rewrite = mode.value === 'rewrite'
+    const change = {
+      kind: 'chapter',
+      targetId: props.chapter.id,
+      field: 'content',
+      operation: rewrite ? 'replace' : range.after ? 'insert' : 'append',
+      before: rewrite ? range.text : range.after,
+      after: text,
+      reason: instruction.value.trim() || hint.value,
+    }
+    validateAssistantChanges({ changes: [change] })
+  }
   async function generate(previous) {
     const range = excerpt.value
     const sources = selected.value
@@ -167,26 +182,17 @@ export function useManuscriptTrial(props) {
     )
     if (!result) return
     try {
-      if (props.chapter.kind === 'chapter' && !checking.value) {
-        const change = {
-          kind: 'chapter',
-          targetId: props.chapter.id,
-          field: 'content',
-          operation: mode.value === 'rewrite' ? 'replace' : range.after ? 'insert' : 'append',
-          before: mode.value === 'rewrite' ? range.text : range.after,
-          after: result.text,
-          reason: instruction.value.trim() || hint.value,
-        }
-        validateAssistantChanges({ changes: [change] })
-      }
+      validateDraft(result.text)
       candidate.value = { ...result, mode: mode.value, start: range.start, end: range.end, sources }
     } catch (e) {
       error.value = e.message
     }
   }
-  async function adopt() {
+  async function adopt(selectedText) {
     const item = candidate.value
     if (!item?.text || item.mode === 'check' || applying.value || applied) return
+    const text = item.mode === 'rewrite' && typeof selectedText === 'string' ? selectedText : item.text
+    if (!text.trim()) return
     applying.value = true
     error.value = ''
     try {
@@ -202,7 +208,8 @@ export function useManuscriptTrial(props) {
         })
       )
         throw Error('原句已变化，请用新选段重新核对。')
-      await props.apply(item)
+      if (text !== item.text) validateDraft(text)
+      await props.apply({ ...item, text })
       applied = true
     } catch (e) {
       error.value = e.message

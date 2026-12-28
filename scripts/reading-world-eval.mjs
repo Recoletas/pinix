@@ -1,21 +1,49 @@
 /* eslint-disable no-console */
-// Offline replay of the 2026-12-27 Flash tool arguments for two public serials.
+// Offline replay of the Flash tool arguments for two public serials and the pier story.
 // No provider, device library, raw conversation or API configuration is loaded.
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { serials } from '../community/serials.mjs'
 import { groundedDelta, probeLine, verifyProbe, withRoster } from '../src/services/reading/worldDelta.js'
+import { readingSlices } from '../src/services/reading/studySlices.js'
 
 const samples = JSON.parse(await readFile(new URL('./fixtures/reading-world.json', import.meta.url), 'utf8'))
+const story = (await readFile(new URL('./fixtures/reading-pier.txt', import.meta.url), 'utf8')).replaceAll('\r\n', '\n')
+const pier = JSON.parse(await readFile(new URL('./fixtures/reading-pier.json', import.meta.url), 'utf8'))
+const boundary = story.indexOf('第二章　退件')
+const pieces = readingSlices([{ raw: story.slice(0, boundary), from: 0, to: boundary }])
+const scope = { whole: [0, boundary], across: [boundary, story.length] }
+for (const [i, id] of ['start', 'finish'].entries()) scope[id] = [pieces[i].from, pieces[i].to]
+const cards = [
+  { name: '周百川', aliases: ['老周'], identity: '', sources: [] },
+  { name: '江棠', aliases: [], identity: '港务员', sources: [] },
+]
+for (const row of pier) {
+  assert.deepEqual([row.from, row.to], scope[row.id])
+  samples.push({ ...row, group: row.id === 'across' ? '退件' : '失物', split: ['start', 'finish'].includes(row.id) })
+}
 const chapter = (title) => {
   const first = serials.find((s) => s.chapters[0].title === title).chapters[0]
   return '第一章 ' + first.title + '\n' + first.body
 }
-const texts = { probe: probeLine, S1: chapter('代取'), S6: chapter('请仙长脱鞋') }
+const texts = { probe: probeLine, S1: chapter('代取'), S6: chapter('请仙长脱鞋'), 失物: story, 退件: story }
 
 // Fixed goals from section 5. Several mentions of the same goal count once.
 const goals = {
+  失物: {
+    港务员: (c) => c.kind === 'identity' && c.subject === '江棠' && c.object === '港务员',
+    别名: (c) => c.kind === 'alias' && c.subject === '周百川' && c.object === '老周',
+    白塔: (c) => c.kind === 'place' && c.subject === '白塔' && c.action === '北面' && c.object === '鱼市',
+    钟楼: (c) => c.kind === 'place' && c.subject === '钟楼' && c.action === '东侧' && c.object === '白塔',
+    签字: (c) => c.kind === 'rule' && c.subject === '认领遗物' && c.object.endsWith('失主本人签字'),
+    交接: (c) => c.subject === '老周' && c.action === '交给' && c.object === '江棠' && c.item === '铜钥匙',
+  },
+  退件: {
+    原主: (c) => c.subject === '江棠' && c.action === '还给' && c.object === '老周' && c.item === '铜钥匙' &&
+      c.via.some((link) => link.as === '周百川'),
+    海关: (c) => c.kind === 'place' && c.subject === '海关' && c.action === '西面' && c.object === '鱼市',
+  },
   S1: {
     门卫: (c) => c.kind === 'identity' && c.subject === '沈砚' && c.object === '门卫',
     放箱: (c) => c.subject === '沈砚' && c.action === '搁到' && c.item === '纸箱' && c.place === '窗台',
@@ -35,17 +63,19 @@ const goals = {
 }
 
 const groups = new Map()
-for (const { id, model, inputHash, usage, reply } of samples) {
-  const group = id === 'probe' ? id : id.slice(0, 2)
+for (const sample of samples) {
+  const { id, model, inputHash, usage, reply } = sample
+  const group = sample.group ?? (id === 'probe' ? id : id.slice(0, 2))
   const text = texts[group]
-  const from = id === 'S6b' ? 256 : 0
-  const end = id === 'S6a' ? 256 : text.length
+  const from = sample.from ?? (id === 'S6b' ? 256 : 0)
+  const end = sample.to ?? (id === 'S6a' ? 256 : text.length)
   const sources = [{ from, to: end, raw: text.slice(from, end) }]
-  const { messages, tools, passages } = withRoster(sources, 'tools', [])
+  const prompt = withRoster(sources, 'tools', id === 'across' ? cards : [])
+  const { messages, tools, passages } = prompt
   const digest = createHash('sha256').update(JSON.stringify({ messages, tools })).digest('hex')
   assert.equal(digest.slice(0, 12), inputHash, id + ' prompt or sample has changed')
   const tool = { finishReason: 'tool_use', calls: [{ name: 'world_delta', arguments: reply }] }
-  const plan = { sources, passages, end }
+  const plan = { sources, passages, end, cards: prompt.cards }
   const result = groundedDelta(tool, { ...plan, mode: 'tools' })
   // The schema path is a simulation with the same arguments, not another paid run.
   const json = { finishReason: 'stop', text: JSON.stringify(reply), calls: [] }
@@ -55,7 +85,8 @@ for (const { id, model, inputHash, usage, reply } of samples) {
     verifyProbe(tool, 'tools')
     continue
   }
-  const key = [id === group ? 'full' : 'split', group, model].join(' ')
+  const split = sample.split ?? id !== group
+  const key = [split ? 'split' : 'full', group, model].join(' ')
   if (!groups.has(key)) groups.set(key, { hits: new Set(), count: 0, rejected: 0, tokens: 0, group })
   const bucket = groups.get(key)
   bucket.tokens += usage.totalTokens
@@ -80,10 +111,17 @@ for (const [key, { hits, count, rejected, tokens, group }] of groups) {
 // literal in both examples, so substring checks alone would accept both.
 const contrasts = [
   ['称呼', ['周宁', '小满'], '大家都管周宁叫小满。', '周宁叫小满开门。'],
+  ['称呼', ['周宁', '小满'], '周宁，本名小满。', '周宁的女儿小名叫小满。'],
+  ['身份', ['周宁', '掌柜'], '掌柜周宁推门而入。', '那个冒充掌柜周宁的人跑了。'],
   ['交接', ['清河', '递给', '周宁', '信'], '清河把信递给周宁。', '清河看见阿光把信递给周宁。'],
   ['事件', ['林曼', '穿过', '城门'], '林曼穿过城门。', '林曼抵达广场。方哲穿过了城门。'],
   ['方位', ['南仓', '东边', '北桥'], '南仓在北桥东边。', '北桥东边没有南仓。'],
+  ['方位', ['南仓', '东边', '北桥'], '北桥东边就是南仓。', '北桥东边有旅馆，南仓在西边。'],
+  ['方位', ['南仓', '东边', '北桥'], '北桥东边有南仓。', '北桥东边有南仓储备的货物。'],
+  ['方位', ['南仓', '东边', '北桥'], '南仓就在北桥东边。', '南仓就在北桥东边吗？'],
+  ['规则', ['送件', '留名'], '凡是送件，须留名。', '送件的男人觉得留名太蠢了。'],
   ['关系', ['温宁', '师从', '郭城'], '我叫温宁，我师父是郭城。', '甲说：“我叫温宁。”乙说：“我师父是郭城。”'],
+  ['关系', ['温宁', '师从', '郭城'], '我叫温宁，我的师父就是郭城。', '温宁看着小满拜郭城为师。'],
 ]
 for (const [kind, words, yes, no] of contrasts) {
   for (const raw of [yes, no]) {

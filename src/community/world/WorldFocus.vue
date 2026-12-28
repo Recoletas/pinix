@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, ref, nextTick } from 'vue'
 import { useRouter } from 'vue-router'
 import { passageLink, sourceLabel } from './worldScene'
 import { useWorldFocus } from './useWorldFocus'
@@ -96,9 +96,20 @@ function follow(id) {
 function origin(chapter, paragraph) {
   router.push(passageLink(props.book, chapter, paragraph))
 }
+function fromFrame(item, frame) {
+  follow(item.id)
+  if (mode.value !== '画页') home.trail.at(-1).frame = frame
+}
+function unwind() {
+  if (atlas.value?.closeList() || strips.value?.back() || gallery.value?.back()) return true
+  const frame = home.trail.at(-1)?.frame
+  if (!back()) return false
+  if (frame) nextTick(() => strips.value?.open(null, frame))
+  return true
+}
 defineExpose({
   reset,
-  back: () => atlas.value?.closeList() || strips.value?.back() || gallery.value?.back() || back(),
+  back: unwind,
 })
 </script>
 
@@ -169,7 +180,8 @@ defineExpose({
         @map="follow"
         @comic="strips.open($event)"
       />
-      <WorldComic v-if="archive.comic" ref="strips" :comic="archive.comic" @origin="origin" />
+      <WorldComic v-if="archive.comic" ref="strips" :comic="archive.comic" :archive="archive"
+        :memory="memory" @origin="origin" @pick="fromFrame" />
     </template>
     <section
       v-if="rows.length"

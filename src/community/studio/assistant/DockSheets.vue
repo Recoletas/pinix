@@ -6,10 +6,11 @@ import AssistantModels from '../public/AssistantModels.vue'
 import Discussion from './Discussion.vue'
 import TurnDetails from './TurnDetails.vue'
 import TrialMaterials from './TrialMaterials.vue'
+import ReviewChanges from './ReviewChanges.vue'
 const CreativeTools = defineAsyncComponent(() => import('../art/CreativeTools.vue'))
 const props = defineProps({
   chapter: Object, selection: Object, matches: Function, apply: Function,
-  photos: Function, jump: Function, turn: { type: Object, required: true },
+  photos: Function, jump: Function, turn: { type: Object, required: true }, changes: Array,
 })
 const { trial, conversation, session, chat, ask, panel, reply, canApply, dismissPanel } = props.turn
 const child = ref()
@@ -25,7 +26,6 @@ const sheetTitle = computed(
       snapshot: '本次回复',
     }[panel.value],
 )
-const adoption = computed(() => (session.mode === 'rewrite' ? '替换选段' : '插入正文'))
 </script>
 <template>
   <Sheet
@@ -108,12 +108,14 @@ const adoption = computed(() => (session.mode === 'rewrite' ? '替换选段' : '
       <button class="action" @click="dismissPanel">完成</button>
     </section>
     <section v-else-if="panel === 'compare' && session.candidate" class="stack">
-      <small v-if="session.mode === 'rewrite'">原文</small>
-      <p v-if="session.mode === 'rewrite'" class="original">{{ session.excerpt.text }}</p>
-      <label>建议文字<textarea v-model="session.candidate.text" rows="6" spellcheck="false" /></label>
-      <button class="action" :disabled="!canApply || !session.candidate.text.trim()" @click="session.adopt">
-        {{ adoption }}
-      </button>
+      <ReviewChanges v-if="session.mode === 'rewrite'" :original="session.excerpt.text" :parts="changes"
+        :proposal="session.candidate.text" :pending="session.applying" :disabled="!canApply" @adopt="session.adopt" />
+      <template v-else>
+        <label>建议文字<textarea v-model="session.candidate.text" rows="6" spellcheck="false" /></label>
+        <button class="action" :disabled="!canApply || !session.candidate.text.trim()" @click="session.adopt">
+          插入正文
+        </button>
+      </template>
       <p v-if="session.error" role="alert">{{ session.error }}</p>
     </section>
   </Sheet>

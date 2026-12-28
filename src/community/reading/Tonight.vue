@@ -23,10 +23,12 @@ const choices = props.ideas.length
       { text: '这次同学聚会，全班唯独没请当年的老师。地点却定在了她家。' },
     ]
 const hint = ref(choices[0].text)
+const topics = [...new Set(choices.map((choice) => choice.topic).filter(Boolean))]
+const cues = props.cues
 // The field is the entire request. Removing a line also unchecks its cue.
 const lines = computed(() => hint.value.split('\n'))
 const idea = computed(() => {
-  if (lines.value.slice(1).some((line) => !props.cues.some((cue) => cue.text === line))) return
+  if (lines.value.slice(1).some((line) => !cues.some((cue) => cue.text === line))) return
   return choices.find((choice) => choice.text === lines.value[0])
 })
 const opening = computed(() => (idea.value?.prompt ? undefined : idea.value?.text))
@@ -35,8 +37,10 @@ function toggle(text) {
   if (index < 0) hint.value += (hint.value ? '\n' : '') + text
   else hint.value = lines.value.filter((_, i) => i !== index).join('\n')
 }
-function another() {
-  const start = choices[(choices.indexOf(idea.value) + 1) % choices.length].text
+function another(topic = idea.value.topic) {
+  if (!idea.value) return
+  const pool = choices.filter((choice) => choice.topic === topic)
+  const start = pool[(pool.indexOf(idea.value) + 1) % pool.length].text
   hint.value = [start, ...lines.value.slice(1)].join('\n')
 }
 const form = ref()
@@ -124,13 +128,17 @@ async function keep() {
   <section ref="form" class="tonight-form" aria-label="定制短篇">
     <header>
       <h2>今晚想读什么？</h2>
-      <button v-if="!session.sending && idea && !story" class="another" @click="another">换个开头</button>
+      <button v-if="!session.sending && idea && !story" class="another" @click="another()">换个开头</button>
       <button aria-label="关闭定制短篇" :disabled="saving" @click="emit('close')">
         <InkIcon name="x" />
       </button>
     </header>
     <form @submit.prevent="generate">
-      <small v-if="idea?.topic">灵感来自《{{ idea.title }}》 · {{ idea.topic }}</small>
+      <div v-if="topics.length > 1 && idea && !story" class="topics" role="group" aria-label="选一个开头方向">
+        <button v-for="topic in topics" :key="topic" type="button" :aria-pressed="idea.topic === topic"
+          :disabled="session.sending" @click="idea.topic !== topic && another(topic)">{{ topic }}</button>
+      </div>
+      <small v-if="idea?.topic">灵感来自《{{ idea.title }}》{{ topics.length === 1 ? ' · ' + idea.topic : '' }}</small>
       <textarea
         :rows="Math.min(6, 2 + lines.length)"
         aria-label="故事要求"
@@ -264,6 +272,12 @@ header button:last-child {
   flex-wrap: wrap;
   margin-bottom: 4px;
 }
+.topics { display: flex; gap: 16px; overflow: auto; margin-bottom: 12px; scrollbar-width: none; }
+.topics button {
+  flex: none; padding: 0; color: var(--text-secondary); font: 500 15px/1.4 var(--font-interface);
+  border-bottom: 2px solid transparent;
+}
+.topics button[aria-pressed=true] { color: var(--text-primary); font-weight: 660; border-color: currentColor; }
 .cues button {
   color: var(--text-secondary);
   font-size: 13px;

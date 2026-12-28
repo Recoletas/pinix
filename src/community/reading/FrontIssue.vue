@@ -1,6 +1,6 @@
 <script setup>
 import InkIcon from '../shell/ui/InkIcon.vue'
-import { computed, defineAsyncComponent, onMounted, ref } from 'vue'
+import { computed, defineAsyncComponent, onMounted, ref, watch } from 'vue'
 import { authorship, kinds } from '../../../community/content.mjs'
 import { menu } from '../shell/runtime/navigation'
 import { react } from '../shell/runtime/actions'
@@ -9,7 +9,7 @@ import { startReading, selection, classicalSelection } from './public/readingCha
 import { issueVisit } from './public/readingStudy'
 import BookCover from '../shell/ui/BookCover.vue'
 import Cover from '../shell/ui/Cover.vue'
-import { turnIssue } from '../../../community/readingPicks.mjs'
+import { nextCover, turnIssue } from '../../../community/readingPicks.mjs'
 import { storyIdeas } from '../../../community/storyIdeas.mjs'
 
 const Tonight = defineAsyncComponent(() => import('./Tonight.vue'))
@@ -33,6 +33,12 @@ const suggestions = computed(() => storyIdeas(data.value.feed, myPreferences.val
 
 const offset = ref(0)
 const selected = ref('')
+const shown = new Set()
+watch(() => JSON.stringify([myPreferences.value.paused, myPreferences.value.trail]), () => {
+  shown.clear()
+  selected.value = ''
+  offset.value = 0
+})
 const pool = computed(() => props.items.length
     ? props.items
     : props.current && !classicalSelection(props.current)
@@ -66,13 +72,14 @@ const front = computed(() => {
   })
 })
 const lead = computed(() => front.value[0])
-const nextPick = computed(() => {
-  const list = pool.value.filter(w => w.id !== props.current?.id)
-  const i = list.findIndex(w => w.id === lead.value?.work.id)
-  return i < 0 ? list[0] : list.length > 1 ? list[(i + 1) % list.length] : null
-})
+const nextPick = computed(() => nextCover(
+  pool.value.filter(w => w.id !== props.current?.id), lead.value?.work, shown, temporary.value,
+))
 function nextBook() {
-  selected.value = nextPick.value.id
+  const { book, reset } = nextPick.value
+  if (reset) shown.clear()
+  shown.add(lead.value.work.version)
+  selected.value = book.id
   offset.value = 0
 }
 const resume = computed(
@@ -124,6 +131,10 @@ onMounted(issueVisit)
         </button>
       </div>
     </article>
+    <button v-if="!temporary && lead?.work.reason" class="reason" @click="menu(lead.work)">
+      <span>{{ lead.work.reason }}</span>
+      <InkIcon name="sliders-horizontal" />
+    </button>
     <router-link v-if="resume" class="resume" :to="resume.link">
       <InkIcon name="book-bookmark" />
       <b>{{ current.title }}</b>
@@ -280,6 +291,23 @@ onMounted(issueVisit)
 .front {
   padding: 0 var(--gutter) 14px;
 }
+.reason {
+  display: flex;
+  width: 100%;
+  gap: 12px;
+  padding: 0;
+  border-bottom: 1px solid var(--hairline-soft);
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+.reason span {
+  flex: 1;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.reason svg { flex: none; width: 16px; height: 16px; }
 .lead {
   position: relative;
   margin-inline: calc(-1 * var(--gutter));

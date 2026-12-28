@@ -76,7 +76,7 @@ function legend(item) {
     return alias || (detail?.length <= 6 ? detail : '')
   }
   if (item.kind === 'event') return chapterName(item.at) || '事件'
-  return { place: '地点', concept: '物件', group: '群体' }[item.kind]
+  return { place: '地点', concept: item.trail ? '原词' : '物件', group: '群体' }[item.kind]
 }
 const bounds = shallowRef()
 const layout = computed(() => {
@@ -550,7 +550,7 @@ onBeforeUnmount(() => resize?.disconnect())
 }
 .pairing .verb {
   flex: none;
-  max-width: 25%;
+  max-width: min(8em, 32vw);
 }
 .proposed {
   display: inline-block;

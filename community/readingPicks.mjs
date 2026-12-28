@@ -40,6 +40,7 @@ export function editorialOrder(work) {
 // Retain links, saves and explicit searches for fixtures. Reader publications
 // keep the preference of the person browsing, independent of their AI labels.
 export const inCatalogue = (work) => !work.sample || work.ai !== 'generated' || !!selection(work)?.premiere
+const topicOf = (row) => moodOf(row) || row.entities?.find((e) => e.kind === 'theme')?.id || row.tags[0]
 
 // Separate discovery, other entries from the same world and rereads.
 // Within discovery, give another author a chance before repeating one.
@@ -64,7 +65,7 @@ export function arrangeIssue(feed, temporary = false) {
     else if (worlds.has(row.world)) related.push(row)
     else {
       worlds.add(row.world)
-      const topic = moodOf(row) || row.entities?.find((e) => e.kind === 'theme')?.id || row.tags[0]
+      const topic = topicOf(row)
       // One house credit covers independent genre samples in the opening issue.
       const key = selection(row)?.premiere ? row.id : row.authorId
       const repeat = authors.has(key) || (topic && topics.has(topic))
@@ -93,6 +94,22 @@ export function arrangeIssue(feed, temporary = false) {
     if (index >= 4) first.splice(3, 0, ...first.splice(index, 1))
   }
   return first.concat(related, reread, lowered)
+}
+
+// Deliberate browsing is not a vote. A round lasts only while this issue
+// is mounted. Prefer unread, different worlds and motifs in ranked order.
+export function nextCover(rows, current, shown, temporary = false) {
+  if (!current) return
+  const pool = rows.filter((r) => r.id !== current.id)
+  if (!pool.length) return
+  const unseen = pool.filter((r) => !shown.has(r.version))
+  const round = unseen.length ? unseen : pool
+  const fresh = round.filter((r) => temporary || (!(r.score < 0) && r.chapters.some((c) => !c.read)))
+  const choices = fresh.length ? fresh : round
+  const topic = topicOf(current)
+  const book = choices.find((r) => r.world !== current.world && (!topic || topicOf(r) !== topic))
+    || choices.find((r) => r.world !== current.world) || choices[0]
+  return { book, reset: !unseen.length }
 }
 
 // Keep the cover fixed. Only the next three slots rotate; unpicked stories

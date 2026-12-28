@@ -1,4 +1,5 @@
 <script setup>
+import { locationOf } from '../../services/reading/readingAtlas'
 import { computed, ref, watch } from 'vue'
 import InkIcon from '../shell/ui/InkIcon.vue'
 const props = defineProps({ data: Object, term: String, batch: String, disabled: Boolean })
@@ -70,6 +71,7 @@ const chapter = (c) =>
   props.data.chapters.find((ch) => ch.start <= c.sources[0].offset && c.sources[0].offset < ch.end)?.title
 const transfer = (c) => c.item && c.object && /^(?:交|递|送|转交|还|借|托付)给?$/u.test(c.action)
 function display(c) {
+  if (locationOf(c)) return c.subject + '在' + c.object + c.action
   if (c.kind === 'alias') return c.subject + ' / ' + c.object
   if (c.kind === 'identity') return c.subject + ' · ' + c.object
   const title = transfer(c) ? c.subject + ' → ' + c.object : c.subject + c.action + c.object

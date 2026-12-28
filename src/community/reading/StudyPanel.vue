@@ -10,6 +10,7 @@ import {
 } from 'vue'
 import { showConfirmDialog } from 'vant'
 import { studyPlan, studyPacket, destination, settle } from '../../services/reading/readingStudy'
+import { readingSlices } from '../../services/reading/studySlices'
 import { deltaVersion, worldMode } from '../../services/reading/worldDelta'
 import { citedPeople, readNotes, visibleNotes } from '../../services/reading/studyEvidence'
 import { sessionScope } from '../shell/runtime/scope'
@@ -29,6 +30,7 @@ const props = defineProps({
   through: Number,
   data: Object,
   ask: Boolean,
+  earlier: Boolean,
   focus: String,
 })
 const emit = defineEmits(['source', 'updated'])
@@ -44,12 +46,26 @@ const picker = ref(),
   setting = ref(false),
   preparing = ref(false)
 const question = ref(props.ask && props.focus ? '「' + props.focus + '」在前文是怎么写的？' : ''),
-  range = ref(question.value ? '已读中找' : '本章'),
+  range = ref(question.value ? '已读中找' : !props.ask && props.earlier ? '近三章已读' : '本章'),
   chapters = ref(3),
   tokens = ref(24000),
   issue = ref('')
 const plan = shallowRef()
 const base = shallowRef()
+const slice = ref(-1)
+const slices = computed(() => {
+  const full = base.value
+  if (!full?.delta || full.sources.length !== 1 || full.length <= 1100) return []
+  return readingSlices(full.sources)
+})
+const shown = computed(() => {
+  const part = slices.value[slice.value]
+  return part ? { sources: [part], length: part.raw.length, delta: true } : base.value
+})
+function pick(index) {
+  slice.value = index
+  select(shown.value.sources)
+}
 const limit = computed(() => {
   const p = plan.value
   if (!p?.sources.length) return '至少选一段原文。'
@@ -59,7 +75,8 @@ const limit = computed(() => {
 })
 function select(sources, excluded = plan.value.excluded) {
   const original = base.value
-  plan.value = studyPacket(original, model.value, sources, original.cards, excluded)
+  // The preview is newest-first, the stored roster is oldest-first.
+  plan.value = studyPacket(original, model.value, sources, original.cards?.slice().reverse(), excluded)
 }
 function omit(excluded) {
   select(plan.value.sources, excluded)
@@ -222,6 +239,7 @@ async function preview(redo = false) {
       issue.value = '已整理过这些片段'
       return
     }
+    slice.value = -1
     base.value = plan.value = { ...proposal, owner }
     if (excluded?.length) omit(excluded)
   } catch (e) {
@@ -276,13 +294,20 @@ defineExpose({ back, title })
         <h3>{{ descriptions.length > 2 ? descriptions.length + ' 章已读原文' : descriptions.join(' · ') }}</h3>
         <button v-if="revise && !plan.redo" :disabled="preparing" @click="preview(true)">重选已读原文</button>
       </div>
+      <div v-if="slices.length > 1" class="slices" role="group" aria-label="本次发送范围">
+        <button :aria-pressed="slice === -1" @click="pick(-1)">整段</button>
+        <button v-for="(part, i) in slices" :key="part.from" :aria-pressed="i === slice" @click="pick(i)">
+          第 {{ i + 1 }} 节
+        </button>
+      </div>
       <small class="estimate">
-        <span>{{ plan.length.toLocaleString() }} 字符{{ plan.more ? ' · 还有片段留在本机' : '' }}</span>
+        <span>{{ plan.length.toLocaleString() }} 字符<template v-if="plan.more"> · 另有 {{ (plan.available - plan.length).toLocaleString() }} 字符未选</template></span>
         <span>预计输入 {{ plan.input.toLocaleString() }}</span>
         <span>最多输出 {{ plan.output.toLocaleString() }} tokens</span>
       </small>
       <p v-if="plan.question">{{ plan.question }}</p>
-      <p v-else>{{ label }}{{ plan.delta ? ' · 核对身份、来往、地点与规则' : ' · 只保存逐字核对的原句' }}</p>
+      <p v-else>{{ label }}{{ plan.delta ? ' · 一次最多整理 6 条要点' : ' · 只保存逐字核对的原句' }}</p>
+      <small v-if="revise && !plan.redo">含上次未通过核对的原文，可逐段取消。</small>
       <details v-if="plan.cards?.length || plan.excluded.length">
         <summary>
           附上已确认名册 · {{ plan.cards.length }} 人 · 约 {{ plan.rosterCost }} tokens<InkIcon
@@ -314,7 +339,7 @@ defineExpose({ back, title })
           恢复名册
         </button>
       </details>
-      <StudySources :base="base" :selected="plan.sources" :revise="revise" @select="select" />
+      <StudySources :base="shown" :selected="plan.sources" :revise="revise" @select="select" />
       <p v-if="limit" role="status">{{ limit }}</p>
       <div class="buttons send-plan">
         <details class="destination">
@@ -331,7 +356,7 @@ defineExpose({ back, title })
       <h3>{{ modelLabel(model) }}</h3>
       <small class="to">{{ model.personal.baseUrl }}</small>
       <p>
-        仅本书。连续读到下一章时，自动发送上一章读过且未整理的原文，每次最多 5,000 字符。跳章和重读会跳过。
+        仅本书。连续读完一章时，自动整理一次新读的内容，最多 5,000 字符。跳读、重读和手动略过的段落不会自动发送。
       </p>
       <label v-if="worldMode(model) !== 'quotes'"
         ><input type="checkbox" v-model="roster" />附已确认姓名、别名与身份（约 300 tokens 内）</label
@@ -456,6 +481,9 @@ defineExpose({ back, title })
           >{{ receipt.failed ? '未全部通过核对 · ' : '' }}{{ receipt.length }} 字符 · 输入 {{ receipt.usage?.inputTokens ?? '未知' }} · 输出
           {{ receipt.usage?.outputTokens ?? '未知' }}</small
         >
+        <small v-if="receipt.changes != null">
+          通过 {{ receipt.changes }} 条<template v-if="receipt.remaining"> · 另有 {{ receipt.remaining }} 字符未选</template>
+        </small>
       </details>
     </template>
   </div>
@@ -571,6 +599,25 @@ label,
   display: flex;
   gap: 0 12px;
   flex-wrap: wrap;
+}
+.slices {
+  display: flex;
+  gap: 12px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.slices button {
+  flex: none;
+  min-height: 44px;
+  padding: 0 4px;
+  font-size: 14px;
+  color: var(--text-secondary);
+  border-bottom: 2px solid transparent;
+}
+.slices button[aria-pressed=true] {
+  color: var(--text-primary);
+  font-weight: 600;
+  border-color: currentColor;
 }
 .send-plan {
   position: sticky;

@@ -1,5 +1,6 @@
 import { atOffset } from './textIndex.js'
 import { pieces } from './readingPositions.js'
+import { localLines } from './readingAtlas.js'
 // Literal leads, not assertions about identity. The reader may keep any other
 // spelling by selecting it in the text. Never learn names from chapter titles.
 const actor =
@@ -21,7 +22,7 @@ const office =
 const role = /我(?:爸|妈|哥|姐|弟|妹|爹|娘)(?!爸|妈|哥|姐|弟|妹)|访客|师父|师尊/gu
 const spokenName = /(?<=问|喊|叫住|告诉|望向|看着)(\p{Script=Han}{2,3})(?=[：“，。”！])/gu
 const place =
-  /(?<=^|[，。！？；：“”\s]|推开|经过|走上|去了|进入|穿过|到|向|在|从|沿着|离开|回|回了|住进|去|[那这][座家间条栋]|了)((?:(?![把在的来到去向回和从是过进沿走开了拍您他她我你])\p{Script=Han}){1,5}?(?:市场|广场|车站|大道|公馆|码头|渡口|大厦|学院|书院|学校|旅馆|酒店|客栈|大街|公园|医院|教堂|剧院|书店|山门|城门|台|港|城|村|镇|路|街|宫|巷|桥|河|岛|楼|山|寺|站))(?=$|[，。！？：；、“”\s的里上下内外边前旁后口见有等时去来住发生开通站停遇])/gu
+  /(?<=^|[，。！？；：“”\s]|推开|经过|走上|去了|进入|穿过|到|向|在|从|沿着|离开|回|回了|住进|去|[那这][座家间条栋]|了)((?:(?![把在的来到去向回和从是过进沿走开了拍您他她我你])\p{Script=Han}){1,5}?(?:市场|广场|车站|大道|公馆|码头|渡口|大厦|学院|书院|学校|旅馆|酒店|客栈|大街|公园|医院|教堂|剧院|书店|山门|城门|台|邮局|公寓|灯塔|车行|港|城|村|镇|路|街|宫|巷|桥|河|岛|楼|山|寺|站))(?=$|[，。！？：；、“”\s的里上下内外边前旁后口见有等时去来住发生开通站停遇找出])/gu
 const common =
   /^(?:他们|她们|我们|你们|自己|来人|这人|众人|别人|大家|有人|男人|女人|孩子|老人|少年|少女|两人|对方|父亲|母亲|老板|客人|此时|现在|终于|突然|然后|只是|可惜|没有|原来|今天|昨天|明天|刚才|一直|转身|抬头|回头|低声|轻声|小声|大声|摇头|点头|一句|声音|门外|大门|出门|开门|房门|身后|眼前|这里|那里|还是|已经|一边|什么|怎么|为什么|仿佛|谁也|所有人|最后|于是|却又|直到|这样|这个|那个|果然|似乎|好像|其实|不过|可是|但是|隔街|铁门|马路|司机|麻烦|大伙|大家伙|头一个|铺面|前天|隔壁|邻居|后来|您好|开车|转头|房间|一会儿|以前)$|^[他她它我你这那一有把被从到向在等又先别正也再和了是]|[了是着过地得还都却也又才就只便没能要想会可该已不吗呢的很]$/u
 const family =
@@ -35,10 +36,11 @@ const namesWithMarker = [
 export function candidates(line, add) {
   // Avoid scanning every character with contextual regexes when the necessary
   // suffix or marker is absent (notably middle dots and workplace titles).
-  if (/[场站道馆头口厦院校店栈街园堂门台港城村镇路宫巷桥河岛楼山寺]/u.test(line))
+  if (/[场站道馆头口厦院校店栈街园堂门台港城村镇路宫巷桥河岛楼山寺局寓塔行]/u.test(line))
     for (const hit of line.matchAll(place)) {
-      const word = hit[1]
-      if (!common.test(word) && !/年|个月|小时|分钟|(?:电|柜|窗|平)台$|^\p{Script=Han}台$/u.test(word))
+      const word = hit[1].replace(/^(?:名叫|叫作|叫做|名为)/u, '')
+      if (word.length > 1 && !common.test(word) &&
+        !/年|个月|小时|分钟|[与往着赶]|^(?:随后|刚刚|立刻|沿|全|整|两|那|这)|(?:[上下]楼|道路|[电柜窗平]台|实验台|工作台|木板台)$|^[零一二三四五六七八九十]+楼$|^\p{Script=Han}台$/u.test(word))
         add(word, 'place', 3)
     }
   for (const [hint, re] of namesWithMarker)
@@ -46,6 +48,16 @@ export function candidates(line, add) {
       for (const hit of line.matchAll(re))
         if (!common.test(hit[1]) && !/^(?:名|现任|前任|一位|这位|那位)/u.test(hit[1]))
           add(hit[1], 'person', 4)
+  if (/又名|本名|原名|绰号/u.test(line)) {
+    const names = /(?:^|[，。！？；\s])([\p{Script=Han}]{2,3})(?:又名|本名|原名|绰号)([\p{Script=Han}]{2,4})(?=$|[，。！？；\s])/gu
+    for (const [, name, other] of line.matchAll(names)) {
+      if (!family.test(name) || common.test(name)) continue
+      add(name, 'person', 4)
+      // A named alias is a person candidate. It remains a separate entry
+      // until the reader explicitly decides whether to merge the names.
+      if (!common.test(other)) add(other, 'person', 3)
+    }
+  }
   // Kinship terms are searchable, but their speaker can change on every line.
   if (/问|喊|叫住|告诉|望向|看着/u.test(line))
     for (const hit of line.matchAll(spokenName))
@@ -125,9 +137,17 @@ export function visibleClues(book, end, owner) {
   return choices
 }
 
-export async function suggest(text, spans, signal) {
+export async function suggest(text, spans, signal, lines = []) {
   const found = new Map()
-  for await (const { page } of pieces(text, spans, signal)) {
+  let tail = ''
+  for await (const { page, first } of pieces(text, spans, signal)) {
+    if (first) tail = ''
+    if (page.prefix !== tail) {
+      page.prefix = tail
+      page.lines = localLines(page, tail, text)
+    }
+    for (const line of page.lines) lines.push(line)
+    tail = (tail + page.body).slice(-112)
     if (!page.labels) {
       const { from, body } = page
       const names = new Map()

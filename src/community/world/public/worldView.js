@@ -21,5 +21,8 @@ export function worldView() {
       return first
     },
   }
-  return { map, graph: graphView(), cast: graphView(), positions: {} }
+  return {
+    map, graph: graphView(), cast: graphView(), positions: {},
+    rememberFrame(id) { this.frame = id },
+  }
 }

@@ -1,8 +1,10 @@
 import { describe, it, expect, vi } from 'vitest'
+import { program } from '../../demo/program.js'
 import { effectScope, ref } from 'vue'
 import { useManuscriptDock } from '../community/studio/assistant/useManuscriptDock.js'
 import { chapterLabel } from '../community/studio/public/locations.js'
-import { stoppingPoint } from '../services/writing/manuscriptIndex.js'
+import { orderedBooks, stoppingPoint, writingExcerpt } from '../services/writing/manuscriptIndex.js'
+import { chapterKey } from '../services/writing/privateLibrary.js'
 import { existsSync, readFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
@@ -95,6 +97,17 @@ const desktopProjectGate = existsSync(desktopProjectGatePath)
 
 describe('workbench control contract (U1)', () => {
   it('keeps first-run guidance truthful and bound to one book', () => {
+    // A shared link should take the class to the same operation, even without
+    // the private selection or a server. Only the book and instructions differ.
+    const offline = program().flatMap(part => part.steps)
+    const live = program({ novel: true, connected: true }).flatMap(part => part.steps)
+    expect(new Set(offline.map(step => step.id)).size).toBe(offline.length)
+    expect(live.map(step => step.id)).toEqual(offline.map(step => step.id))
+    expect(offline.find(step => step.id === 'join').tip).toContain('离线')
+    expect(live.find(step => step.id === 'read').text).toContain('诡秘之主')
+    expect(live.find(step => step.id === 'fork').text).toContain('林教头风雪山神庙')
+    expect(offline.find(step => step.id === 'trace').tip).toContain('实录')
+
     const welcome = readFileSync(resolve(__dirname, '../views/AuthoringWelcomeView.vue'), 'utf8')
     expect(welcome).toContain('v-for="book in visibleBooks"')
     expect(welcome).not.toContain('.slice(0, 3)')
@@ -764,6 +777,20 @@ expect(uiAudit).toContain("element.closest('[aria-hidden=\"true\"], [inert]')")
     const caret = { start: 7, end: 7 }
     expect(stoppingPoint({ ...note, cursor: caret })).toBe('河上')
     expect(stoppingPoint(note)).toBe('“好。”')
+    expect(writingExcerpt({ ...note, cursor: caret })).toEqual({
+      previous: '“好。”', text: '河上', tail: '起了雾。', following: '', opening: false,
+    })
+    expect(writingExcerpt(note)).toEqual({ previous: '', text: '“好。”', tail: '', following: '河上起了雾。', opening: true })
+    // Revisiting a middle chapter changes the writing preview, never the reading order or total.
+    const work = { kind: 'book', id: 'novel', chapterIds: ['one', 'two', 'three'] }
+    const parts = work.chapterIds.map((id, i) => ({
+      kind: 'chapter', key: chapterKey(work.id, id), id, count: i + 1, opened: i === 1 ? 5 : i,
+    }))
+    const [writingBook] = orderedBooks([work, ...parts.slice().reverse(),
+      { kind: 'note', id: 'other', ideaBookId: work.id, count: 72, opened: 6 }])
+    expect(writingBook.rows.map(part => part.id)).toEqual(work.chapterIds)
+    expect(writingBook.last.id).toBe('two')
+    expect(writingBook.count).toBe(6)
     expect(sketchPassage(note, caret).text).toBe('河上起了雾。')
     expect(sketchPassage(note, { start: 5, end: 7 }, true)).toMatchObject({ text: '', start: 7, end: 7 })
 
@@ -1003,6 +1030,42 @@ const reviewSource = await readFile(resolve(__dirname, '../components/authoring/
     expect(reviewSource).toContain('@keydown.esc')
     expect(reviewSource).not.toMatch(/#[0-9a-fA-F]{6}/)
 }
+    // A past preference must not resurrect a retired sample or suppress a real publication.
+    const { summary } = await import('../../community/content.mjs')
+    const { arrangeIssue, storyWorld, turnIssue } = await import('../../community/readingPicks.mjs')
+    const sample = {
+      id: 'excerpt', world: 'excerpt', kind: 'world', sample: true, ai: 'human', cover: 'photo', tags: [],
+      source: { url: 'https://example.org/story', label: '短篇', fullText: true }, chapters: [{ id: 'one' }],
+    }
+    const excerpt = summary(sample, { tags: [] }, () => false)
+    const old = { ...excerpt, id: 'tomorrow', world: 'tomorrow', version: 'tomorrow-1', source: null, ai: 'generated', score: 90 }
+    const other = { ...old, id: 'new', world: 'new', sample: false }
+    const comic = { ...excerpt, kind: 'comic', id: 'strip', score: 80, source: { label: '漫画' } }
+    const intro = { ...excerpt, id: 'intro', score: 70, source: { label: '简介' } }
+    const series = { ...excerpt, hasArchive: true, source: { ...excerpt.source, worldArchive: true } }
+    const topic = (id, fandom) => ({ ...excerpt, id, world: id, fandoms: [fandom] })
+    const lineup = [topic('a', '甲'), topic('b', '甲'), topic('c', '乙'), topic('d', '丙')]
+    expect([comic, intro, excerpt, series].filter(storyWorld)).toEqual([series])
+    expect(arrangeIssue([...lineup, series]).map(x => x.id)).toEqual(['excerpt', 'a', 'c', 'd', 'b'])
+    const shelf = [series, ...lineup, ...['classic-pass', 'classic-feast', 'classic-valley'].map(id => ({
+      ...old, id, world: id, version: id + '-1', ai: 'human', hasArchive: true,
+    }))]
+    const collection = [series, ...shelf, other, { ...excerpt, id: 'novel', world: 'novel' }]
+    const covers = new Set()
+    for (const turn of [0, 1, 2, 3]) {
+      const { highlights, shelf: more } = turnIssue(collection, turn)
+      covers.add(highlights[0])
+      expect(highlights).toHaveLength(3)
+      const all = [...highlights, ...more]
+      expect(new Set(all.map(w => w.id)).size).toBe(all.length)
+      expect(new Set(all)).toEqual(new Set(collection))
+      expect(all.every(w => w.chapters.length > 0)).toBe(true)
+    }
+    expect(covers.size).toBeGreaterThan(2)
+    expect(arrangeIssue([old, comic, intro, excerpt])).toEqual([excerpt])
+    expect(arrangeIssue([old, other, { ...excerpt, less: true }])).toEqual([other])
+    expect(summary({ ...sample, sample: false }, {}, () => false).source).toBeUndefined()
+
     // Only the disputed occurrence should be offered for a second request.
     const { deltaVersion, groundedDelta } = await import('../services/reading/worldDelta')
     const { studyPlan, reserve, settle } = await import('../services/reading/readingStudy')

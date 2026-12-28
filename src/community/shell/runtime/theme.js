@@ -5,6 +5,8 @@ export const options = reactive({
   face: 'serif',
   font: 18,
   leading: 1.85,
+  paragraphGap: 1,
+  tracking: 5,
   bubbles: true,
   pure: false,
   nameHints:false,

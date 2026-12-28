@@ -40,6 +40,10 @@ export function readerArchive(work, seen, link = (id) => id) {
   if (work.sample) {
     // The catalogue keeps chapter hashes, not bodies. Only a collated sample can
     // provide a second textual source alongside its illustrated passages.
+    if (work.mentions?.length) {
+      const ids = new Set(archive.objects.map(o => o.id))
+      archive.observations = work.mentions.filter(m => seen(work, m.at) && ids.has(m.a) && ids.has(m.b))
+    }
     const anchors = new Map((work.facts || []).map(f => [f.id, f.paragraph]))
     for (const fact of archive.facts) {
       const paragraph = anchors.get(fact.id)
@@ -255,6 +259,8 @@ export function summary(row, discovery, seen, read = seen) {
     authorId,
     ai,
     cover,
+    ...(kind === 'world' && id === world && (row.map || row.objects?.length > 1 || row.facts?.length) && { hasArchive: true }),
+    ...(sample && row.source?.url?.startsWith('https://') && { source: row.source }),
     ...(sample && row.setting && { setting: row.setting }),
     ...discovery,
     complete,

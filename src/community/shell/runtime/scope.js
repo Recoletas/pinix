@@ -47,7 +47,9 @@ export const readLink = (item, chapter = '', version = '') => ({
   query: version ? { v: version } : {},
 })
 export const imageUrl = (source) =>
-  isSampleArt(source) ? './' + source : server.value + '/api/community/files/' + source
+  isSampleArt(source) || /^shelf-\d+\.(png|jpg)$/.test(source) || (preview.value && /^folio-[0-9a-f-]{36}\.webp$/.test(source))
+    ? './' + source
+    : server.value + '/api/community/files/' + source
 export const following = (type, id) => data.value.follows.some((f) => f.type === type && f.id === id)
 export const reacted = (type, id) => data.value.reactions.some((f) => f.type === type && f.id === id)
 export const readingScope = () => (preview.value ? 'sample' : sessionScope())

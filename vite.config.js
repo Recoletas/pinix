@@ -3,7 +3,7 @@ import { gzipSync } from 'node:zlib'
 import vue from '@vitejs/plugin-vue'
 import { VitePWA } from 'vite-plugin-pwa'
 import { resolve } from 'path'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { resolveBuildInfo } from './scripts/lib/resolve-build-info.mjs'
 import { sharePageText } from './scripts/lib/share-page-text.mjs'
 
@@ -23,6 +23,29 @@ const devBackendOrigin = resolveDevBackendOrigin(process.env.PINAX_DEV_BACKEND_O
 // 白名单构建身份：版本/短commit/channel/dirty；无 .git 时 commit 为 unknown。
 const pkgInfo = JSON.parse(readFileSync(resolve(__dirname, 'package.json'), 'utf8'))
 const nativeConfig = JSON.parse(readFileSync(resolve(__dirname, 'capacitor.config.json'), 'utf8'))
+function readingJackets(folder) {
+  if (!folder) return
+  const file = resolve(folder, 'jackets.json')
+  if (!existsSync(file)) return
+  const jackets = JSON.parse(readFileSync(file, 'utf8'))
+  return {
+    name: 'reading-jackets',
+    buildStart() {
+      for (const { image } of jackets) {
+        if (!/^shelf-\d+\.(png|jpg)$/.test(image)) throw Error('书封名称无效')
+        this.emitFile({ type: 'asset', fileName: image, source: readFileSync(resolve(folder, image)) })
+      }
+    },
+    transformIndexHtml(_, ctx) {
+      if (ctx.path !== '/index.html') return
+      return [{
+        tag: 'script', attrs: { type: 'application/json', id: 'reading-jackets' },
+        children: JSON.stringify(jackets).replaceAll('<', '\\u003c'),
+      }]
+    },
+  }
+}
+
 const buildInfo = resolveBuildInfo({ version: pkgInfo.version, root: __dirname })
 
 export default defineConfig(({ mode, command }) => ({
@@ -35,11 +58,12 @@ export default defineConfig(({ mode, command }) => ({
   },
   cacheDir: mode === 'authoring-smoke' ? 'node_modules/.vite-authoring' : 'node_modules/.vite',
   plugins: [
+    command === 'build' && readingJackets(process.env.PINIX_CLASSROOM_DIR),
     (mode === 'production' || mode === 'mobile') && sharePageText(),
-    // Small mobile templates cost more as separate hoisted nodes. Keep Vue's
-    // patch flags and handler cache, and leave the desktop/probe builds alone.
+    // Small mobile templates cost more as hoisted nodes and cached one-off
+    // handlers. Keep patch flags and the desktop/probe builds unchanged.
     vue(mode === 'production' || mode === 'mobile'
-      ? { template: { compilerOptions: { hoistStatic: false } } }
+      ? { template: { compilerOptions: { hoistStatic: false, cacheHandlers: false } } }
       : {}),
     // Text, artwork placements and entity bindings are data. Compile them once
     // for offline reading instead of shipping the seed builders to each phone.
@@ -51,7 +75,17 @@ export default defineConfig(({ mode, command }) => ({
       async load(id) {
         if (id !== '\0virtual:pinix-editions') return
         const { editions } = await import('./community/sampler.mjs')
-        const source = gzipSync(JSON.stringify(editions), { level: 9 })
+        // An explicit local build may add a classroom set. Never search user
+        // directories or read the live community database during a normal build.
+        const folder = command === 'build' && process.env.PINIX_CLASSROOM_DIR
+        const extra = folder ? JSON.parse(readFileSync(resolve(folder, 'editions.json'), 'utf8')) : []
+        const pictures = new Set(extra.flatMap(w => [w.cover, ...w.images.map(p => p.id)]))
+        for (const fileName of pictures) {
+          if (!fileName) continue
+          if (!/^folio-[0-9a-f-]{36}\.webp$/.test(fileName)) throw Error('选读图片名称无效')
+          this.emitFile({ type: 'asset', fileName, source: readFileSync(resolve(folder, fileName)) })
+        }
+        const source = gzipSync(JSON.stringify([...extra, ...editions]), { level: 9 })
         if (command === 'serve') return 'export default "data:application/octet-stream;base64,' + source.toString('base64') + '"'
         const ref = this.emitFile({ type: 'asset', name: 'editions.bin', source })
         return 'export default import.meta.ROLLUP_FILE_URL_' + ref
@@ -72,12 +106,15 @@ export default defineConfig(({ mode, command }) => ({
         handler: (html) => html.replace('/src/community/shell/main.js', '/scripts/ime-probe/main.js'),
       },
     },
-    mode !== 'mobile' && mode !== 'ime-probe' &&
+    mode !== 'mobile' && mode !== 'ime-probe' && mode !== 'demo' &&
       VitePWA({
         injectRegister: false,
         manifest: false,
         workbox: {
-          globPatterns: ['index.html', 'phone.html', 'assets/**/*.{js,css,woff2,svg,bin}', '*.webp', '*.webmanifest', '*icon*.png'],
+          globPatterns: [
+            'index.html', 'phone.html', 'assets/**/*.{js,css,woff2,svg,bin}', '*.webp', '*.webmanifest', '*icon*.png',
+            ...(process.env.PINIX_CLASSROOM_DIR ? ['shelf-*.{png,jpg}'] : []),
+          ],
           navigateFallbackDenylist: [/^\/api(?:\/|$)/, /^\/phone\.html$/],
           // Switch the offline shell after its assets are ready. Never reload an open draft.
           skipWaiting: true,

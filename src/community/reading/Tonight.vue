@@ -15,13 +15,7 @@ import { observe } from './public/readingStudy'
 const props = defineProps({ ideas: Array, cues: Array })
 const emit = defineEmits(['close'])
 // Snapshot on opening so a feed refresh cannot overwrite the reader's edits.
-const choices = props.ideas.length
-  ? props.ideas
-  : [
-      { text: '末班船开走后，有人从售票窗下递进两枚湿硬币。' },
-      { text: '奶奶上山采茶，把我托付给一只从来不肯进屋的猫。' },
-      { text: '这次同学聚会，全班唯独没请当年的老师。地点却定在了她家。' },
-    ]
+const choices = props.ideas
 const hint = ref(choices[0].text)
 const topics = [...new Set(choices.map((choice) => choice.topic).filter(Boolean))]
 const cues = props.cues
@@ -134,7 +128,7 @@ async function keep() {
       </button>
     </header>
     <form @submit.prevent="generate">
-      <div v-if="topics.length > 1 && idea && !story" class="topics" role="group" aria-label="选一个开头方向">
+      <div v-if="topics.length && (topics.length > 1 || !idea?.topic) && idea && !story" class="topics" role="group" aria-label="选一个开头方向">
         <button v-for="topic in topics" :key="topic" type="button" :aria-pressed="idea.topic === topic"
           :disabled="session.sending" @click="idea.topic !== topic && another(topic)">{{ topic }}</button>
       </div>
@@ -257,12 +251,13 @@ header button:last-child {
   min-height: 90px;
   field-sizing: content;
   max-height: 32dvh;
-  margin-top: 7px;
+  margin: 10px 0 4px;
   resize: none;
-  padding: 12px 14px;
+  padding: 14px 16px;
   border-radius: 13px;
-  font: 16px/1.6 var(--prose);
-  background: var(--surface-workbench-input);
+  font: 17px/1.72 var(--prose);
+  letter-spacing: .025em;
+  background: var(--surface-workbench);
   border: 1px solid var(--hairline-soft);
   color: var(--text-primary);
 }
@@ -293,12 +288,18 @@ header button:last-child {
   height: 14px;
 }
 .row {
-  margin-bottom: 8px;
+  margin: 10px 0 12px;
+}
+.action {
+  flex: none;
+  padding-inline: 20px;
+  border-radius: 24px;
 }
 .model {
   min-width: 0;
 }
 .model button {
+  padding-inline: 0;
   max-width: 100%;
   gap: 6px;
   font-weight: 580;

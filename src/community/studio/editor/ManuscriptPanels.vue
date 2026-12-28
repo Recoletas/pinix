@@ -89,6 +89,7 @@ const stats = computed(() => {
         v-model:face="options.face"
         v-model:font="options.font"
         v-model:leading="options.leading"
+        :novel="isNote ? undefined : options"
       />
     </section>
     <WorldLookup

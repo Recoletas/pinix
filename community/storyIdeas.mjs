@@ -1,6 +1,10 @@
 import { moodOf, tasteSources } from './readingTaste.mjs'
 
 const hooks = {
+  魔法: [
+    '全城停电。只有我十二岁那年画在墙上的灯亮了。',
+    '入学第三天，魔杖寄来一封信，申请更换主人。',
+  ],
   一物两用: [
     '宗门大比，我师姐抽到一把只肯削梨的剑。她连夜去给对手改了个名。',
     '白天用来晾衣服的竹竿，到了夜里救下了全船的人。',
@@ -26,7 +30,7 @@ function subject(book) {
 
 // Pick motifs from the same visible editions used for ranking. A prompt
 // never incorporates reading history, a private excerpt or a person's name.
-export function storyIdeas(feed, prefs, now) {
+export function storyIdeas(feed, prefs, now, turn = 0) {
   const sources = prefs.paused ? [] : tasteSources(feed, prefs, now)
   const muted = new Set(sources.filter((s) => s.weight < 0).map((s) => subject(s.source)).filter(Boolean))
   const topics = new Map(),
@@ -53,5 +57,17 @@ export function storyIdeas(feed, prefs, now) {
     if (choices.length === 3) break
   }
   const cues = [...strengths.keys()].sort((a, b) => strengths.get(b) - strengths.get(a)).slice(0, 3)
-  return { ideas: [0, 1].flatMap((i) => choices.map((pair) => pair[i])), cues }
+  const ideas = [0, 1].flatMap((i) => choices.map((pair) => pair[i]))
+  const openers = ideas.filter(idea => !idea.prompt)
+  // An invitation shows the actual opening the reader can edit. Keep genre
+  // instructions in the form and never pass them off as a quotation.
+  if (!openers.length) {
+    for (const [text, art] of [
+      [hooks.不可能的物证[0], 'heroes'],
+      [hooks.魔法[0], 'market'],
+      [hooks.熟人间的默契[0], 'table'],
+      [hooks.不可能的物证[1], 'tomorrow'],
+    ]) openers.push({ text, art })
+  }
+  return { ideas: [...new Set([openers[turn % openers.length], ...ideas, ...openers])], cues }
 }

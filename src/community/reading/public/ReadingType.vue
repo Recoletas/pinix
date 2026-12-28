@@ -1,14 +1,20 @@
 <script setup>
+import { toRef } from 'vue'
 import InkIcon from '../../shell/ui/InkIcon.vue'
 
 const face = defineModel('face', { type: String, default: 'serif' })
 const font = defineModel('font', { type: Number, required: true })
 const leading = defineModel('leading', { type: Number, required: true })
 const emit = defineEmits(['commit'])
+const props = defineProps({ novel: Object })
 const scales = [
   { title: '字号', model: font, min: 15, max: 28, step: 1 },
   { title: '行距', model: leading, min: 1.4, max: 2.4, step: 0.05 },
 ]
+if (props.novel) scales.push(
+  { title: '段距', model: toRef(props.novel, 'paragraphGap'), min: 0, max: 2, step: .1, unit: ' 字' },
+  { title: '字距', model: toRef(props.novel, 'tracking'), min: 0, max: 15, step: 1, unit: '%' },
+)
 function stepBy(scale, direction) {
   const value = scale.model.value + scale.step * direction
   scale.model.value = Math.min(scale.max, Math.max(scale.min, Number(value.toFixed(2))))
@@ -31,7 +37,7 @@ function stepBy(scale, direction) {
     </div>
     <div v-for="scale in scales" :key="scale.title" class="measure">
       <span
-        >{{ scale.title }}<small>{{ scale.model.value }}</small></span
+        >{{ scale.title }}<small>{{ scale.model.value }}{{ scale.unit }}</small></span
       >
       <button
         type="button"
@@ -102,12 +108,13 @@ function stepBy(scale, direction) {
 }
 .measure {
   display: grid;
-  grid-template-columns: clamp(68px, 20vw, 80px) 48px minmax(0, 1fr) 48px;
+  grid-template-columns: max(82px, 5em) 48px minmax(0, 1fr) 48px;
   align-items: center;
 }
 .measure span {
   display: flex;
   gap: 8px;
+  white-space: nowrap;
   align-items: baseline;
   font-weight: 510;
 }

@@ -356,8 +356,6 @@ body #app {
   padding: var(--safe-top) calc(var(--gutter) - 10px) 0;
   height: calc(64px + var(--safe-top));
   background: transparent;
-}
-.pinix:has(.front .lead img) > .mainbar:not(:has(+ .connection-warning)) {
   color: white;
   text-shadow: 0 1px 9px #0004;
 }

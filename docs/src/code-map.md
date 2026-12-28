@@ -5,9 +5,9 @@
 以下路径以 `src/community/` 为起点。跨目录复用的组件都在业务域的 `public/` 中。
 
 - `shell/main.js` 启动应用，`shell/Community.vue` 组装页面与底栏，`shell/dock.js` 保存位置。`shell/runtime/` 管理会话、主题与阅读范围，`shell/ui/` 提供图标和面板。
-- `reading/Home.vue` 与 `reading/FrontIssue.vue` 呈现推荐。在线阅读见 `reading/Reader.vue`，书架与本机书见 `reading/Bookshelf.vue`、`reading/DeviceShelf.vue`。
+- `reading/Home.vue` 、`reading/FrontIssue.vue` 和 `reading/IssueCover.vue` 呈现推荐。主推与书封使用 `turnIssue` 的同一批结果。在线阅读见 `reading/Reader.vue`，书架与浏览记录见 `reading/Bookshelf.vue`。作品加书由 `shell/ui/ShelfButton.vue` 统一处理，访问章节由 `shell/runtime/bookmarks.js` 记在本机。文件导入见 `reading/DeviceShelf.vue`。
 - `world/ReadingMoments.vue` 选择世界与阅读范围，`world/WorldScene.vue` 连接世界首页、档案与正文。`world/public/Atlas.vue` 和 `world/public/RelationGraph.vue` 共用 `world/worldCamera.js`。
-- `studio/Library.vue` 管理作品，`studio/editor/Manuscript.vue` 与 `studio/submission/Submission.vue` 共用正文输入逻辑。`studio/assistant/ManuscriptDock.vue` 负责原位问答，`studio/art/ComicDesk.vue` 负责画格。发布与接力分别在 `studio/publish/` 和 `studio/relay/`。
+- `studio/Library.vue` 管理作品，`studio/editor/Manuscript.vue` 与 `studio/submission/Submission.vue` 共享输入与撤销逻辑。章节由 `studio/editor/chapterInput.js` 在段落与纯文本偏移之间转换，速记使用原生文本框。`studio/assistant/ManuscriptDock.vue` 负责原位问答，`studio/art/ComicDesk.vue` 负责画格。发布与接力分别在 `studio/publish/` 和 `studio/relay/`。
 - `social/public/Comments.vue` 管理段评，`social/Messages.vue` 处理消息与定位。公开范围由仓库根目录下的 `community/content.mjs`、`community/readingReferences.mjs` 共同约束。
 - 服务见 `community/server/`，隔离验收见 `community/scripts/`，使用步骤见[阅读与创作](community.md)。
 

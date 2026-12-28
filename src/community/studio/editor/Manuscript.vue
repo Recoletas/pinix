@@ -1,4 +1,5 @@
 <script setup>
+import './chapterInput'
 import PunctuationBar from './PunctuationBar.vue'
 import HistoryButtons from './HistoryButtons.vue'
 import ManuscriptHeader from './ManuscriptHeader.vue'
@@ -153,6 +154,8 @@ function onScroll() {
 const pageStyle = computed(() => ({
   '--writing-size': options.font + 'px',
   '--writing-leading': options.leading,
+  '--tracking': options.tracking / 100 + 'em',
+  '--paragraph-gap': options.paragraphGap + 'em',
   ...viewport.value,
 }))
 
@@ -191,7 +194,8 @@ const fromAssistant = Boolean(window.history.state?.fromAssistant)
 const fromArchive = Boolean(window.history.state?.fromArchive)
 async function back() {
   if (fromArchive || fromAssistant) return router.back()
-  await router.replace(isNote ? '/writing?tab=notes' : '/writing')
+  const query = isNote ? { tab: 'notes', book: history.state?.writingBook } : { book: manuscript.bookId }
+  await router.replace({ path: '/writing', query })
 }
 function systemBack(event) {
   if (event.defaultPrevented || panel.value) return
@@ -240,8 +244,12 @@ onBeforeUnmount(() => {
             <span v-if="heading.number" class="ordinal">{{ heading.number }}</span><span>{{ heading.name }}</span>
           </button>
         </div>
-        <textarea
+        <component
+          :is="isNote ? 'textarea' : 'pinix-chapter'"
           class="writing-input"
+          :contenteditable="isNote ? undefined : panel === 'new' ? 'false' : 'plaintext-only'"
+          :role="isNote ? undefined : 'textbox'"
+          aria-multiline="true"
           ref="input"
           :readonly="panel === 'new'"
           :aria-label="isNote ? '速记内容' : '章节正文'"
@@ -262,7 +270,7 @@ onBeforeUnmount(() => {
           @keyup="queue(false)"
           @focus="focused = true; searchSeed = null"
           @blur="finishText"
-        ></textarea>
+        />
         <ProposedText
           v-if="open && !focused && !composing && dock?.revision"
           :input="input"
@@ -426,7 +434,7 @@ onBeforeUnmount(() => {
   line-height: 26px;
 }
 .opener.lengthy img { opacity: .18; }
-.manuscript-page textarea.writing-input {
+.manuscript-page .writing-input {
   display: block;
   height: 100%;
   min-height: 0;
@@ -446,7 +454,7 @@ onBeforeUnmount(() => {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-.manuscript-page .opener + textarea.writing-input {
+.manuscript-page .opener + .writing-input {
   padding-top: var(--heading-size);
 }
 @container (height < 410px) {
@@ -458,7 +466,7 @@ onBeforeUnmount(() => {
   .opener {
     display: none;
   }
-  .manuscript-page .opener + textarea.writing-input {
+  .manuscript-page .opener + .writing-input {
     padding-top: 6px;
   }
 }
@@ -467,10 +475,35 @@ onBeforeUnmount(() => {
   text-spacing-trim: trim-start;
   text-autospace: no-autospace;
 }
+pinix-chapter.writing-input {
+  text-spacing-trim: space-first;
+  letter-spacing: var(--tracking);
+  overflow-anchor: none;
+  touch-action: manipulation;
+  scroll-padding-block: 1lh;
+  user-select: text;
+  -webkit-user-select: text;
+}
+pinix-chapter :deep(> div) {
+  text-indent: calc(2em + 2 * var(--tracking));
+  min-height: 1lh;
+}
+/* The new line gets its gap on Enter. An authored blank already supplies space. */
+pinix-chapter :deep(> div:not(:has(br)) + div:is(:not(:has(br)), :last-child)) {
+  margin-top: var(--paragraph-gap);
+}
+pinix-chapter :deep(> [data-indented]) { text-indent: 0; }
+pinix-chapter[data-empty]::before {
+  position: absolute;
+  margin-inline-start: calc(2em + 2 * var(--tracking));
+  content: attr(placeholder);
+  pointer-events: none;
+  color: var(--text-muted);
+}
 .writing-input::placeholder {
   color: var(--text-muted);
 }
-.manuscript-page textarea.writing-input:not(:focus) {
+.manuscript-page .writing-input:not(:focus) {
   --marked-line: color-mix(in srgb, var(--accent) 16%, transparent);
   background: var(--marked-range, transparent);
 }
@@ -543,7 +576,7 @@ onBeforeUnmount(() => {
   .writing-tools {
     min-height: 44px;
   }
-  .manuscript-page textarea.writing-input {
+  .manuscript-page .writing-input {
     padding-bottom: 6px;
   }
 }

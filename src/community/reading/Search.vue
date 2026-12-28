@@ -9,7 +9,8 @@ import { isCentral } from '../../../community/discovery.mjs'
 import { matchesFandom, isVisual } from '../../../community/fandoms.mjs'
 import { kinds, tagList } from '../../../community/content.mjs'
 import { directory, circleTerms, inCircles, fandomFeed } from '../world/public/fandomDirectory'
-import { searchTabs, libraryTabs, searchTab, classicalSelection } from './public/readingChannels'
+import Cover from '../shell/ui/Cover.vue'
+import { storyWorld, startReading, searchTabs, libraryTabs, searchTab, classicalSelection } from './public/readingChannels'
 import FandomDirectory from '../world/public/FandomDirectory.vue'
 import ReaderTopics from './ReaderTopics.vue'
 import Feature from './public/Feature.vue'
@@ -64,7 +65,7 @@ watch(
   },
 )
 const all = computed(() => data.value.feed)
-const worlds = computed(() => all.value.filter((row) => row.kind === 'world'))
+const worlds = computed(() => all.value.filter(storyWorld))
 const searchCircles = computed(() => circleTerms(term.value))
 const hasMatchingCircle = computed(
   () =>
@@ -110,7 +111,7 @@ function matches(row) {
 const branched = computed(() => new Set(all.value.filter((w) => w.id !== w.world).map((w) => w.world)))
 const results = computed(() => {
   const rows = all.value.filter(matches)
-  if (worldsOnly) return rows.filter((w) => w.kind === 'world')
+  if (worldsOnly) return rows.filter(storyWorld)
   switch (tab.value) {
     case '古典选读':
       return rows.filter(classicalSelection)
@@ -243,7 +244,14 @@ function addFilter() {
         loosing-text="松开刷新"
         loading-text="刷新中"
       >
-        <template v-for="w in results.slice(0, limit)" :key="w.id">
+        <section v-if="tab === '图画'" class="gallery section">
+          <router-link v-for="w in results.slice(0, limit)" :key="w.id" :to="startReading(w).link">
+            <Cover :source="w.thumbnail || w.cover" loading="lazy" />
+            <strong>{{ w.title }}</strong>
+            <small>{{ kinds[w.kind] }} · {{ w.author }}</small>
+          </router-link>
+        </section>
+        <template v-for="w in tab === '图画' ? [] : results.slice(0, limit)" :key="w.id">
           <WorldEntry v-if="worldsOnly" :book="w" :branched="branched.has(w.id)" />
           <Feature
             v-else
@@ -266,6 +274,33 @@ function addFilter() {
   </main>
 </template>
 <style scoped>
+.gallery {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 19px 13px;
+}
+.gallery img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4/5;
+  object-fit: cover;
+  object-position: center top;
+  border-radius: 6px;
+  margin-bottom: 7px;
+}
+.gallery strong {
+  font: 600 15px/1.5 var(--font-interface);
+  line-break: strict;
+}
+.gallery small {
+  display: block;
+  margin-top: 3px;
+  font-size: 12px;
+  color: var(--text-secondary);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
 .pinix .scope,
 .filters {
   display: flex;

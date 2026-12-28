@@ -1,11 +1,13 @@
 <script setup>
+import ShelfButton from '../shell/ui/ShelfButton.vue'
 import InkIcon from '../shell/ui/InkIcon.vue'
 import { ref } from 'vue'
 import { useRouter } from 'vue-router'
+import { storyWorld } from '../reading/public/readingChannels'
 import { isTopic } from '../../../community/content.mjs'
 import { ui, notice } from '../shell/runtime/navigation'
-import { changeTaste, follow, react, send, write, signedIn } from '../shell/runtime/actions'
-import { preview, temporary, data, card, me, following, reacted } from '../shell/runtime/scope'
+import { changeTaste, follow, send, write, signedIn } from '../shell/runtime/actions'
+import { preview, temporary, data, card, me, following } from '../shell/runtime/scope'
 import { api } from '../shell/runtime/session'
 import { observe } from '../reading/public/readingStudy'
 const { item } = defineProps({ item: Object })
@@ -99,6 +101,7 @@ async function exportWork() {
       <button class="action">新建合集并收入</button>
     </form>
     <div class="actions" v-else>
+      <ShelfButton :work="item" label @click="close" />
       <template v-if="!temporary && card(item.id)?.version === item.version">
         <section v-if="item.reason" class="why">
           <h3>为什么推荐</h3>
@@ -119,10 +122,7 @@ async function exportWork() {
         >
           <InkIcon name="note-pencil" />修订作品
         </button>
-        <button @click="react('save', item.id)">
-          <InkIcon name="bookmark" />{{ reacted('save', item.id) ? '取消收藏' : '收藏' }}
-        </button>
-        <button v-if="item.id === item.world" @click="follow('world', item.id)">
+        <button v-if="storyWorld(item)" @click="follow('world', item.id)">
           <InkIcon name="user-plus" />{{ following('world', item.id) ? '取消关注世界' : '关注世界' }}
         </button>
         <button @click="follow('author', item.authorId)" v-if="item.authorId !== me?.id">
@@ -172,7 +172,7 @@ async function exportWork() {
           <details class="topics">
             <summary>更多屏蔽选项</summary>
             <button @click="block('author', item.authorId)"><InkIcon name="prohibit" />屏蔽作者</button>
-            <button @click="block('world', item.world)"><InkIcon name="prohibit" />屏蔽这个世界</button>
+            <button v-if="item.id !== item.world || storyWorld(item)" @click="block('world', item.world)"><InkIcon name="prohibit" />屏蔽这个世界</button>
             <button v-for="name in item.fandoms" :key="'fandom:' + name" @click="block('fandom', name)">
               <InkIcon name="eye-slash" />不看「{{ name }}」同人
             </button>

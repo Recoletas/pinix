@@ -6,21 +6,22 @@ import { PullRefresh } from 'vant'
 import { data, temporary } from '../shell/runtime/scope'
 import { follow } from '../shell/runtime/actions'
 import { refresh } from '../shell/runtime/session'
-import { channelOf, follows, lastRead, recommendations, inCatalogue, classicalSelection } from './public/readingChannels'
+import { storyWorld, channelOf, follows, lastRead, recommendations, issueWorks } from './public/readingChannels'
 import FrontIssue from './FrontIssue.vue'
 import Feature from './public/Feature.vue'
 
 const route = useRoute()
 const channel = computed(() => channelOf(route))
 const feed = computed(() => data.value.feed)
-const worlds = computed(() => feed.value.filter((w) => w.kind === 'world' && inCatalogue(w)))
+const pool = computed(() => issueWorks(feed.value))
+const worlds = computed(() => pool.value.filter(storyWorld))
 const newest = (a, b) => Date.parse(b.date) - Date.parse(a.date)
 const current = computed(() => {
   if (channel.value !== '推荐' || temporary.value) return
   let time = 0,
     latest
-  for (const work of feed.value) {
-    if (!inCatalogue(work) || work.less || !work.chapters.some((c) => !c.read)) continue
+  for (const work of pool.value) {
+    if (work.less || !work.chapters.some((c) => !c.read)) continue
     const read = lastRead(work)
     if (read > time) {
       latest = work
@@ -32,9 +33,9 @@ const current = computed(() => {
 
 const results = computed(() => {
   if (channel.value === '关注') return feed.value.filter(follows).sort(newest)
-  const issue = recommendations(feed.value.filter((w) => !classicalSelection(w)))
-  // A book already on the cover resumes there. Otherwise it gets its own line.
-  return issue[0] === current.value ? issue : issue.filter((w) => w !== current.value)
+  const issue = recommendations(feed.value)
+  // Keep the book in progress reachable through every swipe and batch.
+  return issue.filter(w => w !== current.value)
 })
 const limit = ref(12),
   loading = ref(false)
@@ -79,13 +80,13 @@ async function reload() {
         <router-link class="row link" to="/worlds">浏览世界<InkIcon name="caret-right" /></router-link>
       </section>
       <template v-else>
-        <FrontIssue :key="data.self?.id || temporary || 'guest'" v-if="channel === '推荐'" :items="results" :limit="limit" :current="current" />
+        <FrontIssue :key="data.self?.id || temporary || 'guest'" v-if="channel === '推荐'" :items="results" :limit="limit" :current="current" @more="limit += 12" />
 
         <template v-else>
           <Feature v-for="w of results.slice(0, limit)" :key="w.id" :item="w" reading updates />
         </template>
         <p v-if="!results.length && !current" class="empty">没有符合条件的作品</p>
-        <button class="listing quiet" v-if="limit < results.length" @click="limit += 12">继续浏览</button>
+        <button class="listing quiet" v-if="channel === '关注' && limit < results.length" @click="limit += 12">继续浏览</button>
         <button class="listing quiet" v-else-if="results.length && channel === '关注'" @click="reload">
           <InkIcon name="arrows-clockwise" />刷新
         </button>

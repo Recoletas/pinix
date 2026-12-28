@@ -2,7 +2,7 @@ import { ref } from 'vue'
 import { useManuscriptHistory } from './useManuscriptHistory'
 import { usePreedit } from './usePreedit'
 
-// The textarea owns the provisional text. A history item, a toolbar edit
+// The native input owns the provisional text. A history item, a toolbar edit
 // and an IME commit go through the same confirmed-text notification.
 export function useProseInput(input, changed, afterComposition) {
   const composing = ref(false)
@@ -13,7 +13,8 @@ export function useProseInput(input, changed, afterComposition) {
 
   function position() {
     const el = input.value
-    return { start: el.selectionStart, end: el.selectionEnd, scroll: el.scrollTop }
+    const { start, end } = el.caret || { start: el.selectionStart, end: el.selectionEnd }
+    return { start, end, scroll: el.scrollTop }
   }
   function reset(value) {
     cursor = firstChange = undefined
@@ -48,6 +49,12 @@ export function useProseInput(input, changed, afterComposition) {
     }
     cursor = position()
     const { start, end } = cursor
+    const replacement = event.cancelable && input.value.paragraphEdit?.(event)
+    if (replacement) {
+      event.preventDefault()
+      replaceText(start, end, replacement)
+      return
+    }
     firstChange = event.inputType === 'deleteContentBackward' && start === end ? Math.max(0, start - 1) : start
   }
   function edit(event, before = cursor, offset = firstChange) {
@@ -59,6 +66,7 @@ export function useProseInput(input, changed, afterComposition) {
       historyCommand(command)
       return
     }
+    input.value.normalizeParagraphs?.(event?.inputType)
     if (text.value === input.value.value) return
     edits.record(before || position())
     changed(text.value, { offset })
@@ -69,6 +77,7 @@ export function useProseInput(input, changed, afterComposition) {
     const before = position()
     el.setRangeText(value, start, end, 'end')
     if (wrap) el.setSelectionRange(start + 1, end + 1)
+    el.revealCaret?.()
     edit(null, before, start)
   }
   function insertMark(mark) {

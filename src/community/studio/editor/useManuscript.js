@@ -85,6 +85,7 @@ export function useManuscript() {
       else {
         el.setSelectionRange(start, end)
         el.scrollTop = scroll
+        if (resumeWriting) el.revealCaret?.()
       }
       restored = true
       if (scroll && !jump) {
@@ -96,8 +97,10 @@ export function useManuscript() {
             input.value === el &&
             el.selectionStart === start &&
             el.selectionEnd === end
-          )
+          ) {
             el.scrollTop = scroll
+            if (resumeWriting) el.revealCaret?.()
+          }
         })
       }
       await library.flush()
@@ -110,6 +113,7 @@ export function useManuscript() {
     const el = input.value
     el.focus({ preventScroll: true })
     el.setSelectionRange(start, end)
+    el.revealCaret?.()
   }
 
   function setScene(row) {

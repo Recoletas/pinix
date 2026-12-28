@@ -15,6 +15,7 @@
   "scripts": {
     "doctor": "node scripts/doctor.mjs",
     "dev": "vite",
+    "demo": "node scripts/preview-demo.mjs",
     "build:reading": "node prototype/reading/build.mjs",
     "preview:reading": "node prototype/reading/build.mjs --preview",
     "verify:reading": "npm run build:reading && node scripts/reading-smoke.mjs",

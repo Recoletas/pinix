@@ -2,6 +2,7 @@
 import { computed, ref, shallowRef, watch } from 'vue'
 import { card, preview, readLink } from '../shell/runtime/scope'
 import { menu, notice } from '../shell/runtime/navigation'
+import { storyWorld, startReading } from '../reading/public/readingChannels'
 import { readChapter } from '../shell/runtime/reading'
 import { lastVisit, visitTopic } from '../social/public/topicVisits'
 import { sourceOf } from './worldScene'
@@ -82,7 +83,7 @@ defineExpose({
         <router-link
           v-if="!book && work"
           class="work"
-          :to="work.id === work.world ? '/world/' + work.id : readLink(work)"
+          :to="storyWorld(work) ? '/world/' + work.id : startReading(work).link"
           >{{ work.title }}</router-link
         >
         <router-link v-if="source && !brief" class="origin" :to="source.link">{{ source.text }}</router-link>

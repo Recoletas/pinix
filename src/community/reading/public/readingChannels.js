@@ -1,5 +1,5 @@
-import { arrangeIssue, selection } from '../../../../community/readingPicks.mjs'
-export { selection, classicalSelection, editorialOrder, inCatalogue } from '../../../../community/readingPicks.mjs'
+import { arrangeIssue } from '../../../../community/readingPicks.mjs'
+export { selection, classicalSelection, editorialOrder, inCatalogue, issueWorks, fullStory, storyWorld } from '../../../../community/readingPicks.mjs'
 import { isCentral } from '../../../../community/discovery.mjs'
 import { readKey } from '../../../../community/content.mjs'
 import { data, following, readLink, temporary } from '../../shell/runtime/scope'
@@ -31,25 +31,32 @@ export function lastRead(row) {
   )
 }
 
+export function chapterLabel(work, chapter, index) {
+  if (work.source?.start) {
+    if (chapter.title) return chapter.title
+    const first = work.chapters.findIndex(c => c.id === work.source.start)
+    if (index < first) return index === first - 1 ? '序章' : '前言'
+    const number = index - first + 1
+    return number > work.source.mainCount ? '附录 ' + (number - work.source.mainCount) : '第 ' + number + ' 章'
+  }
+  return (index + 1) + '\u2003' + (chapter.title || '未读章节')
+}
+
 // A partial chapter stays open at the saved position. Only advance to a later unread chapter.
 export function startReading(work) {
   const recent = !temporary.value && lastRead(work)
   const chapters = work.chapters
-  const current = recent ? fromProgress(work) : chapters[0]?.id
+  const current = recent ? fromProgress(work) : work.source?.start || chapters[0]?.id
   const index = chapters.findIndex((c) => c.id === current)
   const next = recent && chapters[index]?.read && chapters.find((c, i) => i > index && !c.read)
   let action = chapters.length > 1 ? '读第一章' : '读全文'
+  if (work.source && !work.source.fullText && work.kind === 'world') action = '读' + work.source.label
   if (work.kind === 'illustration') action = '看插画'
   if (work.kind === 'comic') action = '读漫画'
   return {
     link: readLink(work, next ? next.id : current),
     action: next ? '读下一章' : recent ? '继续读' : action,
   }
-}
-
-// Use public covers only. A chapter illustration belongs to its projected archive.
-export function illustratedWorks(feed) {
-  return recommendations(feed.filter((w) => w.id === w.world && (w.cover || selection(w)?.image)))
 }
 
 export function recommendations(feed) {

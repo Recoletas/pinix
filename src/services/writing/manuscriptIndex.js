@@ -18,18 +18,36 @@ export function orderedBooks(heads) {
     .sort((a, b) => recent(b.last || b) - recent(a.last || a))
 }
 
-export function stoppingPoint(row, extended = false) {
+function precedingText(content, end) {
+  return content.slice(Math.max(0, end - 160), end).trim()
+}
+
+export function stoppingPoint(row) {
   if (!row) return ''
   const { content } = row.value
-  const end = row.cursor?.start ?? 0
-  const before = content.slice(Math.max(0, end - 160), end).trim()
-  if (extended && before) {
-    const last = before.split('\n').filter((s) => s.trim()).slice(-2)
-    return (last.at(-1).length >= 44 ? last.at(-1) : last.join('\n')).trim()
-  }
+  const before = precedingText(content, row.cursor?.start || 0)
   const paragraph = before ? before.split('\n').at(-1) : content.trimStart().slice(0, 160).split('\n', 1)[0]
   const sentences = paragraph.split(/(?<=[。？！][”’」』]?)(?![。？！’”」』])/u)
   return (before ? sentences.at(-1) : sentences[0]).trim()
+}
+
+// Show the real neighbouring phrases without moving the saved caret. Do not
+// invent a quotation or repeat the last line when the author is at the end.
+export function writingExcerpt(row) {
+  const phrase = stoppingPoint(row)
+  if (!phrase) return null
+  const { content } = row.value
+  const start = row.cursor?.start ?? 0
+  const before = precedingText(content, start)
+  // Limit long unpunctuated runs on both sides, so the caret stays in view on a phone.
+  const letters = Array.from(phrase)
+  const text = (before ? letters.slice(-26) : letters.slice(0, 36)).join('')
+  const previous = before.slice(0, -text.length).trim().split('\n').at(-1)
+  const next = before ? content.slice(start, start + 96) : content.trimStart().slice(text.length, text.length + 96)
+  const tail = !before || /[。！？][”’」』]?$/u.test(text) ? ''
+    : next.match(/^[^。！？\n]{0,15}[。！？]?[”’」』]?/u)[0]
+  const following = next.slice(tail.length).trimStart().split('\n', 1)[0]
+  return { previous, text, tail, following, opening: !before }
 }
 
 // Search only the notes exposed by this view. A preview is not a complete

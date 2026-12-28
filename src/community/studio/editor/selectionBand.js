@@ -3,6 +3,16 @@
 // scrolling background. Keep a single manuscript control and the native IME.
 export function measure(input, { start, end }) {
   const style = getComputedStyle(input)
+  if (input.textRange) {
+    const box = input.getBoundingClientRect()
+    const height = parseFloat(style.lineHeight)
+    const range = input.textRange(start, end)
+    return Array.from(range.getClientRects(), rect => ({
+      x: rect.left - box.left,
+      y: rect.top - box.top + input.scrollTop - (height - rect.height) / 2,
+      width: rect.width, height,
+    }))
+  }
   const mirror = document.createElement('div')
   const text = document.createTextNode(
     start === end && input.value.endsWith('\n') ? input.value + '\u200b' : input.value,

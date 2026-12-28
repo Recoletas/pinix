@@ -1,8 +1,9 @@
 <script setup>
+import ShelfButton from '../../shell/ui/ShelfButton.vue'
 import InkIcon from '../../shell/ui/InkIcon.vue'
 import { computed } from 'vue'
 import { useRouter } from 'vue-router'
-import { startReading } from './readingChannels'
+import { startReading, storyWorld } from './readingChannels'
 import Cover from '../../shell/ui/Cover.vue'
 import { circleLink } from '../../../../community/fandoms.mjs'
 import { options } from '../../shell/runtime/theme'
@@ -21,14 +22,14 @@ const router = useRouter()
 const target = computed(() =>
   props.reading
     ? startReading(props.item).link
-    : props.item.kind === 'world' && !props.item.fandoms?.length
+    : storyWorld(props.item) && !props.item.fandoms?.length
       ? '/world/' + props.item.id
-      : readLink(props.item),
+      : startReading(props.item).link,
 )
 const label = computed(() => {
   const item = props.item
   if (item.featured) return '作者精选'
-  if (item.sample) return '试读'
+  if (item.sample) return item.source?.label || '试读'
   if (item.kind === 'world' && item.fandoms?.length) return item.complete ? '同人' : '连载同人'
   return kinds[item.kind]
 })
@@ -100,9 +101,7 @@ const isArt = computed(() => ['comic', 'illustration'].includes(props.item.kind)
       <button aria-label="讨论" @click="router.push({ ...readLink(item), query: { discuss: 1 } })">
         <InkIcon name="chat" />{{ item.comments || '讨论' }}
       </button>
-      <button aria-label="收藏" :aria-pressed="reacted('save', item.id)" @click="react('save', item.id)">
-        <InkIcon :name="reacted('save', item.id)?'bookmark-fill':'bookmark'" />{{ item.saves || '收藏' }}
-      </button>
+      <ShelfButton :work="item" label />
       <button aria-label="更多" @click="menu(item)"><InkIcon name="dots-three" /></button>
     </footer>
   </article>

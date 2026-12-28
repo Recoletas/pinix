@@ -8,10 +8,13 @@ import { exportCard, exportLorebook, importTavern } from '@pinax/core/contracts/
 import { readCommunityCard } from '../../shared/readCommunityCard.js'
 import { arrangeIssue, turnIssue } from '../readingPicks.mjs'
 import { storyIdeas } from '../storyIdeas.mjs'
-import { sampler } from '../sampler.mjs'
+import { fixtureEditions } from '../sampler.mjs'
+import { createSampler } from '../sampleProjection.mjs'
 import { sample as stories } from '../sample.mjs'
 import { readingMoments } from '../../src/services/community/readingMoments.js'
 import { readKey, splitParagraphs } from '../content.mjs'
+
+const { sampler } = createSampler(fixtureEditions)
 
 const full = { fork: true, ai: true, export: true, tavern: true }
 const closed = { fork: false, ai: false, export: false, tavern: false }
@@ -656,9 +659,8 @@ async function classicReading(api, guest) {
   const pool = arrangeIssue(initial.feed)
   const pass = pool.find(w => w.id === root)
   assert(pass?.chapters.length === 3)
-  const premieres = ['tomorrow', 'ascension', 'table']
-  assert.deepEqual(pool.filter(w => w.sample && w.ai === 'generated').map(w => w.id), premieres)
-  const firstIssue = pool.find(w => w.id === 'tomorrow')
+  assert.deepEqual(pool.filter(w => w.sample && w.ai === 'generated').map(w => w.id), ['winter'])
+  const firstIssue = initial.feed.find(w => w.id === 'tomorrow')
   assert.equal(firstIssue.chapters.length, 3)
   const checked = {}
   for (const chapter of ['rain', 'door', 'fare']) {
@@ -677,13 +679,16 @@ async function classicReading(api, guest) {
   const revisit = await api(guest, 'archive/tomorrow?version=tomorrow-1&chapter=door&include=works')
   assert.doesNotMatch(JSON.stringify(revisit), /林松年|陆师傅/)
   assert.doesNotMatch(JSON.stringify(initial.worlds[root]),/李小二|陆虞候|拨将过来|看见一所古庙/)
-  const firstShelf = turnIssue(pool, 0, 4)
-  const swapped = turnIssue([...pool, pool[0]], 1, pool.length + 1)
-  assert.equal(firstShelf[0].id, swapped[0].id)
-  assert(!firstShelf.includes(swapped[1]))
-  assert.deepEqual(new Set(swapped), new Set(pool))
-  assert.equal(swapped.length, pool.length)
-  assert.deepEqual(turnIssue(firstShelf, 1, 4), firstShelf)
+  const first = turnIssue(pool)
+  const swapped = turnIssue([...pool, pool[0]], 1)
+  assert.notEqual(first.highlights[0].id, swapped.highlights[0].id)
+  assert.notDeepEqual(first.shelf.slice(0, 3), swapped.shelf.slice(0, 3))
+  const combined = [...swapped.highlights, ...swapped.shelf]
+  assert.deepEqual(new Set(combined), new Set(pool))
+  assert.equal(combined.length, pool.length)
+  const pair = pool.slice(0, 2)
+  assert.equal(turnIssue(pair, 3).highlights[0], pair[1])
+  assert.equal(turnIssue(pair, 4).highlights[0], pair[0])
   for (const first of [initial, sampler({})]) {
     const { objects, facts } = first.worlds['classic-feast']
     assert.deepEqual(objects.find(o => o.id === 'cao').related, ['liu'])
@@ -762,7 +767,8 @@ async function readerDiscovery(api, reader, owner, writer) {
   const familyStory = { id: 'table', version: 'table-1' }
   const adjustFamily = (choice) => api(reader, 'preferences', { taste: { ...familyStory, choice } })
   const serials = (view) =>
-    arrangeIssue(view.feed.filter((w) => ['tomorrow', 'ascension', 'table'].includes(w.id)))
+    arrangeIssue(view.feed.filter((w) => ['tomorrow', 'ascension', 'table'].includes(w.id))
+      .map(w => ({ ...w, sample: false })))
   const firstBatch = serials(await home()).map((w) => w.id)
   await adjustFamily('more')
   const personal = await home()

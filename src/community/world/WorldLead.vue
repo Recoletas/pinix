@@ -30,7 +30,7 @@ defineExpose({ back: () => focus.value?.back(), reset: () => focus.value?.reset(
 </script>
 <template>
   <article class="moment">
-    <header class="frontispiece" :class="{ portrait: plan.primary, opening: !plan.primary }">
+    <header class="frontispiece" :class="book.source?.worldArchive ? 'bound' : plan.primary ? 'portrait' : 'opening'">
       <div v-if="front && !options.pure" class="art">
         <Cover :source="front" loading="eager" />
       </div>
@@ -44,7 +44,7 @@ defineExpose({ back: () => focus.value?.back(), reset: () => focus.value?.reset(
       </div>
       <div class="reading-actions">
         <router-link :to="reading.link"><InkIcon name="book-open" />{{ reading.action }}</router-link>
-        <button @click="$emit('directory')"><InkIcon name="list-bullets" />目录</button>
+        <button v-if="book.chapters.length > 1" @click="$emit('directory')"><InkIcon name="list-bullets" />目录</button>
       </div>
     </header>
     <WorldFocus
@@ -69,7 +69,8 @@ defineExpose({ back: () => focus.value?.back(), reset: () => focus.value?.reset(
       </router-link>
     </section>
     <section v-else-if="!plan.primary && book.excerpt" class="at-source">
-      <p class="quote">{{ book.excerpt }}</p>
+      <router-link v-if="book.source?.opening" class="quote" :to="reading.link">{{ book.source.opening }}</router-link>
+      <p v-else class="quote">{{ book.excerpt }}</p>
     </section>
     <template v-if="!plan.primary">
       <WorldCast brief :cast="guide.cast" @pick="$emit('pick', plan.byId.get($event))" />
@@ -104,6 +105,18 @@ defineExpose({ back: () => focus.value?.back(), reset: () => focus.value?.reset(
   isolation: isolate;
   padding: 18px 0;
 }
+.bound:has(img) {
+  display: grid;
+  grid-template-columns: 31% 1fr;
+  align-items: center;
+  gap: 0 18px;
+}
+.bound .art img {
+  height: auto;
+  box-shadow: 0 4px 12px #1112;
+}
+.bound .reading-actions { grid-column: 1 / -1; }
+.bound + .at-source .quote { white-space: pre-line; line-height: 1.9; }
 .art:empty {
   display: none;
 }

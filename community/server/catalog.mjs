@@ -1,5 +1,5 @@
 import { visiblePictures } from '@pinax/core/contracts/communityPictures'
-import { samplePlates, editions as samples } from '../sampler.mjs'
+import { samplePlates, fixtureEditions as samples } from '../sampler.mjs'
 import { readingReferences } from '../readingReferences.mjs'
 import { acl, archiveAt, readerArchive, chapterWindow, discoveryFields, summary, readKey } from '../content.mjs'
 import { check, rows, one } from './database.mjs'

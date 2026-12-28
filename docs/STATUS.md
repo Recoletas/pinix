@@ -4,6 +4,11 @@
 
 ## 当前基线
 
+- **2026-12-28 · 交互演示 · 组合验证**　移动仓 `feat/reading-world-delta` 运行 `npm run demo`。从[演示首页](http://127.0.0.1:5196/demo.html)或[人物关系](http://127.0.0.1:5196/demo.html#graph)进入，8 节共 34 步。课堂机另用 `npm run demo -- --classroom --community` 启动[本机版](http://127.0.0.1:5191/demo.html)。课堂选书和图片只留本机。仓库提供操作引导、练习稿和查书实录。已在干净副本和课堂机浏览器分别走通 34 步，核对修改后的引文与复位保稿。
+
+- **2026-12-28 · 手机端课堂选读和书架 · 组合验证**　[手机预览](http://127.0.0.1:5182/phone.html#/)主推支持横滑，换一批同时更新主推和书封。17 部文字作品、8 部漫画、5 幅插画在应用内打开。原站书目退出首页和搜索。[《诡秘之主》](http://127.0.0.1:5182/phone.html#/read/folio-lotm/ch1)前 20 章由本机文本导入。选读素材仅留本机，常规构建不含课堂选稿。[书架](http://127.0.0.1:5182/phone.html#/shelf)保留主动加入与本机导入，读过的书从「浏览记录」找回。
+- **2026-12-28 · 手机写作 · 组合验证**　`pinix-long-reading` 的 `feat/reading-world-delta` 以 `da603e476940` 为基线。[章节](http://127.0.0.1:5182/phone.html#/writing)按恢复光标显示相邻正文。小说正文按段缩进，字距、段距只影响排版。[速记](http://127.0.0.1:5182/phone.html#/writing?tab=notes)独立双列，右下角加号打开速记编辑器。Android 16 模拟器验证冷启动、移动光标和加书重开，实体手机中文输入法仍待验证。
+
 - **2026-12-28 · 原型检查 · 已实施**　[前景、设计与答辩指南](specs/README.md)对应 a9dc40eb6fec。指南第 16 页的本机启动方法已在独立代码副本验证。
 - **2026-12-28 · 移动仓 `feat/reading-world-delta` · 组合验证**　[人物、地点与原句](plan/pinix-reading-world-plan-20261224.md#reading-paths)　P25 至 P27 已接入。导入 TXT，点「世界 → 地点」查人、行程和方位。名字有歧义时可读原句，整理世界暂停使用重名名片。只读书时不加载整理请求代码。重开书时底栏等正文定位后再显示进度。[行程核对](plan/pinix-reading-world-eval-20261226.md#journey-verbs)记录了仍未认出的四种写法。
 
@@ -19,7 +24,6 @@
 
 - 2026-12-26 · [第一章的世界](plan/pinix-reading-world-plan-20261224.md#private-reading-result)　从 `7f0883e` 继续，人物还未同段出现时可直接回看已读原句。Android 16 模拟器验证书架改名、打开原文和返回线索。
 
-- 2026-12-26 · 书架　沿用 `e97f5dd` 的在架书名集合，本机导入和在线读过的同名作品不再重复出现在「试读」。两个版本仍可各自留在架上。
 
 - 2026-12-26 · [问书构图](plan/pinix-reading-world-plan-20261224.md#question-views)　`feat/reading-private-world` 基于 `a597caa`。在「世界 → 问书」确认发送后，本机按核实到的原句排经过或显示同段人物。问答不写入世界档案。两种协议用固定工具回执验证，实际模型是否恰当选图仍需试读。[实屏第 6、7 页](screenshots/pinix-study-20261226.pdf)
 

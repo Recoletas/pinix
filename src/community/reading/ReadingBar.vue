@@ -1,5 +1,8 @@
 <script setup>
-import { ref, watch } from 'vue'
+import ShelfButton from '../shell/ui/ShelfButton.vue'
+import { circleLink, isVisual } from '../../../community/fandoms.mjs'
+import { storyWorld } from './public/readingChannels'
+import { computed, ref, watch } from 'vue'
 import InkIcon from '../shell/ui/InkIcon.vue'
 import { back, menu } from '../shell/runtime/navigation'
 
@@ -11,6 +14,12 @@ const props = defineProps({
   hidden: Boolean,
 })
 defineEmits(['open', 'resume', 'world'])
+const topic = computed(() => props.row && props.row.id === props.row.world && !storyWorld(props.row))
+const titleLink = computed(() => {
+  if (!props.row) return '/'
+  if (!topic.value) return '/world/' + props.row.world
+  return props.row.fandoms?.length ? circleLink(props.row.fandoms[0]) : '/'
+})
 const bar = ref(null)
 const inChapter = ref(false)
 watch(
@@ -35,21 +44,23 @@ watch(
     :class="{ scrolled: inChapter, hidden: hidden && !peek }"
     :inert="hidden && !peek"
   >
-    <button @click="back(row ? '/world/' + row.world : '/')" aria-label="返回">
+    <button @click="back(titleLink)" aria-label="返回">
       <InkIcon name="caret-left-bold" />
     </button>
     <template v-if="row">
       <button v-if="peek" class="spacer resume" @click="$emit('resume')">从这里读</button>
-      <router-link v-else class="spacer" :to="'/world/' + row.world" :aria-label="row.worldTitle">
-        <span>{{ row.worldTitle }}</span>
+      <router-link v-else class="spacer" :to="titleLink">
+        <span>{{ topic && row.fandoms?.[0] || row.worldTitle }}</span>
         <span v-if="inChapter && title !== row.worldTitle" class="chapter-name">{{ title }}</span>
       </router-link>
+      <ShelfButton v-if="!peek" :work="row" />
       <button @click="menu(row)" aria-label="更多"><InkIcon name="dots-three" /></button>
     </template>
   </header>
   <div v-if="row" class="leaf">
     <slot />
     <nav
+      v-if="!isVisual(row.kind) || row.chapters.length > 1 || row.versions.length > 1"
       class="reading-tools"
       aria-label="阅读工具"
       :class="{ hidden: hidden && !peek }"
@@ -62,7 +73,7 @@ watch(
       >
         <InkIcon name="list-bullets" />目录
       </button>
-      <button v-if="row.references?.objects.length" aria-label="本章世界" @click="$emit('world')">
+      <button v-if="!topic && row.references?.objects.length" aria-label="本章世界" @click="$emit('world')">
         <InkIcon name="compass" />世界
       </button>
       <button @click="$emit('open', 'text')" aria-label="阅读设置"><InkIcon name="text-aa" />排版</button>

@@ -1,9 +1,9 @@
 <script setup>
 import Cover from './Cover.vue'
-const props = defineProps({ title: String, source: String, compact: Boolean })
+const props = defineProps({ title: { type: String, default: '' }, source: String, compact: Boolean })
 // Keep the same typesetting when a title moves between shelves.
 function binding() {
-  const letters = Array.from(props.title || '')
+  const letters = Array.from(props.title)
   const value = letters.reduce((n, c) => (31 * n + c.codePointAt(0)) >>> 0, 0)
   return ['paper', 'ink', 'spine'][value % 3]
 }
@@ -12,8 +12,8 @@ function binding() {
 <template>
   <span class="jacket" aria-hidden="true">
     <span class="type" :class="binding()"
-      ><b v-if="compact" class="initial">{{ Array.from(title || '')[0] }}</b>
-      <b v-else :class="{ vertical: /^\p{Script=Han}{2,6}$/u.test(title) }">{{ title }}</b></span
+      ><b v-if="compact" class="initial">{{ Array.from(title)[0] }}</b>
+      <b v-else :class="{ short: title.length <= 4, pair: title.length <= 2, long: title.length > 12 }">{{ title }}</b></span
     >
     <Cover :source="source" loading="lazy" />
   </span>
@@ -26,10 +26,10 @@ function binding() {
   aspect-ratio: 5 / 7;
   container-type: inline-size;
   overflow: hidden;
-  border-radius: 2px 4px 4px 2px;
+  border-radius: 5px 8px 8px 5px;
   background: var(--bg-secondary);
   box-shadow:
-    0 1px 2px #17151112,
+    0 1px 2px #17151121,
     1px 4px 8px -4px #17151138;
 }
 .type,
@@ -41,93 +41,56 @@ function binding() {
   height: 100%;
 }
 .type {
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  padding: 14% 12% 11% 14%;
-  background: color-mix(in srgb, var(--text-primary) 7%, var(--surface-workbench));
-  color: var(--text-primary);
+  --cloth: #eee6d9;
+  --print: #36291f;
+  display: grid;
+  justify-items: center;
+  padding: 21% 8% 7% 11%;
+  color: var(--print);
+  background: linear-gradient(115deg, #fff5, transparent 87%), var(--cloth);
+}
+.type::before {
+  content: '';
+  position: absolute;
+  inset: auto 0 0;
+  height: 51%;
+  background: currentColor;
+  mask: url('./ridge.svg') bottom / 100% 100% no-repeat;
 }
 .type::after {
   content: '';
-  width: 25%;
-  border-top: 1px solid;
-  opacity: 0.6;
+  position: absolute;
+  inset: 0 auto 0 5%;
+  width: 1px;
+  background: #0001;
+  box-shadow: 1px 0 #ffffff52;
 }
 .type b {
+  position: relative;
+  z-index: 1;
+  align-self: start;
   display: -webkit-box;
-  -webkit-line-clamp: 4;
   -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
   overflow: hidden;
   overflow-wrap: anywhere;
-  font: 600 14cqw/1.42 var(--book-type);
+  text-align: center;
   text-wrap: balance;
   line-break: strict;
+  font: 730 16.8cqw/1.27 var(--book-type);
 }
-.type b.vertical {
-  display: block;
-  writing-mode: vertical-rl;
-  letter-spacing: 0.1em;
-  white-space: nowrap;
-  font-size: 16cqw;
-  align-self: flex-end;
-}
-.paper {
-  background: linear-gradient(103deg, #e4e1db, #f5f4f0 14%, #edeae4);
-  color: #292724;
-}
-.paper b.vertical {
-  padding: 5cqw 1.6cqw;
-  border: 1px solid #38332b70;
-  line-height: 1.25;
-  font-size: 15.5cqw;
-  background: #fffcf680;
-}
-.paper::after {
-  width: 10cqw;
-  height: 2cqw;
-  border-bottom: 1px solid;
-}
-.type.ink {
-  color: #fcf7ec;
-  background: linear-gradient(112deg, #303236, #191b1e);
-  flex-direction: column-reverse;
-  outline: 1px solid color-mix(in srgb, currentColor 40%, transparent);
-  outline-offset: -7cqw;
-}
-.type.ink::after {
-  width: 100%;
-}
-.type.ink b.vertical {
-  align-self: flex-start;
-}
-.type.spine {
-  color: #2f2a28;
-  background: linear-gradient(103deg, #cbbcb1, #e9ded2);
-  padding-left: 19%;
-}
-.type.spine::before {
-  content: '';
-  position: absolute;
-  left: 11%;
-  inset-block: 10%;
-  border-left: 1px solid currentColor;
-  opacity: 0.43;
-}
-.type.spine b.vertical {
-  align-self: center;
-}
-.type.spine::after {
-  align-self: flex-end;
-  width: 12%;
-  border-top-width: 3px;
-}
+.type b.long { font-size: 12.8cqw; -webkit-line-clamp: 5; }
+.type b.short { font-size: 19.4cqw; letter-spacing: .03em; margin-top: 5cqw; }
+.type b.pair { font-size: 27cqw; margin-top: 9cqw; }
+.type.ink { --cloth: #f0f0eb; --print: #242a30; }
+.type.spine { --cloth: #dce3e9; --print: #1f2e42; }
+.type.spine::before { transform: scaleX(-1); }
 .jacket img {
   object-fit: cover;
 }
 .type b.initial {
-  font-size: 44cqw;
-  align-self: center;
+  font-size: 37cqw;
+  margin-top: 5cqw;
 }
 .jacket img[data-print='winter.webp'] {
   object-position: 26% center;

@@ -1,4 +1,5 @@
 <script setup>
+import { storyWorld } from './public/readingChannels'
 import InkIcon from '../shell/ui/InkIcon.vue'
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -15,7 +16,7 @@ const route = useRoute(),
 const shelf = route.path === '/shelf',
   profile = route.params.user
 const groups = shelf
-  ? ['在读', '收藏', '合集', '创作', '草稿']
+  ? ['书架', '浏览记录', '合集', '创作', '草稿']
   : profile
     ? ['作品', '参与的世界', '合集']
     : []
@@ -28,7 +29,7 @@ const author = computed(
     all.value.find((row) => row.authorId === profile)?.author ||
     data.value.people?.find((p) => p.id === profile)?.name,
 )
-const worlds = computed(() => all.value.filter((row) => row.kind === 'world'))
+const worlds = computed(() => all.value.filter(storyWorld))
 const allLists = computed(() =>
   data.value.lists.filter((l) =>
     profile ? l.owner === profile : l.owner === me.value?.id || following('list', l.id),
@@ -98,7 +99,7 @@ function openList(list) {
 }
 </script>
 <template>
-  <Bookshelf v-if="shelf && !selectedList && ['在读', '收藏'].includes(tab)" :tab="tab" />
+  <Bookshelf v-if="shelf && !selectedList && ['书架', '浏览记录'].includes(tab)" :tab="tab" />
   <main v-else>
     <div v-if="profile" class="row section">
       <h1>{{ author || (profile === me?.id ? me.name : '读者') }}</h1>

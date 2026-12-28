@@ -18,6 +18,7 @@ import WorldHeader from './public/WorldHeader.vue'
 import WorldLead from './WorldLead.vue'
 import WorldWorks from './WorldWorks.vue'
 import WorldThreads from './WorldThreads.vue'
+import { chapterLabel } from '../reading/public/readingChannels'
 import Feature from '../reading/public/Feature.vue'
 
 const props = defineProps({
@@ -317,7 +318,7 @@ async function download(format, entry) {
   <Sheet :show="catalog" title="目录" stretch @close="catalog = false">
     <div v-for="(ch, i) in chapters" :key="ch.id" class="chapter row">
       <router-link class="row spacer" :to="readLink(book, ch.id, book.version)">
-        <span>{{ i + 1 }}&emsp;{{ ch.title || '未读章节' }}</span
+        <span>{{ chapterLabel(book, ch, i) }}</span
         ><InkIcon v-if="ch.read" name="check" />
       </router-link>
       <button

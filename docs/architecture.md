@@ -2,6 +2,10 @@
 
 ## 手机入口与依赖方向
 
+`scripts/preview-demo.mjs` 使用 Vite 的 `demo` 模式，将演示单独构建到 `out/tour-端口`，只监听本机。外层 `demo/Tour.vue` 管理讲解和目录，同源手机页 `demo/client.js` 装载原有应用。`demo/phone.js` 只按目录标识选择目标，切换前经过编辑器的保存检查。普通构建不包含演示脚本。
+
+默认端口 5196 使用仓库样书。`--classroom` 只在本机显式读取 `tmp/classroom`，端口 5198。`--community` 用 5191 接入 5182 的本机社区，允许与 `--classroom` 合用。服务不可用时可用离线材料。已读范围演示只作用于离线书目，账号进度由真实阅读产生。
+
 手机从 `src/community/shell/main.js` 启动。四个主入口依次是阅读、世界、写作、书架。`shell/dock.js` 记住各入口最后的位置，切换阅读身份时清空。原生版和网页共用路由与正文组件。工作台验收使用单独的 `authoring-smoke` 构建模式。
 
 | 范围 | 入口与职责 |
@@ -54,7 +58,7 @@
 
 ## 停笔与阅读定位
 
-`studio/Library.vue` 从私稿目录读取最后打开的章节，`ChapterList.vue` 展示同一行的停笔摘句。选中该行后，`useManuscript.js` 只在本次进章时聚焦已存光标。`useWritingPosition` 在本次会话内按书记录目录位置，速记列表单独记录。滚动目录不会写回正文或光标。
+`studio/Library.vue` 按作品展示最近打开的章节。`manuscriptIndex.orderedBooks` 保留书内章序，`writingExcerpt` 从已存光标附近截取原文。`ChapterList.vue` 将停笔段落放在目录上方，点「继续写」由 `useManuscript.js` 恢复光标。速记从独立标签进入，路由历史中的书号仅用于返回所选作品。`useWritingPosition` 在当前会话内分别记住每本书的目录和速记的滚动位置。切换标签不改正文和速记归属。点速记加号时，支持视图过渡且允许动效的设备从加号中心展开同一个速记路由。
 
 `reading/public/ReadingDisplay.vue` 将排版变更交给应用设置或当前本机书。`readingLine.js` 在字体变化前后按原文字符定位，略过段评按钮。在线章节使用段落内位置，本机 TXT 延续按文本范围回读的规则，查原句与设置排版均不另开一章。
 
@@ -69,7 +73,7 @@
 | 点生成 | `reading/Tonight.vue` → `useTrialSession.js` | 服务模型走 `POST /trial` 的独立 `storyTrial`，个人模型走 `personalTurn.js`。两者都用 `manuscriptPrompts.mjs`。没有作品、引用、对话或工具参数 |
 | 点保存 | `deviceBooks.js` → `DeviceReader.vue` | 篇名、生成标识、模型、正文属于本机阅读库。每段只写一个换行。导入文件原有段落不变 |
 
-`community/server/readingSignals.mjs` 归并有效阅读信号，同一标签取最强信号。`community/readingPicks.mjs` 的 `arrangeIssue` 与 `turnIssue` 同时服务联网和离线列表。先按用户偏好、编辑顺序和发布日期排序，随后让首次出现的作品、作者和题材优先。同世界接续、读完的篇目和降权作品依次靠后。前四篇过于集中时给未偏好的新题材或非示例作品留一席。编辑样本中的整篇生成稿可用于定向验收，退出默认目录。读者的真实发布不按示例规则处理。`turnIssue` 按作品 ID 去重，保留第一本并轮换后三个位置。`FrontIssue.vue` 在续读与导入之间只显示一个入口，后者等待本机书架返回空结果。
+`community/server/readingSignals.mjs` 归并有效阅读信号，同一标签取最强信号。`community/readingPicks.mjs` 的 `arrangeIssue` 与 `turnIssue` 同时服务联网和离线列表。先按用户偏好、编辑顺序和发布日期排序，随后让首次出现的作品、作者和题材优先。同世界接续、读完的篇目和降权作品依次靠后。前四篇过于集中时给未偏好的新题材或非示例作品留一席。编辑样本中的整篇生成稿可用于定向验收，退出默认目录。读者的真实发布不按示例规则处理。`turnIssue` 按作品 ID 去重并一起返回主推和书目。`IssueCover.vue` 负责批内滑动和轮播，`FrontIssue.vue` 的「换一批」递增批次。候选足够时主推三本，批内换页不改变下方排序。主推、选书和搜索直接按章节路由打开，构建不再注入外站链接目录。课堂包可选的 `jackets.json` 按版本、书名和作者为缺图的外部样书提供封面，不替换作者已有封面。`FrontIssue.vue` 在续读与导入之间只显示一个入口，后者等待本机书架返回空结果。
 
 ## 世界入口与回访
 
@@ -98,7 +102,9 @@
 
 ## 本机阅读
 
-`#/shelf` 先取设备书架，再按最后打开时间合入社区在读。独立的 `#/local-read/:book` 不请求社区章节，也不写入社区阅读记录。应用直接启动时恢复上次本机页面。显式链接和 Android 写作快捷方式优先。
+`#/shelf` 展示设备书架和主动加入的作品。账号沿用 `save` 记录，访客和离线选读按来源分开保存在本机。普通打开正文只记录本机访问时间、版本与章节，回看原句不写访问记录。`#/shelf?tab=浏览记录` 按访问、设备打开时间和有效进度排序。单纯打开不会写完成进度，不触发推荐学习，也不解锁档案。清空账号阅读记录会清除该账号的访问时间，保留主动加入的书。
+
+独立的 `#/local-read/:book` 不请求社区章节，也不写入社区阅读记录。应用直接启动时恢复上次本机页面。显式链接和 Android 写作快捷方式优先。
 
 | 边界 | 读写职责 |
 | --- | --- |
@@ -114,7 +120,11 @@
 
 ## 本机写作
 
-`src/community/shell/main.js` 按需加载 `#/writing`。写作页无需等待社区会话。正文和速记分别使用 `#/writing/:bookId/:chapterId`、`#/writing/notes/:noteId`。`pinix.lastWritingRoute` 记录可恢复的本机页面，具体停笔位置从私稿库读取。投稿由 `#/write` 进入 `studio/submission/Submission.vue`，`useSubmission.js` 按服务和账号区分草稿。
+`src/community/shell/main.js` 按需加载 `#/writing`。写作页无需等待社区会话。正文和速记分别使用 `#/writing/:bookId/:chapterId`、`#/writing/notes/:noteId`。`pinix.lastWritingRoute` 记录可恢复的本机页面，具体停笔位置从私稿库读取。
+
+章节的 `pinix-chapter` 按换行显示真实段落。输入、粘贴、标点、选区、撤销和原位助手共用一份纯文本和 UTF-16 偏移。排版不写入空格或额外换行。输入法确认前由浏览器保留组合文本，确认后才交给 `useProseInput` 的历史与保存路径。速记继续使用 `textarea`。
+
+投稿由 `#/write` 进入 `studio/submission/Submission.vue`，`useSubmission.js` 按服务和账号区分草稿。
 
 | 边界 | 读写职责 |
 | --- | --- |

@@ -3,9 +3,10 @@ import { migrate, transaction, pool } from './database.mjs'
 import { anchorFor, persist, registerCircles } from './publish.mjs'
 import { bindEdition } from './discovery.mjs'
 import { issueIndex } from '../readingIssue.mjs'
-import { editions } from '../sampler.mjs'
+import { editions as catalogue, fixtureEditions } from '../sampler.mjs'
 import { splitParagraphs } from '../content.mjs'
 
+const editions = process.argv.includes('--fixtures') ? fixtureEditions : catalogue
 try {
   await migrate()
   await transaction(async (db) => {

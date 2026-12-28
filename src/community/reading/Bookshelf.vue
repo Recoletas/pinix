@@ -1,15 +1,17 @@
 <script setup>
+import ShelfButton from '../shell/ui/ShelfButton.vue'
 import { computed, defineAsyncComponent, nextTick, ref, shallowRef, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import InkIcon from '../shell/ui/InkIcon.vue'
 import { PullRefresh } from 'vant'
 import { data, me, preview, reacted, readLink, temporary, unread } from '../shell/runtime/scope'
+import { visits } from '../shell/runtime/bookmarks'
 import { fromProgress, latestPosition } from '../shell/runtime/positions'
 import { menu, ui } from '../shell/runtime/navigation'
 import { options, saveOptions } from '../shell/runtime/theme'
 import { refresh } from '../shell/runtime/session'
 import { signedIn } from '../shell/runtime/actions'
-import { illustratedWorks, lastRead, selection, startReading } from './public/readingChannels'
+import { chapterLabel, lastRead, selection } from './public/readingChannels'
 import BookCover from '../shell/ui/BookCover.vue'
 import InkMenu from '../shell/ui/InkMenu.vue'
 
@@ -26,10 +28,9 @@ const query = ref(''),
 const local = ref(false),
   loading = ref(false),
   limit = ref(24)
-const saved = computed(() => !temporary.value && props.tab === '收藏')
-const title = computed(() => (saved.value ? '收藏' : '书架'))
-const list = computed(() => managing.value || options.shelfList)
-const browsing = computed(() => !saved.value && !searching.value && !managing.value)
+const viewingHistory = computed(() => !!temporary.value || props.tab === '浏览记录')
+const list = computed(() => viewingHistory.value || managing.value || options.shelfList)
+const browsing = computed(() => !viewingHistory.value && !searching.value && !managing.value)
 const matches = (value) => value?.toLocaleLowerCase().includes(query.value.trim().toLocaleLowerCase())
 
 function localBooks(rows) {
@@ -37,14 +38,17 @@ function localBooks(rows) {
   loaded.value = true
   if (!rows.length) local.value = false
 }
-function cloudBook(row, time) {
-  const id = fromProgress(row)
+function cloudBook(row, visit) {
+  const read = lastRead(row)
+  const recent = visit?.version === row.version && visit.time > read
+  const time = recent ? visit.time : read
+  const id = recent ? visit.chapter : read ? fromProgress(row) : row.source?.start || row.chapters[0].id
   const idx = row.chapters.findIndex((ch) => ch.id === id)
   const ch = row.chapters[idx]
   const pos = latestPosition(row)
   const ratio = pos?.chapter === id ? Math.round(pos.ratio * 100) : 0
   const progress = ratio > 0 && ratio < 100 ? ratio + '%' : ''
-  const where = row.chapters.length === 1 ? '' : ch?.title && ch.title !== row.title ? ch.title : '第 ' + (idx + 1) + ' 章'
+  const where = row.chapters.length === 1 ? '' : chapterLabel(row, ch, idx)
   const done = row.chapters.every((c) => c.read)
   const more = row.chapters.slice(idx + 1).filter((c) => !c.read).length
   const line = done && !progress ? '已读完' : where || progress
@@ -60,8 +64,9 @@ function cloudBook(row, time) {
 }
 const shelf = computed(() => {
   const rows = []
-  if (!saved.value && !temporary.value) {
+  if (!temporary.value) {
     for (const row of onDevice.value) {
+      if (viewingHistory.value && !row.opened) continue
       rows.push({
         row,
         time: row.opened || row.added,
@@ -71,10 +76,12 @@ const shelf = computed(() => {
       })
     }
   }
-  if (!local.value || saved.value) {
+  if (!local.value) {
+    const opened = visits()
     for (const row of data.value.feed) {
-      const time = lastRead(row)
-      if (saved.value ? reacted('save', row.id) : time) rows.push(cloudBook(row, time))
+      if (!viewingHistory.value && !reacted('save', row.id)) continue
+      const book = cloudBook(row, opened[row.id])
+      if (!viewingHistory.value || book.time) rows.push(book)
     }
   }
   const titles = new Set()
@@ -85,24 +92,18 @@ const shelf = computed(() => {
   }
   for (const entry of rows) entry.duplicate = duplicate.has(entry.row.title)
   rows.sort((a, b) =>
-    options.shelfByTitle
+    !viewingHistory.value && options.shelfByTitle
       ? a.row.title.localeCompare(b.row.title, 'zh-CN', { numeric: true })
       : b.time - a.time,
   )
-  return { rows, titles }
-})
-// Suppress repeated suggestions locally. A matching title never merges two editions.
-const samples = computed(() => {
-  if (!loaded.value || !browsing.value || local.value || temporary.value) return []
-  const { titles } = shelf.value
-  return illustratedWorks(data.value.feed).filter((w) => !titles.has(w.title)).slice(0, 3)
+  return rows
 })
 const results = computed(() =>
   query.value
-    ? shelf.value.rows.filter(
+    ? shelf.value.filter(
         ({ row }) => matches(row.title) || matches(row.author) || (row.device && matches('本机')),
       )
-    : shelf.value.rows,
+    : shelf.value,
 )
 function toggle(key) {
   options[key] = !options[key]
@@ -139,12 +140,15 @@ watch([local, query, () => props.tab, () => options.shelfByTitle], () => {
 <template>
   <main class="shelf">
     <header class="bar">
-      <h1 v-if="!searching">{{ title }}</h1>
+      <nav v-if="!searching" class="shelf-tabs" aria-label="书架视图">
+        <router-link v-if="!temporary" to="/shelf" :aria-current-value="viewingHistory ? 'false' : 'page'" :class="{ current: !viewingHistory }">书架</router-link>
+        <router-link to="/shelf?tab=浏览记录" :aria-current-value="viewingHistory ? 'page' : 'false'" :class="{ current: viewingHistory }">浏览记录</router-link>
+      </nav>
       <label v-else class="searchbox">
         <InkIcon name="magnifying-glass" /><input
           type="search"
           placeholder="书名、作者"
-          aria-label="查找架上图书"
+          :aria-label="viewingHistory ? '查找浏览记录' : '查找架上图书'"
           ref="field"
           v-model="query"
         />
@@ -152,27 +156,26 @@ watch([local, query, () => props.tab, () => options.shelfByTitle], () => {
       <span class="spacer" v-if="!searching" />
       <button v-if="managing" @click="managing = false">完成</button>
       <template v-else>
-        <button :aria-label="searching ? '结束搜索' : '搜索书架'" @click="find">
+        <button :aria-label="searching ? '结束搜索' : viewingHistory ? '搜索浏览记录' : '搜索书架'" @click="find">
           <InkIcon :name="searching ? 'x' : 'magnifying-glass'" />
         </button>
       </template>
       <InkMenu v-if="!searching && !managing" label="书架选项">
-        <router-link v-if="!temporary" :to="saved ? '/shelf' : '/shelf?tab=收藏'">
-          <InkIcon name="book-open" v-if="saved" /><InkIcon name="bookmark" v-else />{{ saved ? '回到书架' : '收藏' }}
-        </router-link>
         <router-link to="/shelf?tab=合集"><InkIcon name="folder" />合集</router-link>
-        <button v-if="!temporary && !saved && onDevice.length" @click="local = !local">
+        <button v-if="!viewingHistory && onDevice.length" @click="local = !local">
           <InkIcon name="hard-drive" />仅本机<InkIcon name="check" class="checked" v-if="local" />
         </button>
-        <hr />
-        <button @click="toggle('shelfByTitle')">
-          <InkIcon name="clock" v-if="options.shelfByTitle" /><InkIcon name="sort-ascending" v-else />
-          {{ options.shelfByTitle ? '按最近阅读排序' : '按书名排序' }}
-        </button>
-        <button @click="toggle('shelfList')">
-          <InkIcon name="squares-four" v-if="list" /><InkIcon name="list" v-else />{{ list ? '切换为网格' : '切换为列表' }}
-        </button>
-        <button v-if="shelf.rows.length" @click="managing = true"><InkIcon name="list-checks" />管理书籍</button>
+        <template v-if="!viewingHistory">
+          <hr />
+          <button @click="toggle('shelfByTitle')">
+            <InkIcon name="clock" v-if="options.shelfByTitle" /><InkIcon name="sort-ascending" v-else />
+            {{ options.shelfByTitle ? '按最近阅读排序' : '按书名排序' }}
+          </button>
+          <button @click="toggle('shelfList')">
+            <InkIcon name="squares-four" v-if="list" /><InkIcon name="list" v-else />{{ list ? '切换为网格' : '切换为列表' }}
+          </button>
+          <button v-if="shelf.length" @click="managing = true"><InkIcon name="list-checks" />管理书籍</button>
+        </template>
         <hr />
         <button v-if="!preview" @click="me ? router.push('/profile/' + me.id) : signedIn()">
           <InkIcon name="user-circle" />{{ me?.name || '登录' }}
@@ -184,8 +187,7 @@ watch([local, query, () => props.tab, () => options.shelfByTitle], () => {
       </InkMenu>
     </header>
     <DeviceShelf v-if="!temporary" ref="localShelf" @items="localBooks" />
-    <nav v-if="local || saved || temporary || ui.problem" class="active">
-      <router-link v-if="saved" to="/shelf"><InkIcon name="x" />收藏</router-link>
+    <nav v-if="local || temporary || ui.problem" class="active">
       <button v-if="local" @click="local = false">仅本机<InkIcon name="x" /></button>
       <router-link v-if="temporary" to="/settings">临时阅读 · 返回日常书架</router-link>
       <button v-if="ui.problem && !local" @click="reload">社区未连接 · 重试</button>
@@ -197,7 +199,7 @@ watch([local, query, () => props.tab, () => options.shelfByTitle], () => {
       loosing-text="松开刷新"
       loading-text="刷新中"
     >
-      <section class="books" :class="{ list }" v-if="results.length || (browsing && !temporary)" aria-label="架上图书">
+      <section class="books" :class="{ list }" v-if="results.length || browsing" :aria-label="viewingHistory ? '浏览记录' : '架上图书'">
         <div
           class="shelf-item"
           v-for="{ row, to, image, line, full, unread: more, duplicate } in results.slice(0, limit)"
@@ -214,19 +216,20 @@ watch([local, query, () => props.tab, () => options.shelfByTitle], () => {
             <span class="caption">
               <strong>{{ row.title }}</strong>
               <small v-if="row.generatedBy">AI 创作</small>
-              <small v-else-if="duplicate || managing">{{ row.device ? '本机' : row.author }}</small>
+              <small v-else-if="duplicate || managing || viewingHistory">{{ row.device ? '本机' : row.author }}</small>
               <small v-if="line" class="location"
                 ><span>{{ list ? full : line }}</span>
                 <i v-if="more" :aria-label="more + ' 章未读'">{{ list ? more + ' 章未读' : '' }}</i>
               </small>
             </span>
           </component>
-          <button v-if="list && !managing" :aria-label="'管理《' + row.title + '》'" @click="manage(row)">
+          <ShelfButton v-if="viewingHistory && !row.device" :work="row" />
+          <button v-else-if="list && !managing && !viewingHistory" :aria-label="'管理《' + row.title + '》'" @click="manage(row)">
             <InkIcon name="dots-three" />
           </button>
         </div>
         <button
-          v-if="browsing && !temporary"
+          v-if="browsing"
           class="import"
           aria-label="导入本机书籍"
           :disabled="!localShelf"
@@ -237,26 +240,11 @@ watch([local, query, () => props.tab, () => options.shelfByTitle], () => {
       </section>
       <template v-else-if="(loaded || temporary) && (ui.ready || ui.problem || local || query)">
         <div v-if="query" class="empty">没有找到这本书</div>
-        <div v-else-if="saved || temporary" class="empty">
-          {{ temporary ? '这里仅显示本次读过的书' : '还没有收藏的作品' }}
-          <router-link class="find" to="/"><InkIcon name="book-open" />去找书</router-link>
-        </div>
+        <div v-else-if="viewingHistory" class="empty">{{ temporary ? '这里仅显示本次读过的书' : '还没有浏览记录' }}</div>
       </template>
       <button v-if="limit < results.length" class="listing quiet" @click="limit += 24">
         更多书籍<InkIcon name="caret-down" />
       </button>
-      <section v-else-if="samples.length" class="start" aria-label="试读">
-        <div class="row">
-          <h2>试读</h2>
-          <router-link class="find" to="/">去找书<InkIcon name="caret-right" /></router-link>
-        </div>
-        <div class="books">
-          <router-link v-for="w in samples" :key="w.id" :to="startReading(w).link">
-            <BookCover :title="w.title" :source="w.cover || selection(w)?.image" />
-            <span class="caption"><strong>{{ w.title }}</strong></span>
-          </router-link>
-        </div>
-      </section>
     </PullRefresh>
   </main>
 </template>
@@ -265,8 +253,20 @@ watch([local, query, () => props.tab, () => options.shelfByTitle], () => {
   height: calc(64px + var(--safe-top));
   padding-inline: var(--gutter) calc(var(--gutter) - 11px);
 }
-.shelf h1 {
-  font: 760 27px/1.35 var(--book-type);
+.shelf-tabs {
+  display: flex;
+  align-items: baseline;
+  gap: 18px;
+  white-space: nowrap;
+}
+.shelf-tabs a {
+  min-height: 44px;
+  color: var(--text-secondary);
+  font: 520 16px/44px var(--font-interface);
+}
+.shelf-tabs .current {
+  color: var(--text-primary);
+  font: 760 25px/44px var(--book-type);
 }
 .books .import {
   display: flex;
@@ -282,7 +282,7 @@ watch([local, query, () => props.tab, () => options.shelfByTitle], () => {
   aspect-ratio: 5 / 7;
   display: grid;
   place-items: center;
-  border-radius: 3px;
+  border-radius: 7px;
   border: 1px dashed color-mix(in srgb, currentColor 42%, transparent);
   background: color-mix(in srgb, currentColor 3%, transparent);
 }
@@ -300,22 +300,6 @@ watch([local, query, () => props.tab, () => options.shelfByTitle], () => {
 }
 .list .import span {
   width: 58px;
-}
-.start .row {
-  margin-inline: var(--gutter);
-  padding-top: 14px;
-  border-top: 1px solid var(--hairline-soft);
-}
-.start h2 {
-  font: 720 20px/1.4 var(--book-type);
-}
-.start .find {
-  color: var(--text-secondary);
-  font-size: 13px;
-  margin-left: auto;
-}
-.start .find svg {
-  width: 15px;
 }
 .shelf .searchbox {
   min-width: 0;
@@ -416,8 +400,7 @@ watch([local, query, () => props.tab, () => options.shelfByTitle], () => {
   gap: 16px;
   flex-wrap: wrap;
 }
-.active :is(button, a),
-.find {
+.active :is(button, a) {
   display: inline-flex;
   align-items: center;
   gap: 5px;

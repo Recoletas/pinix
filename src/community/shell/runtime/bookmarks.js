@@ -1,4 +1,18 @@
-import { storageName } from './scope'
+import { readingScope, storageName, temporary } from './scope'
+
+// Opening a chapter counts as a visit even before the first scroll. Keep it
+// out of progress, recommendation signals and the spoiler boundary.
+const visitsKey = () => 'pinix.bookmark.' + readingScope() + ':visits'
+export function visits() {
+  if (temporary.value) return {}
+  return JSON.parse(localStorage.getItem(visitsKey()) || '{}')
+}
+export function rememberVisit({ id, chapter, version }) {
+  if (temporary.value) return
+  const times = visits()
+  times[id] = { chapter, version, time: Date.now() }
+  localStorage.setItem(visitsKey(), JSON.stringify(times))
+}
 
 export function removeBookmarks(scope) {
   const prefixes = ['pinix.workpos:' + scope + ':', 'pinix.bookmark.' + scope + ':', 'pinix.topics:' + scope + ':']

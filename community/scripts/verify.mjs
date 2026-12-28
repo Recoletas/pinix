@@ -115,7 +115,7 @@ try {
   await admin.connect()
   await admin.query('CREATE DATABASE "' + database + '"')
   created = true
-  execFileSync(process.execPath, [fileURLToPath(new URL('../server/seed.mjs', import.meta.url))], {
+  execFileSync(process.execPath, [fileURLToPath(new URL('../server/seed.mjs', import.meta.url)), '--fixtures'], {
     stdio: 'inherit',
   })
   db = (await import('../server/database.mjs')).pool

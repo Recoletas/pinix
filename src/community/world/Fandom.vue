@@ -7,7 +7,7 @@ import { follow, write, send } from '../shell/runtime/actions'
 import { following, data, preview } from '../shell/runtime/scope'
 import { back, menu } from '../shell/runtime/navigation'
 import { highlight, byReply } from '../social/public/topicVisits'
-import { selection, startReading } from '../reading/public/readingChannels'
+import { selection, startReading, fullStory, storyWorld } from '../reading/public/readingChannels'
 import Feature from '../reading/public/Feature.vue'
 import WorldHeader from './public/WorldHeader.vue'
 import WorldThreads from './WorldThreads.vue'
@@ -93,7 +93,12 @@ function create(kind, prompt = '') {
 const filtering = computed(() => Boolean(term.value || tab.value !== '全部' || sort.value !== '最新'))
 const lead = computed(() => {
   if (filtering.value) return
-  return all.value.find((w) => w.featured) || all.value.find((w) => selection(w)?.image) || all.value[0]
+  return all.value.find((w) => w.featured)
+    || all.value.find(w => fullStory(w) && w.cover)
+    || all.value.find(fullStory)
+    || all.value.find((w) => w.source && w.cover)
+    || all.value.find((w) => selection(w)?.image)
+    || all.value[0]
 })
 const rest = computed(() => list.value.filter((w) => w !== lead.value))
 const panelTitle = computed(() => (panel.value === 'filter' ? '筛选圈内作品' : name.value))
@@ -147,7 +152,7 @@ defineExpose({ back: backHere })
   <WorldThreads v-else-if="view === '讨论'" class="section" :items="topics" />
   <template v-else>
     <section v-if="lead" class="opening section">
-      <router-link class="feature-main" :to="startReading(lead).link">
+      <router-link class="feature-main" :class="{ bound: lead.source?.worldArchive }" :to="startReading(lead).link">
         <Cover :source="lead.cover || selection(lead)?.image || lead.thumbnail" loading="eager" />
         <h2>{{ lead.title }}</h2>
         <p>{{ selection(lead)?.quote || lead.excerpt }}</p>
@@ -156,7 +161,7 @@ defineExpose({ back: backHere })
         <router-link :to="'/profile/' + lead.authorId">{{ lead.author }}</router-link>
         <small v-if="lead.ai !== 'human'">{{ authorship[lead.ai] }}</small>
         <span class="spacer" />
-        <router-link :to="'/world/' + lead.world">作品世界 <InkIcon name="caret-right" /></router-link>
+        <router-link v-if="storyWorld(lead)" :to="'/world/' + lead.world">作品世界 <InkIcon name="caret-right" /></router-link>
         <button v-if="!preview" aria-label="作品操作" @click="menu(lead)">
           <InkIcon name="dots-three" />
         </button>
@@ -263,6 +268,7 @@ defineExpose({ back: backHere })
   margin: 0 0 18px;
   border-radius: 5px;
 }
+.feature-main.bound img { float: right; width: 27%; height: auto; aspect-ratio: auto; margin: 0 0 12px 16px; }
 .feature-main h2 {
   font: 700 24px/1.45 var(--book-type);
   text-wrap: balance;

@@ -23,6 +23,7 @@ const places = computed(() => {
   return ['place', 'person', 'event'].map((kind) => list.find((o) => o.kind === kind)).filter(Boolean)
 })
 const clue = computed(() => {
+  if (props.book.source?.worldArchive) return props.book.excerpt
   if (card.value?.setting) return card.value.setting
   const focus = places.value.at(-1)?.kind === 'event' ? places.value.at(-1) : places.value[0]
   if (focus?.text && (places.value.length > 1 || focus.kind === 'event')) return focus.text
@@ -53,7 +54,7 @@ const shortcut = computed(() => {
 
 <template>
   <article class="world-entry">
-    <div class="edition" :class="{ lead, flat: options.pure }">
+    <div class="edition" :class="{ lead: lead && !book.source?.worldArchive, bound: book.source?.worldArchive, flat: options.pure }">
       <Cover :source="image" :loading="lead ? 'eager' : 'lazy'" />
       <div class="caption">
         <router-link :to="{ path: link, state: { worldLanding: 'home' } }" class="world-title">
@@ -119,6 +120,12 @@ const shortcut = computed(() => {
   aspect-ratio: 1.07;
   border-radius: 6px;
 }
+.edition.bound img {
+  width: 26%;
+  aspect-ratio: auto;
+  border-radius: 2px;
+  box-shadow: 0 3px 9px #10162124;
+}
 .edition img[data-print='classic-plum.webp'] {
   object-position: 35% 30%;
   clip-path: inset(6% 0);
@@ -171,6 +178,7 @@ const shortcut = computed(() => {
 .lead h2 {
   font-size: 23px;
 }
+.lead h2,
 .lead p {
   text-wrap: balance;
 }

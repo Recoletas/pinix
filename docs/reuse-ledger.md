@@ -4,6 +4,14 @@
 
 | 来源 | 在 Pinix 中的职责 |
 | --- | --- |
+| `PhoneScreen.vue`、手机路由与 `sampleProjection` | 交互演示和手机预览共用机框。按步骤打开现有页面，用独立进度查看书中档案。 |
+| `privateLibrary`、`comicDrafts`、`bookLookup` 和 Pinax Core 的工具循环 | 保存可编辑的练习稿与两格画页，按实录重新查找当前章节中的原句。 |
+| Pinax F 版 `f2ddd2ee5af1` 的 `src/pages/Writing.global.css` 和 `WritingNotebookEditor.css` | 对齐叙述、对白首行缩进两字和独立段距。手机的 `chapterInput` 保留原文换行，复用 `useProseInput`、`selectionBand`、`ReadingType` 和原私稿库。 |
+| Vant `Swipe`、`SwipeItem` 与浏览器视图过渡 | 主推手动滑动和定时轮播共用 Vant。速记加号按实际位置展开，关闭动效时直接打开原路由。 |
+| `privateLibrary`、`manuscriptIndex`、`BookCover`、`FindEntry` 和 `ChapterNotes` | 写作首页从同一私稿库读取书章顺序、已存光标和速记。书封沿用书架题字。速记独立查找，章内插入保留引用与撤销。 |
+| 移动端社区的 `persist`、`bindEdition`、`fileLink`、`Cover` 与 `readingPicks` | 选读复用版本和人物证据绑定、签名图片与书封。推荐与搜索共用正文和世界资格判定，单图沿用阅读器。 |
+
+
 | Pinax `f2ddd2ee5af1` 的 `src/services/world-map/manuscriptAtlas.js`、`atlasDiscovery.js`、`atlasLayout.js` | 参考方位句两种语序及八向坐标。`readingAtlas` 只读已读区间，保留原句来源，不装载桌面地图生成器。 |
 | Pinax 同版 `src/services/world-map/atlasPassages.js`、移动端 `worldGraph` 与 `readingScenes` | 从同一句取有名行动者、出发地、途经地和到达地。行程与原有同段提及分开呈现，点地名和人名沿用同一个阅读面板。 |
 | [Phosphor Icons 2.1.1](https://github.com/phosphor-icons/core) · [MIT](../public/third-party/Phosphor-LICENSE.txt) | 从常规字重选取 16 枚地标符号，并入现有 `ink-symbols.svg`。地图仍用 `InkIcon`，未添加运行时图标库。 |
@@ -29,7 +37,7 @@
 | `studyEvidence`、`providerTurn`、`modelProtocol`、`worldGraph` | 问书与世界变化共用已读裁剪、请求传输、引文定位与图谱展示。世界变化单独验证 schema，沿用 `studies` 事务记账。 |
 | Web Crypto、`idb`、Capacitor SecureStorage | 浏览器凭证按连接主动选择，在单独的 IndexedDB 库实现，沿用原有连接身份和失效通知。Android 使用原生凭证。 |
 | `bookWorld`、`DeviceShelf` | 沿用 `7f0883e` 的首处原句、已读区间和定位行为。书籍面板在书架主层使用已有的 Sheet，沿用底栏和顶栏的层级。 |
-| `Bookshelf` | 在本机复用书架区分版本时收集的书名集合，过滤试读区。书名不传给推荐接口。 |
+| `Bookshelf`、`ShelfButton` 和 `bookmarks` | 账号沿用已有的 `save` 记录，设备书沿用 `opened`。访问记录随账号和阅读版本隔离，恢复章节时沿用原来的段落定位。 |
 | `worldGraph`、`RelationGraph`、`SourceLines` | 从移动仓 `a597caa` 复用世界的人物图、视野与已读书签，按已验证的引文取局部关系或按原稿位置排列。无新图引擎或模型调用。 |
 | `readingTaste`、`arrangeIssue`、`useTrialSession`、`readingStudy` | 从移动仓 `2e4f771` 沿用可见版本、偏好记录与试读开关。只在定制时调用原有模型接口。成品复用本机书导入和阅读，不额外记录书名。 |
 | `useWritingModels`、`personalProvider`、`providerTurn` | 从移动仓 `05531ab` 扩展任务偏好、常用项和完整地址。书内复用同一连接与凭证，单次返回原句。没有另建助手会话或工具循环 |

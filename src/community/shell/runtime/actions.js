@@ -1,4 +1,4 @@
-import { api, refresh, localTaste } from './session'
+import { api, refresh, localTaste, saveForGuest } from './session'
 import { me, following, reacted, preview } from './scope'
 import { notice, ui, newDraft, router } from './navigation'
 
@@ -39,9 +39,14 @@ export async function send(path, body, message) {
   }
 }
 export const follow = (type, id) => send('/follow', { type, id, active: !following(type, id) })
-export const react = (type, id) =>
-  send(
-    '/react',
-    { type, id, active: !reacted(type, id) },
-    type === 'save' ? (reacted(type, id) ? '已取消收藏' : '已收藏') : '',
-  )
+export function react(type, id) {
+  const active = !reacted(type, id)
+  const message = type === 'save' ? (active ? '已加入书架' : '已移出书架') : ''
+  if (type !== 'save' || me.value) return send('/react', { type, id, active }, message)
+  try {
+    saveForGuest(id, active)
+    notice(message)
+  } catch {
+    notice('无法保存到本机书架，请检查浏览器存储空间')
+  }
+}

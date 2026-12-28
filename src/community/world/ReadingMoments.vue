@@ -3,13 +3,13 @@ const views = new Map()
 </script>
 <script setup>
 import { worldView } from './public/worldView'
-import { computed, defineAsyncComponent, ref } from 'vue'
+import { computed, defineAsyncComponent, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { data, readingScope, temporary } from '../shell/runtime/scope'
 import { ui, back } from '../shell/runtime/navigation'
 import { useArchiveRange } from './public/useArchiveRange'
 import { refresh } from '../shell/runtime/session'
-import { lastRead, editorialOrder } from '../reading/public/readingChannels'
+import { lastRead, editorialOrder, storyWorld, startReading } from '../reading/public/readingChannels'
 import { readingMoments } from '../../services/community/readingMoments'
 import { useSceneBack } from './worldScene'
 import Sheet from '../shell/ui/Sheet.vue'
@@ -31,12 +31,19 @@ const picker = ref(''),
   choices = ref(),
   start = ref()
 const books = computed(() => {
-  const visible = data.value.feed.filter((w) => w.id === w.world && data.value.worlds[w.id])
+  const visible = data.value.feed.filter((w) => storyWorld(w) && data.value.worlds[w.id])
   // Keep the atlas in the same place after reading. Only the switcher orders by recency.
   return visible.sort(
-    (a, b) => editorialOrder(b) - editorialOrder(a) || a.title.localeCompare(b.title, 'zh-CN'),
+    (a, b) => editorialOrder(b) - editorialOrder(a)
+      || (a.source && b.source && Date.parse(b.date) - Date.parse(a.date))
+      || a.title.localeCompare(b.title, 'zh-CN'),
   )
 })
+// Old links and saved bookmarks can still address a standalone plate as a world.
+watch(() => data.value.feed.find(w => w.id === route.params.id), work => {
+  if (!work || storyWorld(work)) return
+  router.replace(work.id === work.world ? startReading(work).link : '/world/' + work.world)
+}, { immediate: true })
 const recent = computed(() => [...books.value].sort((a, b) => lastRead(b) - lastRead(a)))
 const book = computed(() => books.value.find((w) => w.id === route.params.id))
 const { read, current, archive, error, retry, setRange } = useArchiveRange(book)

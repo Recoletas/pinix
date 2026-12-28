@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import { circleLink, isVisual } from '../../../../community/fandoms.mjs'
 import { data, readLink } from '../../shell/runtime/scope'
+import { issueWorks } from '../../reading/public/readingChannels'
 import Cover from '../../shell/ui/Cover.vue'
 
 const props = defineProps({ row: { type: Object, required: true } })
@@ -16,7 +17,7 @@ const suggestions = computed(() => {
   const picked = []
   const used = new Set()
   function pick(name) {
-    const eligible = candidates.filter((w) => w.fandoms.includes(name) && !used.has(w.world))
+    const eligible = issueWorks(candidates.filter((w) => w.fandoms.includes(name) && !used.has(w.world)))
     const item = eligible.find((w) => !w.chapters.some((ch) => ch.read)) || eligible[0]
     if (item) {
       picked.push(item)

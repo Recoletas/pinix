@@ -140,7 +140,7 @@ function illustration(id, source, title, body, tags, date) {
     excerpt: body.split('\n')[0],
   }
 }
-export const editions = [
+export const fixtureEditions = [
   ...illustrated,
   ...originals,
   ...shorts,
@@ -174,4 +174,8 @@ export const editions = [
     : {}),
 }))
 
+// Only these examples ship with the reader. The isolated scenario suite also
+// needs unpublished fixtures for plot links, visibility and revision tests.
+const examples = new Set(['winter', 'dawn', 'riddle'])
+export const editions = fixtureEditions.filter(w => w.ai === 'human' || examples.has(w.id))
 export const { sampler, sampleArchive } = createSampler(editions)

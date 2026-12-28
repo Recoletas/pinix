@@ -1,11 +1,13 @@
 import { computed, ref, nextTick, onMounted, onBeforeUnmount, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { card, data, readLink, me } from '../shell/runtime/scope'
+import { rememberVisit } from '../shell/runtime/bookmarks'
 import { readChapter, finish } from '../shell/runtime/reading'
 import { notice, ui } from '../shell/runtime/navigation'
 import { readKey } from '../../../community/content.mjs'
 import { options } from '../shell/runtime/theme'
 import { holdReadingLine } from './readingLine'
+import { chapterLabel, storyWorld } from './public/readingChannels'
 import { useReadingSample } from './useReadingSample'
 import { useReaderViewport } from './useReaderViewport'
 
@@ -157,6 +159,13 @@ export function useChapterReading() {
       if (run !== request || cancel.signal.aborted) return
       row.value = result
       if (reload) return true
+      if (!peek.value && !route.query.discuss && !route.query.comment && !historyCopy.value) {
+        try {
+          rememberVisit(result)
+        } catch {
+          notice('本机无法保存浏览记录')
+        }
+      }
       await nextTick()
       requestAnimationFrame(() => {
         if (!cancel.signal.aborted && run === request) jump()
@@ -190,7 +199,7 @@ export function useChapterReading() {
   onMounted(() => void load())
   onBeforeUnmount(() => cancel.abort())
   return {
-    route, id, row, error, anchor, panel, end, gallery, heading, branches, askOpinion, rate,
+    route, id, row, chapterLabel, isWorld: computed(() => storyWorld(row.value)), error, anchor, panel, end, gallery, heading, branches, askOpinion, rate,
     refsPanel, peek, hideBar, resume, revisit, selection, toggleBar, showImages, required, pictures, plates,
     positions, rememberOffer, returnTo, pictureEvents, inspectEntity, refreshImages, activePicture, selectVersion,
     paragraphMenu, open, copy, showPageImages, load, navigate, historyCopy, ui,

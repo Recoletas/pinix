@@ -20,16 +20,17 @@ import ReadingBar from './ReadingBar.vue'
 import FandomNext from '../world/public/FandomNext.vue'
 
 const {
-  route, id, row, error, anchor, panel, end, gallery, heading, branches, askOpinion, rate,
+  route, id, row, chapterLabel, isWorld, error, anchor, panel, end, gallery, heading, branches, askOpinion, rate,
   refsPanel, peek, hideBar, resume, revisit, selection, toggleBar, showImages, required, pictures, plates,
   positions, rememberOffer, returnTo, pictureEvents, inspectEntity, refreshImages, activePicture, selectVersion,
   paragraphMenu, open, copy, showPageImages, load, navigate, historyCopy, ui,
 } = useChapterReading()
 const index = computed(() => row.value.chapters.findIndex((c) => c.id === row.value.chapter))
 const next = computed(() => row.value.chapters[index.value + 1])
-const isWorld = computed(() => row.value.world === row.value.id)
+const hasArchive = computed(() => isWorld.value || row.value.world !== row.value.id)
 const category = computed(() => {
   const story = row.value
+  if (story.source) return story.source.label
   if (story.kind !== 'world') return kinds[story.kind]
   if (story.chapters.length === 1 && story.fandoms?.length)
     return (story.complete ? '同人短篇' : '连载同人') + ' · ' + story.words.toLocaleString() + ' 字'
@@ -124,10 +125,11 @@ function parentLink(p) {
       <div class="meta">
         <span>{{ category }}</span><span>·</span>
         <router-link :to="'/profile/' + row.authorId">{{ row.author }}</router-link
-        ><span v-if="row.sample">试读</span>
+        ><span v-if="row.sample && !row.source">试读</span>
         <span class="by-ai" v-if="row.ai !== 'human'">{{ authorship[row.ai] }}</span>
       </div>
-      <h1 ref="heading">{{ title }}</h1>
+      <h1 ref="heading" :class="{ artwork: row.kind === 'illustration' || row.kind === 'comic' }">{{ title }}</h1>
+      <small v-if="row.source?.worldArchive" class="quiet">{{ row.source.platform }}</small>
       <div v-if="row.fandoms?.length > 1" class="meta circles">
         <router-link class="link" v-for="n in row.fandoms" :key="n" :to="circleLink(n)"
           >{{ n }} ›</router-link
@@ -150,7 +152,7 @@ function parentLink(p) {
       <Plate
         :items="plates.get(-1)"
         :title="title"
-        :objects="row.references?.objects"
+        :objects="hasArchive ? row.references?.objects : []"
         :refresh="refreshImages"
         v-on="pictureEvents"
       />
@@ -184,7 +186,7 @@ function parentLink(p) {
         >
           <Passage
             :text="text"
-            :entities="options.pure ? [] : row.references?.objects"
+            :entities="options.pure || !hasArchive ? [] : row.references?.objects"
             :paragraph="i"
             @inspect="inspectEntity"
           /><button
@@ -202,13 +204,18 @@ function parentLink(p) {
           v-if="showImages && plates.has(i)"
           :items="plates.get(i)"
           :title="title"
-          :objects="row.references?.objects"
+          :objects="hasArchive ? row.references?.objects : []"
           :refresh="refreshImages"
           v-on="pictureEvents"
         />
       </template>
     </article>
-    <p v-if="row.credit" class="section source">{{ row.credit }}</p>
+    <div v-if="row.source || row.credit" class="section source">
+      <a v-if="row.source" class="link row" :href="row.source.url" target="_blank" rel="noopener noreferrer">
+        {{ row.source.platform }} · {{ row.source.fullText ? '作品出处' : '查看原作' }} <InkIcon name="arrow-up-right" />
+      </a>
+      <span v-if="row.credit">{{ row.credit }}</span>
+    </div>
     <div ref="end" class="end"></div>
     </ReadingBar>
     <div v-if="askOpinion" class="section row">
@@ -224,16 +231,13 @@ function parentLink(p) {
         :to="parentLink(row.parent)"
         >{{ row.attribution?.at(-1)?.title || card(row.recommend).title }}<InkIcon name="caret-right"
       /></router-link>
-      <ReadingReferences ref="refsPanel" :row="row" @jump="revisit" />
+      <ReadingReferences v-if="hasArchive" ref="refsPanel" :row="row" @jump="revisit" />
       <div class="row participation">
         <button :aria-pressed="reacted('like', id)" @click="react('like', id)">
           <InkIcon :name="reacted('like',id)?'heart-fill':'heart'" />{{ card(id)?.likes || '喜欢' }}
         </button>
         <button @click="open('comments')">
           <InkIcon name="chat" />{{ row.comments.filter((c) => c.paragraph == null && !c.folded).length || '讨论' }}
-        </button>
-        <button :aria-pressed="reacted('save', id)" @click="react('save', id)">
-          <InkIcon :name="reacted('save',id)?'bookmark-fill':'bookmark'" />{{ reacted('save', id) ? '已收藏' : '收藏' }}
         </button>
         <button v-if="row.policy.fork" @click="open('choices')">
           <InkIcon name="note-pencil" />{{ row.kind === 'prompt' ? '接写' : '二创' }}
@@ -303,7 +307,7 @@ function parentLink(p) {
           :aria-pressed="ch.id === row.chapter"
           @click="navigate(ch)"
         >
-          {{ i + 1 }}&emsp;{{ ch.title || '未读章节' }}
+          {{ chapterLabel(row, ch, i) }}
         </button>
       </div>
     </Sheet>
@@ -338,8 +342,15 @@ function parentLink(p) {
 .heading {
   margin: 11px 0 10px;
 }
+.heading h1.artwork {
+  font-size: clamp(19px, 5.6vw, 24px);
+  line-height: 1.45;
+  text-wrap: balance;
+  line-break: strict;
+}
 .heading h1 {
   font: 700 26px/1.45 var(--book-type);
+  text-wrap: balance;
   margin-top: 11px;
 }
 .heading .meta {
@@ -413,6 +424,9 @@ function parentLink(p) {
   font-size: 13px;
   line-height: 2;
   color: var(--text-secondary);
+}
+.source a {
+  min-height: 44px;
 }
 .source {
   margin-top: 8px;

@@ -103,7 +103,7 @@ bindDock(router)
 applyTheme()
 createApp(Community).use(router).mount('#app')
 void installMobileLifecycle(router)
-if (import.meta.env.PROD && !isNativePlatform() && 'serviceWorker' in navigator) {
+if (import.meta.env.PROD && import.meta.env.MODE !== 'demo' && !isNativePlatform() && 'serviceWorker' in navigator) {
   navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).catch(() => {
     document.documentElement.dataset.offline = 'unavailable'
   })

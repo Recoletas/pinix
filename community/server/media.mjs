@@ -17,7 +17,7 @@ function sign(id, version, expires, small) {
 }
 // Only issue short-lived file URLs for projected editions. Files are metadata-free WebP.
 export function fileLink(id, work, small = false) {
-  if (!id || work.sample) return id
+  if (!id || (work.sample && isSampleArt(id))) return id
   const exp = Math.ceil(Date.now() / 60000) + 60
   return (small ? 'thumb/' : '') + [id, work.version, exp, sign(id, work.version, exp, small)].join('/')
 }

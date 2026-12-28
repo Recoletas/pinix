@@ -1,49 +1,26 @@
 import { computed, ref, shallowRef, nextTick, onMounted, watch } from 'vue'
 import { library } from '../../services/writing/privateLibrary'
-import { orderedBooks, recent, stoppingPoint } from '../../services/writing/manuscriptIndex'
+import { orderedBooks, recent, writingExcerpt } from '../../services/writing/manuscriptIndex'
 import { useChapterArt } from './art/useChapterArt'
 
 // The writing desk has one ordered list per book and a single notebook.
 // Keep its place only for the current visit to the app, like the four main tabs.
 const offsets = new Map()
-export function useWritingPosition(list, book, tab, loaded) {
+const tiles = ref(true)
+export function useWritingPosition(list, book, notes, tab, loaded) {
   watch(
     () => (!loaded.value ? undefined : tab.value === 'notes' ? null : book.value?.id),
     async (key, _, cleanup) => {
+      if (key === undefined) return
+      const first = key === null ? notes.value[0]?.key : book.value.last?.key
       let active = true
-      let layout
       cleanup(() => {
         active = false
-        layout?.disconnect()
-        if (list.value) offsets.set(key, list.value.scrollTop)
+        if (list.value) offsets.set(key, { first, top: list.value.scrollTop })
       })
       await nextTick()
-      const el = list.value
-      if (!active || !el) return
-      const current = el.querySelector('[aria-current="location"]')?.parentElement
-      const previous = current?.previousElementSibling
-      el.scrollTop = offsets.get(key) ?? 0
-      if (!previous || offsets.has(key)) return
-
-      // The saved line and the reference image arrive after the chapter list.
-      // Only position a book on first entry, until the author moves the list.
-      let placed = el.scrollTop
-      layout = new ResizeObserver(() => {
-        if (el.scrollTop !== placed) return layout.disconnect()
-        const bottom = current.offsetTop + current.offsetHeight
-        if (bottom <= placed + el.clientHeight) return
-        let anchor = current
-        const max = el.scrollHeight - el.clientHeight
-        // Near the end, start on a whole row if the preceding chapter fits.
-        while (anchor.previousElementSibling && (anchor === current || anchor.offsetTop > max)) {
-          const before = anchor.previousElementSibling
-          if (bottom - before.offsetTop > el.clientHeight) break
-          anchor = before
-        }
-        el.scrollTop = anchor.offsetTop
-        placed = el.scrollTop
-      })
-      layout.observe(current)
+      const saved = offsets.get(key)
+      if (active && list.value) list.value.scrollTop = saved && saved.first === first ? saved.top : 0
     },
     { immediate: true },
   )
@@ -59,12 +36,12 @@ export function useWritingLibrary(route, panel) {
   )
   const books = computed(() => orderedBooks(heads.value))
   const book = computed(() => books.value.find((b) => b.id === route.query.book) || books.value[0])
-  const latest = computed(() => book.value?.last)
+  const latest = computed(() => (route.query.tab === 'notes' ? null : book.value?.last))
   const latestRow = shallowRef()
-  const stopped = computed(() => stoppingPoint(latestRow.value, book.value?.rows.length === 1 && !picture.value))
+  const stopped = computed(() => writingExcerpt(latestRow.value))
   watch(latest, async (item, _, cleanup) => {
-    latestRow.value = null
     if (!item) return
+    if (item.key !== latestRow.value?.key) latestRow.value = null
     let active = true
     cleanup(() => {
       active = false
@@ -118,6 +95,7 @@ export function useWritingLibrary(route, panel) {
   }
   return {
     heads,
+    tiles,
     books,
     book,
     notes,

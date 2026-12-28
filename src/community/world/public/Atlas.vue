@@ -48,7 +48,7 @@ watch([frame, () => props.focus, points], () => {
   if (!frame.value) return
   const { width, height } = frame.value
   const targets = points.value.map((p) => ({ ...p, ...project(p.object.x / 100, p.object.y / 100) }))
-  pins.value = arrangeLabels(targets, width, height, props.focus, pins.value)
+  pins.value = arrangeLabels(targets, width, height, props.focus, pins.value, props.paper)
 })
 watch(places, () => {
   choices.value = []
@@ -107,7 +107,7 @@ async function ready() {
     const axis = list.map((p) => p[key] / 100)
     return list.length ? Math.max(0.46, Math.min(0.54, (Math.min(...axis) + Math.max(...axis)) / 2)) : 0.5
   }
-  attach(img, { scale: 1.22, center: [mid('x'), mid('y')] }, saved)
+  attach(img, { scale: 1.22, center: props.paper ? [0.5, 0.5] : [mid('x'), mid('y')] }, saved)
 }
 onMounted(() => {
   if (props.paper) ready()
@@ -138,7 +138,7 @@ defineExpose({
       v-else
       ref="container"
       class="surface"
-      :class="{ marking, compact, expanded: expanded && !overview, overview }"
+      :class="{ marking, compact, paper, expanded: expanded && !overview, overview }"
       @click="mark"
       :style="{ aspectRatio: ratio, '--aspect': ratio }"
       tabindex="0"
@@ -161,6 +161,7 @@ defineExpose({
       <div class="pin-layer">
         <template v-for="pin in pins" :key="pin.items[0].id">
           <button
+            v-if="!paper"
             tabindex="-1"
             aria-hidden="true"
             @click="open(pin)"
@@ -173,12 +174,12 @@ defineExpose({
           <button
             type="button"
             class="atlas-pin"
-            :class="{ focused: focus === pin.items[0].id, west: pin.left < pin.x }"
+            :class="{ focused: focus === pin.items[0].id, origin: paper && pin.items[0] === places[0], west: pin.left < pin.x }"
             :style="{ transform: 'translate(' + pin.left + 'px,' + pin.top + 'px)', width: pin.w + 'px' }"
             :aria-label="
               pin.items.length > 1
-                ? (focus === pin.items[0].id ? pin.items[0].name + '，' : '') +
-                  '附近 ' +
+                ? (paper || focus === pin.items[0].id ? pin.items[0].name + '，' : '') +
+                  (paper ? '这一方向有 ' : '附近 ') +
                   pin.items.length +
                   ' 个地点，选择查看'
                 : pin.items[0].name
@@ -186,10 +187,11 @@ defineExpose({
             :aria-pressed="pin.items[0].id === focus"
             @click="open(pin)"
           >
+            <InkIcon v-if="paper" :name="pin.items[0].symbol" />
             <span>{{
-              pin.items.length > 1 && focus !== pin.items[0].id ? pin.items.length + ' 处' : pin.items[0].name
+              !paper && pin.items.length > 1 && focus !== pin.items[0].id ? pin.items.length + ' 处' : pin.items[0].name
             }}</span>
-            <b v-if="pin.items.length > 1 && focus === pin.items[0].id">{{ pin.items.length }}</b>
+            <b v-if="pin.items.length > 1 && (paper || focus === pin.items[0].id)">{{ pin.items.length }}</b>
           </button>
         </template>
       </div>
@@ -378,6 +380,52 @@ defineExpose({
 .atlas-pin.focused span {
   background: var(--ink-photo);
   color: var(--paper-photo);
+}
+.paper .atlas-pin {
+  flex-direction: column;
+  justify-content: flex-start;
+  height: 54px;
+  gap: 1px;
+  font: 640 14px/21px var(--book-type);
+  color: var(--text-primary);
+}
+.paper .atlas-pin::before {
+  display: none;
+}
+.paper .atlas-pin span {
+  background: none;
+  color: inherit;
+  box-shadow: none;
+  text-shadow: 0 0 3px var(--paper-fold), 0 0 5px var(--surface-workbench);
+  padding: 0;
+}
+.paper .atlas-pin svg {
+  width: 32px;
+  height: 32px;
+  flex: none;
+  padding: 5px;
+  border-radius: 50%;
+  background: var(--paper-fold);
+}
+.paper .atlas-pin.focused svg {
+  background: var(--text-primary);
+  color: var(--surface-workbench);
+  box-shadow: 0 0 0 2px var(--surface-workbench), 0 0 0 3px var(--hairline);
+}
+.paper .atlas-pin.origin svg {
+  background: var(--surface-workbench);
+  box-shadow: inset 0 0 0 1px var(--text-secondary), 0 0 0 2px var(--surface-workbench);
+}
+.paper .atlas-pin b {
+  top: -2px;
+  left: calc(50% + 11px);
+  right: auto;
+  min-width: 16px;
+  padding: 0 3px;
+  font: 600 11px/14px var(--font-interface);
+  color: var(--text-primary);
+  background: var(--surface-workbench);
+  border: 1px solid var(--hairline);
 }
 .atlas-list {
   position: absolute;

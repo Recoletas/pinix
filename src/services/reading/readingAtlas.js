@@ -1,7 +1,7 @@
 // Adapted from Pinax manuscriptAtlas / atlasDiscovery. Keep the two sentence
 // orders and the eight bearings. A direction of travel is not a location.
 const compass = '(东北|西北|东南|西南|东|西|南|北)'
-const noun = String.raw`((?:(?![在的于向有着了是到他她我你])\p{Script=Han}){1,8}?(?:市场|公馆|学院|学校|书店|车站|旅馆|码头|渡口|教堂|邮局|医院|神庙|书院|客栈|衙门|街|巷|坊|城|港|村|镇|市|关|河|湖|岛|桥|湾|谷|堡|山|塔|楼|寺|台|路|殿|馆|园|门|站))`
+const noun = String.raw`((?:(?![在的于向有着了是到他她我你从去走赶])\p{Script=Han}){1,8}?(?:市场|广场|公馆|学院|学校|书店|车站|旅馆|码头|渡口|教堂|邮局|医院|银行|剧院|神庙|书院|客栈|衙门|街|巷|坊|城|港|村|镇|市|关|河|湖|岛|桥|湾|谷|堡|山|塔|楼|寺|台|路|殿|馆|园|门|站))`
 const direct = new RegExp(
   '^' + noun + '(?:位于|坐落在|在)' + noun + '(?:的|以)?' + compass + '(?:边|侧|面|方|部)?$',
   'u',
@@ -21,14 +21,47 @@ const doubtful =
 const rule =
   /^(?:凡是?.{2,30}(?:必须|均须|一律|不得|禁止|方可|，须|否则)|只有[^，]{2,24}，?才(?:允许|可|准|能)[^，]{1,18}$|(?:严禁|禁止).{2,24}$|未经.{1,20}(?:不得|禁止|不可))/u
 
+// Pinax atlasPassages, restricted to one named traveller and a complete
+// arrival in a single sentence. An intermediate stop is never a bearing.
+const departure = /^(?:医生|警官|老师|武生|掌柜|老板|售票员|记者|门卫|司机)?([\p{Script=Han}·]{2,10}?)(?:从|由|走出|离开)(.+)$/u
+const stop = new RegExp(
+  '^' + noun + '(?:$|(?:出发|出来)?[，,]?(?:随后|接着|然后|再|又|径直|一路)?(途经|经过|穿过|跨过|拐进|转入|走进|走到|来到|赶到|回到|抵达|到达|返回|跑到|到了)了?)',
+  'u',
+)
+function passage(sentence) {
+  const start = departure.exec(sentence)
+  if (!start || /没|不|未|据传|据称|听闻|打算|准备|计划|本想|想象|差点|险些|明天|将要|看见|听见|看到|要是|做梦/u.test(sentence)) return
+  if (/[我他她你说看见跟与把想将]/u.test(start[1])) return
+  const stops = []
+  let rest = start[2]
+  let verb
+  while (rest) {
+    const next = stop.exec(rest)
+    if (!next || next[1] === stops.at(-1)) return
+    stops.push(next[1])
+    rest = rest.slice(next[0].length)
+    if (!rest) {
+      if (next[2] || !verb || /^(?:途经|经过|穿过|跨过)$/u.test(verb)) return
+      return { person: start[1], stops }
+    }
+    verb = next[2]
+  }
+}
+
 // Scan inside a read interval, including sentences straddling two cached
 // pages. At a gap the first fragment could have lost a negation or speaker.
-export function localLines(page, prefix, text) {
+export function localLines(page, prefix, text, depth = 0) {
   const input = prefix + page.body
   const base = page.from - prefix.length
   const hits = []
-  if (!/[东西南北凡须才禁未]/u.test(input)) return hits
+  if (!/[东西南北凡须才禁未从由“”「」『』"]|走出|离开/u.test(input)) return { hits, depth }
   for (const m of input.matchAll(/[^。！？；\n]+(?:[。！？；\n]|$)/gu)) {
+    // The prefix already contributed to depth on the previous page. A
+    // second sentence in the same speech still belongs to the speaker.
+    const quoted = depth > 0
+    for (const [ch] of m[0].slice(Math.max(0, prefix.length - m.index)).matchAll(/[“”「」『』"]/gu))
+      depth = ch === '"' ? Number(!depth) : Math.max(0, depth + (/[“「『]/u.test(ch) ? 1 : -1))
+    if (quoted || /^[”」』]/u.test(input.slice(m.index + m[0].length, m.index + m[0].length + 1))) continue
     const quote = m[0].trim()
     if (quote.length < 5 || quote.length > 96 || doubtful.test(quote)) continue
     const offset = base + m.index + m[0].indexOf(quote)
@@ -36,6 +69,13 @@ export function localLines(page, prefix, text) {
     if (end <= page.from || (!m.index && base > 0)) continue
     if (end !== text.length && !/[。；！\n]$/u.test(m[0])) continue
     const sentence = quote.replace(/[。；！]$/u, '')
+    if (/[从由]|走出|离开/u.test(sentence)) {
+      const route = passage(sentence)
+      if (route) {
+        hits.push({ offset, end, quote, ...route, kind: 'route' })
+        continue
+      }
+    }
     if (rule.test(sentence) && !/[你我他她]/u.test(sentence)) {
       hits.push({ offset, end, quote, kind: 'rule' })
       continue
@@ -48,7 +88,7 @@ export function localLines(page, prefix, text) {
     if (subject.includes(object) || object.includes(subject)) continue
     hits.push({ offset, end, quote, subject, object, direction, kind: 'place' })
   }
-  return hits
+  return { hits, depth }
 }
 
 const vectors = {

@@ -150,9 +150,10 @@ export default defineConfig(({ mode, command }) => ({
         treeshake: { moduleSideEffects: (id) => !id.includes('/node_modules/@capacitor/') },
       }),
       output: {
-        // Combine small helpers without pulling the editor, atlas or story composer into the reader.
+        // A larger minimum merges the offline catalogue and model tools into
+        // the homepage and TXT reader. Keep sharing tiny helpers only.
         ...((mode === 'production' || mode === 'mobile') && {
-          experimentalMinChunkSize: 15000,
+          experimentalMinChunkSize: 3000,
           // Vite preloads the web route graph. Do not repeat transitive imports
           // in every async entry. Feature names stay in the build manifest.
           hoistTransitiveImports: false,

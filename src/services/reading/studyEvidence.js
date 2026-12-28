@@ -1,5 +1,4 @@
 import { atOffset } from './textIndex'
-import { locateQuote } from './worldDelta'
 import { candidates } from './readingClues'
 import { worldGraph } from '../community/worldGraph'
 
@@ -27,6 +26,16 @@ const tool = {
     },
     required: ['items'],
   },
+}
+
+function locateQuote(sources, ref, quote) {
+  if (!/^R[1-9]\d?$/u.test(ref)) return
+  const source = sources[Number(ref.slice(1)) - 1]
+  if (!source || typeof quote !== 'string' || !quote.trim()) return
+  const pos = source.raw.indexOf(quote)
+  if (pos < 0 || pos !== source.raw.lastIndexOf(quote)) return
+  const offset = source.from + pos
+  return { offset, end: offset + quote.length, quote }
 }
 
 // A text-only model can answer directly. Asking small models to imitate a

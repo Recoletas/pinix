@@ -68,6 +68,7 @@ function chapterName(id) {
 }
 function legend(item) {
   if (item.kind === 'person') {
+    if (item.homonym) return '重名'
     const role = item.identity
     if (role) return (role.confirmed ? '' : '建议 · ') + role.object
     if (!props.portraits) return ''

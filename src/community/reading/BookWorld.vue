@@ -12,6 +12,7 @@ import { graphView } from '../world/public/worldView'
 import Sheet from '../shell/ui/Sheet.vue'
 import InkIcon from '../shell/ui/InkIcon.vue'
 import ClueTrail from './ClueTrail.vue'
+import { useClueTrail } from './useClueTrail'
 import ReadingMap from './ReadingMap.vue'
 import ReadingScenes from './ReadingScenes.vue'
 import SourceLines from './public/SourceLines.vue'
@@ -40,6 +41,7 @@ const field = ref()
 const through = ref(props.end)
 const data = shallowRef()
 const graph = ref()
+const geography = ref()
 const changes = ref()
 const issue = ref('')
 const loading = ref(false)
@@ -121,6 +123,7 @@ watch([data, () => props.study.state], async ([world, state], _, cleanup) => {
   }
 })
 const content = ref()
+const { memory, follow, reset, back: stepBack } = useClueTrail(content, term, section, loading, open)
 
 // Only a visible, verified edge can open a new result. Seed the same view
 // memory the reader uses, so picking another person still takes precedence.
@@ -150,7 +153,7 @@ watch(
   ],
   async (values, old, clean) => {
     const same = [0, 2, 3, 4, 5, 6].every((i) => values[i] === old[i])
-    if (same && data.value && !data.value.term && (!term.value || selected.value)) return
+    if (same && data.value && !data.value.term && (!term.value || (selected.value && !data.value.limited))) return
     const task = new AbortController()
     clean(() => task.abort())
     const refresh = data.value && [0, 1, 2, 3, 4, 5].every((i) => values[i] === old[i])
@@ -180,7 +183,8 @@ watch(
   { immediate: true },
 )
 
-function open(word = '', compare = '') {
+function open(word = '', compare = '', restore) {
+  reset(restore)
   section.value = ''
   term.value = input.value = word
   peer.value = compare
@@ -200,9 +204,6 @@ function page(name) {
     nextTick(() => field.value?.focus())
   }
 }
-watch([section, term, through], () => {
-  if (content.value) content.value.parentElement.scrollTop = 0
-})
 function rewind(end) {
   through.value = end
   batch.value = ''
@@ -218,9 +219,12 @@ function showPair(_, offset, evidence) {
 }
 function back() {
   if (assistant.value?.back()) return
+  if (geography.value?.back()) return
   if (graph.value?.back()) return
   if (section.value) section.value = ''
-  else if (term.value) open()
+  else if (term.value) {
+    if (!stepBack()) open()
+  }
   else if (earlier.value) rewind(props.end)
   else emit('close')
 }
@@ -373,7 +377,7 @@ async function decide(kind, as = '', name = term.value) {
             <span class="spacer">记为{{ label }}</span
             ><InkIcon v-if="chosen?.kind === key" name="check" />
           </button>
-          <button v-if="data.objects.length > 1 && !chosen?.as && !aliases.length" @click="page('合并称呼')">
+          <button v-if="data.objects.length > 1 && !selected?.homonym && !chosen?.as && !aliases.length" @click="page('合并称呼')">
             合并称呼<InkIcon name="caret-right" />
           </button>
           <button @click="decide('hidden')"><InkIcon name="eye-slash" />隐藏此词</button>
@@ -381,7 +385,7 @@ async function decide(kind, as = '', name = term.value) {
         <div v-else-if="section === '合并称呼'" class="actions">
           <small>「{{ term }}」和哪个称呼指向同一个人或地方？</small>
           <button
-            v-for="o in data.objects.filter((o) => o !== selected)"
+            v-for="o in data.objects.filter((o) => o !== selected && !o.homonym)"
             :key="o.id"
             @click="decide(o.kind, o.name)"
           >
@@ -423,7 +427,7 @@ async function decide(kind, as = '', name = term.value) {
             :disabled="saving"
             @edit="editRow"
             @source="showSource"
-            @pick="open"
+            @pick="follow"
           />
           <template v-if="peer">
             <SourceLines
@@ -438,21 +442,27 @@ async function decide(kind, as = '', name = term.value) {
             </p>
           </template>
           <template v-else-if="term">
-            <p v-if="chosen?.as" class="muted">已并入「{{ chosen.as }}」</p>
-            <ReadingMap v-if="!options.pure && data.sites.has(selected?.id)" :key="term" :sites="data.sites"
-              :term="selected.id" @source="showSource" @pick="open" />
+            <button v-if="selected?.homonym" class="duplicate" @click="showSource(selected.homonym)">
+              文中有重名，按原词查看<InkIcon name="arrow-up-right" />
+            </button>
+            <p v-else-if="chosen?.as && chosen.as === selected?.id" class="muted">已并入「{{ chosen.as }}」</p>
+            <ReadingMap v-if="!options.pure && data.sites.has(selected?.id)" ref="geography" :key="term" :sites="data.sites"
+              :term="selected.id" :memory="memory" @source="showSource" @pick="follow" />
             <ClueTrail
               v-if="selected?.count"
               :key="term"
               :entry="selected"
-              :chapters="data.chapters"
+              :data="data"
+              :memory="memory"
+              :plain="options.pure"
+              @pick="follow"
               @source="showSource"
               @range="rewind"
             />
             <p v-else class="quiet">已读片段里还没找到「{{ term }}」。</p>
           </template>
-          <ReadingScenes v-else-if="mode !== '线索'" :data="data" :scenes="scenes" :mode="mode"
-            @source="showSource" @pick="open" />
+          <ReadingScenes v-else-if="mode !== '线索'" ref="geography" :data="data" :scenes="scenes" :mode="mode" :memory="memory"
+            @source="showSource" @pick="follow" />
           <template v-else>
             <RelationGraph
               v-if="graphFirst"
@@ -466,7 +476,7 @@ async function decide(kind, as = '', name = term.value) {
               :initial="data.plan.actor.id"
               :memory="view"
               :chapters="data.chapters"
-              @pick="open"
+              @pick="follow"
               @origin="showPair"
             />
             <button v-if="excerpt && !data.world.records.length" class="recent" @click="showSource(excerpt)">
@@ -476,11 +486,11 @@ async function decide(kind, as = '', name = term.value) {
               {{ excerpt.before }}{{ excerpt.word }}{{ excerpt.after }}
             </button>
             <h3 v-if="data.spans.length && scenes.modes.length === 1" class="subtitle">书中线索</h3>
-            <button v-for="o in data.objects" :key="o.id" class="clue" @click="open(o.id)">
+            <button v-for="o in data.objects" :key="o.id" class="clue" @click="follow(o.id)">
               <span>{{ roles[o.kind] }}</span
               ><strong
                 >{{ o.name
-                }}<small v-if="o.identity" class="identity"
+                }}<small v-if="o.homonym" class="identity">重名</small><small v-else-if="o.identity" class="identity"
                   >{{ o.identity.confirmed ? '' : '建议 · ' }}{{ o.identity.object }}</small
                 ></strong
               ><small>{{ o.count }} 次</small><InkIcon name="caret-right" />
@@ -500,9 +510,16 @@ async function decide(kind, as = '', name = term.value) {
   </Sheet>
 </template>
 <style scoped>
-:global(.world-leaf .sheet.stretch:not(.tall):has(.deltas)) {
-  min-height: min(75dvh, 660px);
+:global(.world-leaf .sheet.stretch:not(.tall,.dragging):has(.deltas,.views,.passages,.bearings)) {
+  min-height: min(78dvh, 680px);
 }
+.duplicate {
+  font-size: 14px;
+  gap: 6px;
+  padding: 0;
+  color: var(--text-secondary);
+}
+.duplicate svg { width: 16px; height: 16px }
 :global(.world-leaf .sheet header h2) {
   font: 710 21px/1.4 var(--book-type);
 }

@@ -1,16 +1,6 @@
 import { computed, onScopeDispose, ref, shallowRef, watch } from 'vue'
 import { deviceShelf } from '../../services/reading/deviceBooks'
-import {
-  checkPlan,
-  checkOriginals,
-  crossedChapter,
-  destination,
-  reserve,
-  settle,
-  studyPlan,
-  studyRequest,
-} from '../../services/reading/readingStudy'
-import { deltaVersion } from '../../services/reading/worldDelta'
+import { destination, crossedChapter, deltaVersion } from '../../services/reading/studyTarget'
 import { useWritingModels, readingSession } from '../studio/public/useWritingModels'
 import { activeIn } from '../../platform/network/personalProvider'
 import { sessionScope } from '../shell/runtime/scope'
@@ -109,6 +99,10 @@ export function useReadingStudy(info, text) {
     }
   }
 
+  // Normal reading needs the book's local switches only. Load the model
+  // protocol and proof checks when the reader requests a study or a grant
+  // actually crosses a chapter boundary.
+  const study = () => import('../../services/reading/readingStudy')
   async function run(plan) {
     if (busy.value) return
     const item = models.current(plan.question ? 'reading' : 'world')
@@ -121,17 +115,20 @@ export function useReadingStudy(info, text) {
     warning.value = ''
     reply.value = null
     let result,
+      service,
       reserved = false,
       sent = false
     try {
       if (plan.target !== destination(item) || owner !== plan.owner)
         throw Error('模型或账号已变更，请重新确认。')
       if (!navigator.onLine) throw Error('设备离线，本次没有发送。')
-      await checkOriginals(text.value, plan, signal)
-      const request = await studyRequest(owner, item, plan, signal)
+      service = await study()
+      signal.throwIfAborted()
+      await service.checkOriginals(text.value, plan, signal)
+      const request = await service.studyRequest(owner, item, plan, signal)
       await deviceShelf.study(book, owner, (s, b) => {
         signal.throwIfAborted()
-        reserve(s, b, plan, id)
+        service.reserve(s, b, plan, id)
       })
       reserved = true
       signal.throwIfAborted()
@@ -139,14 +136,14 @@ export function useReadingStudy(info, text) {
       sent = true
       result = await request()
       signal.throwIfAborted()
-      await checkOriginals(text.value, plan, signal)
+      await service.checkOriginals(text.value, plan, signal)
       signal.throwIfAborted()
       if (!activeIn(owner, item.personal)) throw Error('连接已变更，本次结果未写入。')
       const saved = await deviceShelf.study(book, owner, (s, b) => {
         signal.throwIfAborted()
-        checkPlan(s, b, plan)
+        service.checkPlan(s, b, plan)
         if (s.pending?.id !== id) throw Error('本次整理已停止。')
-        settle(s, id, plan, result)
+        service.settle(s, id, plan, result)
       })
       reserved = false
       if (closed || owner !== sessionScope() || signal.aborted) return
@@ -166,7 +163,7 @@ export function useReadingStudy(info, text) {
         if (reserved || plan.automatic) {
           const saved = await deviceShelf.study(book, owner, (s) => {
             if (s.pending?.id === id) {
-              if (sent) settle(s, id, plan, { usage: result?.usage || e.usage, reported: result?.reported })
+              if (sent) service.settle(s, id, plan, { usage: result?.usage || e.usage, reported: result?.reported })
               else delete s.pending
             }
             if (s.auto && s.auto.id === plan.automatic) delete s.auto
@@ -189,6 +186,8 @@ export function useReadingStudy(info, text) {
     try {
       const book = info.value,
         owner = sessionScope()
+      const { studyPlan } = await study()
+      if (closed || auth.id !== consent.value?.id || owner !== sessionScope() || book.id !== info.value?.id || book.version !== info.value.version) return
       const plan = await studyPlan(book, text.value, state.value, models.selected.value, range[1], {
         automatic: auth.id,
       })

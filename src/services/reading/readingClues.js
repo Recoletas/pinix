@@ -1,13 +1,10 @@
-import { atOffset } from './textIndex.js'
-import { pieces } from './readingPositions.js'
-import { localLines } from './readingAtlas.js'
 // Literal leads, not assertions about identity. The reader may keep any other
 // spelling by selecting it in the text. Never learn names from chapter titles.
 const actor =
   /(?<=^|[，。！？：；、“”\s]|叫做?|门卫|保安|同事|掌门|祖师|店主|后来|看见|催|跟着|望向|告诉|遇见|等着|听见|和|与)(\p{Script=Han}{2,5}?)(?=见到|来了|来过|回来|冲着|说|问|道[：，。]|答|喊|叫|笑|低声|一[把个拍]|回头|转身|抬|把|将|拿|推|递|捡|提|摇头|望|走|跑|站|正|回到|从|朝|来到|在|和|与|点头|看|听|放|敲|的声音|没有|忽然|想起|打开|叫住|写下|接过|伸手)/gu
 const address = /(?<=[“「『])([\p{Script=Han}]{2,3})(?=[，！？。])/gu
 const named =
-  /(?<=(?:我|他|她|我爸|我妈)叫|名叫|叫作|叫做|姓\p{Script=Han}，叫|祖师|掌门|亲传弟子)(\p{Script=Han}{2,4})(?=$|[，。！？：；、“”\s从把在向与都正])/gu
+  /(?<=(?:我|他|她|我爸|我妈)叫|名叫|叫作|叫做|姓\p{Script=Han}，叫|祖师|掌门|亲传弟子|我[的]?师[父傅]是)(\p{Script=Han}{2,4}?)(?=$|[，。！？：；、“”\s从把在向与都正])/gu
 const honorific =
   /(?<=^|[，。！？：；、“”\s]|对|问|找|见|和|向|母亲|父亲|而|那位)(\p{Script=Han}{1,4}?)(先生|小姐|女士|教授|警官|师傅|医生|太太|师叔|师伯|师妹|师兄|道长|伯爵|男爵|公爵|侯爵|子爵)/gu
 const translated =
@@ -26,11 +23,11 @@ const place =
 const common =
   /^(?:他们|她们|我们|你们|自己|来人|这人|众人|别人|大家|有人|男人|女人|孩子|老人|少年|少女|两人|对方|父亲|母亲|老板|客人|此时|现在|终于|突然|然后|只是|可惜|没有|原来|今天|昨天|明天|刚才|一直|转身|抬头|回头|低声|轻声|小声|大声|摇头|点头|一句|声音|门外|大门|出门|开门|房门|身后|眼前|这里|那里|还是|已经|一边|什么|怎么|为什么|仿佛|谁也|所有人|最后|于是|却又|直到|这样|这个|那个|果然|似乎|好像|其实|不过|可是|但是|隔街|铁门|马路|司机|麻烦|大伙|大家伙|头一个|铺面|前天|隔壁|邻居|后来|您好|开车|转头|房间|一会儿|以前)$|^[他她它我你这那一有把被从到向在等又先别正也再和了是]|[了是着过地得还都却也又才就只便没能要想会可该已不吗呢的很]$/u
 const family =
-  /^[王李张刘陈杨黄赵周吴徐孙胡朱高林何郭马罗梁宋郑谢韩唐冯于董萧程曹袁邓许傅沈曾彭吕苏卢蒋蔡贾丁魏薛叶方江杜戴夏钟田任姜范崔陆汪金石谭廖邹熊孟秦路白顾侯邵龙段雷史陶黎贺孔毛温莫严常文安乔易阮穆楚柳霍燕裴余齐季舒]/u
+  /^[王李张刘陈杨黄赵周吴徐孙胡朱高林何郭马罗梁宋郑谢韩唐冯于董萧程曹袁邓许傅沈曾彭吕苏卢蒋蔡贾丁魏薛叶方江杜戴夏钟田任姜范崔陆汪金石谭廖邹熊孟秦路白顾侯邵龙段雷史陶黎贺孔毛温莫严常文安乔易阮穆楚柳霍燕裴余齐季舒贺葛]/u
 
 const namesWithMarker = [
   [/·/u, translated],
-  [/叫|祖师|掌门|亲传弟子/u, named],
+  [/叫|祖师|掌门|亲传弟子|师[父傅]是/u, named],
   [/真人|仙官|仙君|禅师|尊者|剑尊|道长/u, office],
 ]
 export function candidates(line, add) {
@@ -137,53 +134,6 @@ export function visibleClues(book, end, owner) {
   return choices
 }
 
-export async function suggest(text, spans, signal, lines = []) {
-  const found = new Map()
-  let tail = ''
-  for await (const { page, first } of pieces(text, spans, signal)) {
-    if (first) tail = ''
-    if (page.prefix !== tail) {
-      page.prefix = tail
-      page.lines = localLines(page, tail, text)
-    }
-    for (const line of page.lines) lines.push(line)
-    tail = (tail + page.body).slice(-112)
-    if (!page.labels) {
-      const { from, body } = page
-      const names = new Map()
-      let offset = from
-      const add = (name, kind, score) => {
-        const last = names.get(name)
-        names.set(name, {
-          name,
-          kind: kind === 'concept' && last ? last.kind : kind,
-          score: score + (last?.score || 0),
-          offset,
-        })
-      }
-      // Adjacent duplicate paragraphs count as hits, but are one naming context.
-      let previous
-      for (const row of body.split('\n')) {
-        if (row !== previous && !/^\s*第.{1,10}[章节卷回]/u.test(row)) candidates(row, add)
-        previous = row
-        offset += row.length + 1
-      }
-      page.labels = [...names.values()]
-    }
-    for (const item of page.labels) {
-      const prev = found.get(item.name)
-      found.set(item.name, {
-        ...item,
-        kind: item.kind === 'concept' && prev ? prev.kind : item.kind,
-        score: item.score + (prev?.score || 0),
-      })
-    }
-  }
-  const start = text.chapters[atOffset(text.chapters, (spans.at(-1)?.[1] || 0) - 1)]?.offset ?? 0
-  return [...found.values()]
-    .filter((n) => n.score >= 2)
-    .sort((a, b) => rank(b) - rank(a) || b.offset - a.offset)
-  function rank(item) {
-    return Math.sqrt(item.score) + (item.kind === 'person' ? 1 : 0) + (item.offset >= start ? 3 : 0)
-  }
+export function namedActor(name) {
+  return name.length <= 3 && family.test(name) && !common.test(name) && !/[说看等见把和与将跟正想]/u.test(name)
 }

@@ -4,9 +4,12 @@ import InkIcon from '../shell/ui/InkIcon.vue'
 import { options } from '../shell/runtime/theme'
 import ReadingMap from './ReadingMap.vue'
 import PlaceChapters from './PlaceChapters.vue'
-const props = defineProps({ mode: String, data: Object, scenes: Object })
+import PassageTrail from './PassageTrail.vue'
+const props = defineProps({ mode: String, data: Object, scenes: Object, memory: Object })
 defineEmits(['pick', 'source'])
 const limit = ref(6)
+const map = ref()
+defineExpose({ back: () => map.value?.back() })
 watch(
   () => props.mode,
   () => {
@@ -28,7 +31,7 @@ const rows = computed(() => {
       id: place.id,
       title: place.name,
       trail: place.trail.size,
-      items: [{ hit: place.last }],
+      count: place.count,
     }))
   return props.scenes.settings.map(({ hit, change }) => ({
     id: change?.id || hit.offset,
@@ -45,23 +48,29 @@ function label(change) {
 <template>
   <ReadingMap
     v-if="mode === '地点' && data.sites.size && !options.pure"
+    ref="map"
     :sites="data.sites"
+    :memory="memory"
     @source="$emit('source', $event)"
     @pick="$emit('pick', $event)"
   />
+  <PassageTrail
+    v-if="mode === '地点'" :data="data" :memory="memory" :plain="options.pure"
+    @source="$emit('source', $event)" @pick="$emit('pick', $event)"
+  />
   <PlaceChapters
-    v-else-if="mode === '地点' && !options.pure && scenes.places.length > 1 && data.chapters.length > 1"
+    v-if="mode === '地点' && !data.sites.size && !options.pure && scenes.places.length > 1 && data.chapters.length > 1"
     :key="data.chapters.at(-1).end"
     :chapters="data.chapters"
     :places="scenes.places"
     @source="$emit('source', $event)"
     @pick="$emit('pick', $event)"
   />
-  <div class="log" :class="{ dated: chronicle }">
+  <div class="log" :class="{ dated: chronicle, places: mode === '地点' }">
     <article v-for="row in rows.slice(0, limit)" :key="row.id" :class="{ gap: row.gap }">
       <button v-if="row.trail" class="place" @click="$emit('pick', row.id)">
         <strong>{{ row.title }}</strong
-        ><small>出现在 {{ row.trail }} 章</small><InkIcon name="caret-right" />
+        ><small>{{ row.trail }} 章 · {{ row.count }} 次</small><InkIcon name="caret-right" />
       </button>
       <h3 v-else>{{ row.title }}</h3>
       <button
@@ -74,7 +83,6 @@ function label(change) {
           >{{ label(change) }} · {{ change.subject }}{{ change.action }}{{ change.object
           }}{{ change.item }}</small
         >
-        <small v-else-if="row.trail">{{ hit.title }}</small>
         <span>{{ hit.quote || hit.before + hit.word + hit.after }}</span
         ><InkIcon name="arrow-up-right" />
       </button>
@@ -139,6 +147,12 @@ article {
 }
 .place strong {
   flex: 1;
+}
+.places article {
+  padding-block: 4px;
+}
+.places .place {
+  min-height: 48px;
 }
 .source {
   display: grid;

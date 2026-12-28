@@ -31,6 +31,7 @@ export async function verifyReadingWorld({ browser, base }) {
     '她抬头看了一眼站台上的钟。\n'.repeat(25),
     '第2章　北桥',
     '老陆把车开到北桥。林晚站在船头。',
+    '林晚从北桥出发，经过柳桥，走进春和剧院。',
     '送货的船开走了。\n'.repeat(48),
     '第3章　未到的明天',
     '秘密是二十七号。',
@@ -174,6 +175,15 @@ export async function verifyReadingWorld({ browser, base }) {
     assert.deepEqual(calls[3].known, [{ id: 'K1', name: '陆成海', aliases: ['老陆'], identity: '调度员' }])
     assert(!calls[3].body.includes(title))
     assert(calls[3].body.includes('老陆把车开到北桥'))
+    await click('返回线索')
+    await click('地点')
+    const path = page.getByRole('region', { name: '人物与地点' })
+    await path.getByRole('button', { name: '查看柳桥' }).click()
+    await click('返回线索')
+    await path.getByText('林晚从北桥出发，经过柳桥，走进春和剧院。').click()
+    await click('回到线索')
+    await path.getByRole('button', { name: '查看春和剧院' }).waitFor()
+    assert.equal(calls.length, 4)
     assert(!(await page.evaluate((k) => JSON.stringify([localStorage, sessionStorage]).includes(k), key)))
   } finally {
     await page.close()

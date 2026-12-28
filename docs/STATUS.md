@@ -4,9 +4,11 @@
 
 ## 当前基线
 
-- **2026-12-28 · 移动仓 `feat/reading-world-delta`**　[从地点到原句](plan/pinix-reading-world-plan-20261224.md#reading-atlas)　P19 至 P24 已接入。导入 TXT 后可查看已读方位、地点提及、纪事与规则。长章可选节，随读不补发手动略过的内容。改稿可按处采用，速记、配图和画格能回到原文。换书和换开头沿用可见偏好。
+- **2026-12-28 · 移动仓 `feat/reading-world-delta` · 组合验证**　[人物、地点与原句](plan/pinix-reading-world-plan-20261224.md#reading-paths)　P25 至 P27 已接入。导入 TXT，点「世界 → 地点」查人、行程和方位。名字有歧义时可读原句，整理世界暂停使用重名名片。只读书时不加载整理请求代码。
 
-  [七页实屏](http://127.0.0.1:5184/pinix-novel-20261228.pdf)　[模拟手机](http://127.0.0.1:5182/phone.html#/)　[样书《退件》](http://127.0.0.1:5184/%E9%80%80%E4%BB%B6.txt)　[Android 调试包](http://127.0.0.1:5184/pinix-novel-20261228-debug.apk)
+  [模拟手机](http://127.0.0.1:5182/phone.html#/)　[样书《替补》](http://127.0.0.1:5184/%E6%9B%BF%E8%A1%A5.txt)　[六页实屏与数据](http://127.0.0.1:5184/pinix-paths-20261228.pdf)　[Android 调试包](http://127.0.0.1:5184/pinix-paths-20261228-debug.apk)
+
+  [已接入的 P19 至 P24](plan/pinix-reading-world-plan-20261224.md#reading-atlas)　支持长章选节、逐处改稿和画格回原文。[《替补》实测](plan/pinix-reading-world-eval-20261226.md#flash-double)　两款 Flash 首次合计命中 6/12，同稿复测 12/12。本轮 8 次调用共 19,154 token。33 万字长稿只在本机查找。
 
 - **2026-12-27 · [手机读写与世界](plan/pinix-reading-world-plan-20261224.md#mobile-pen) · 组合验证**　移动仓 `feat/reading-world-delta`。[手机预览](http://127.0.0.1:5182/phone.html#/)　[九页实屏](screenshots/pinix-pen-20261227.pdf)　[Android 调试包](http://127.0.0.1:5184/pinix-world-model-20261227-debug.apk)　写作按章号与速记原句检索，批量替换一次撤销。助手与正文可切换输入。问书可只发勾选片段。[整理世界 v2](plan/pinix-reading-world-plan-20261224.md#reading-world-v2)按原句核对建议。旧书记录保留，连接需重新验证。两款 Flash 在两章的[目标覆盖](plan/pinix-reading-world-eval-20261226.md#flash-rows)从 3/16 到 11/16，仍漏师父本名和师承。
 
@@ -96,7 +98,7 @@
 
 ## 验证状态
 
-- 2026-12-28 · Web 20 个测试文件、200 项，304 个移动模块边界检查和 39 项独立联调通过。Android USB 调试包通过签名与 96 项资源比对，断网 Android 16 模拟器完成覆盖安装和强停重开。实体机尚未验证。[两章模型对照](plan/pinix-reading-world-eval-20261226.md#pier-rows)新增 8 次真实请求，计 26,812 token。
+- 2026-12-28 · `npm run verify:full` 通过，20 个测试文件共 200 项。308 个移动模块边界检查与 39 个隔离联调场景通过。Android USB 调试包签名及 117 项资源比对通过。断网 Android 16 模拟器覆盖安装并强停重开，保留进度、书签和速记。 未实测实体机输入法。
 
 - 2026-12-27 · [整理世界 v2](plan/pinix-reading-world-plan-20261224.md#reading-world-v2)　Web 20 文件、200 项。独立数据库与浏览器 39 项。Android 同步、调试包和 16 模拟器旧包升级、强停重开通过。两款 Flash 共 42 次真实工具请求，严格 JSON 只做本机回放与模拟联调。
 
@@ -143,7 +145,7 @@
 
 ## 下一步领取
 
-- [长篇复测](plan/pinix-reading-world-eval-20261226.md#flash-rows)　换未调试过的作品，盲测亲属称谓、师承、同名异人和引用状态。另取三部独立题材作品评测人名。实体机补测首查、触摸与返回。Web 脚本距总量上限余 3,957 B。
+- [长篇复测](plan/pinix-reading-world-eval-20261226.md#flash-double)　下一步用独立的多题材样本人工标注人物与行程，再量误认和漏认。实体机核对弱网重开、中文输入与后台恢复。首次试读时观察读者能否区分「同段提及」和「行程」，并找到原句。 Web 脚本距总量上限余 18,154 B，Android USB 余 10,111 B。
 
 - [读者试用](plan/pinix-reading-world-plan-20261224.md)　分别观察是否找到下一篇、是否能回原处、推荐原因是否可信，以及读者愿意留下哪些生成结果。
 - [世界与画页](PLAN.md#comic-world)　试读画页已支持按格进入原文、看地点及返回。下一批补按话发布和跨端编辑。

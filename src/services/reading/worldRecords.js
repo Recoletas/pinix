@@ -1,4 +1,6 @@
 import { visibleClues } from './readingClues'
+import { visibleNameMarks } from './readingPositions'
+import { uniquePeople } from './readingNames'
 import { readThrough, joinRanges } from './deviceBooks'
 
 const recordVersion = 1
@@ -218,5 +220,7 @@ export async function knownPeople(text, book, state, end, signal, current = end)
     const alias = merges.get(c.subject)
     add(alias?.as || c.subject, '', c.object, [...c.sources, ...(alias?.sources || [])])
   }
-  return [...cards.values()]
+  if (!cards.size) return []
+  const marks = await visibleNameMarks(text, readThrough(book.ranges, current), signal)
+  return uniquePeople([...cards.values()], marks)
 }

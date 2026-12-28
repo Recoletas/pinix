@@ -1,10 +1,11 @@
-import { worldMode, groundedDelta, withRoster, deltaVersion } from './worldDelta'
+import { groundedDelta, withRoster } from './worldDelta'
+import { destination, worldMode, deltaVersion } from './studyTarget'
 import { worldProgress, knownPeople, commitChanges, checkedSources } from './worldRecords'
 import { studyPrompt, grounded, queryTerms } from './studyEvidence'
 import { atOffset } from './textIndex'
 import { readThrough, joinRanges } from './deviceBooks'
 import { questionSources } from './questionSources'
-import { sections } from './bookWorld'
+import { sections } from './readingPositions'
 import { cutPoint } from './studySlices'
 import { modelConfig, readKey } from '../../platform/network/personalProvider'
 
@@ -23,25 +24,7 @@ function remaining(ranges, done) {
   return result
 }
 
-export const destination = (item) =>
-  item?.personal &&
-  JSON.stringify([
-    item.id,
-    item.model,
-    item.personal.api,
-    item.personal.baseUrl,
-    item.personal.authorization,
-    worldMode(item),
-    item.maxOutputTokens,
-  ])
-
-export function crossedChapter(text, previous, span) {
-  if (!previous || span[0] > previous[1] || span[0] < previous[0] || span[1] <= previous[1]) return
-  const list = text.chapters
-  const i = atOffset(list, previous[1] - 1)
-  const next = list[i + 1]?.offset
-  if (i >= 0 && next < span[1] && span[0] <= next) return [list[i].offset, next]
-}
+export { crossedChapter, destination } from './studyTarget'
 
 // In a long chapter, a prefix often misses both sides of a reader's question.
 // Search the approved intervals locally, never across a gap in the reading.

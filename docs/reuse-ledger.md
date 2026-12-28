@@ -5,6 +5,8 @@
 | 来源 | 在 Pinix 中的职责 |
 | --- | --- |
 | Pinax `f2ddd2ee5af1` 的 `src/services/world-map/manuscriptAtlas.js`、`atlasDiscovery.js`、`atlasLayout.js` | 参考方位句两种语序及八向坐标。`readingAtlas` 只读已读区间，保留原句来源，不装载桌面地图生成器。 |
+| Pinax 同版 `src/services/world-map/atlasPassages.js`、移动端 `worldGraph` 与 `readingScenes` | 从同一句取有名行动者、出发地、途经地和到达地。行程与原有同段提及分开呈现，点地名和人名沿用同一个阅读面板。 |
+| [Phosphor Icons 2.1.1](https://github.com/phosphor-icons/core) · [MIT](../public/third-party/Phosphor-LICENSE.txt) | 从常规字重选取 16 枚地标符号，并入现有 `ink-symbols.svg`。地图仍用 `InkIcon`，未添加运行时图标库。 |
 | `readingPositions`、`worldRecords`、`world/public/Atlas.vue`、`@panzoom/panzoom` | 复用分块、可见记录和触控地图，阅读侧只提供地标及有据方位。 |
 | `worldDelta`、`worldEvidence`、`providerTurn` | 整段与分节共用同一协议和原文校验。两种模式均通过原有个人连接发送。 |
 | `diff`、`validateAssistantChanges`、`useManuscriptTrial` | 按原有字符差异分组，合并勾选结果后再次核对原稿，使用原有的一步撤销。 |

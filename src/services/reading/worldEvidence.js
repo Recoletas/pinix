@@ -1,4 +1,5 @@
 import { splitSentences } from '@pinax/core/fact/domain/segment.js'
+import { personalTitle } from './readingNames.js'
 
 // A reference is an index into this request, never a book offset supplied by
 // the model. Each approved range starts a new run, even across identical lines.
@@ -64,11 +65,11 @@ function unpack({ kind, words }) {
 }
 
 const pronoun = /^(?:我|你|您|他|她|它|自己|对方|我们|你们|他们|她们)$/u
-const report = /据说|据传|传闻|传言|听说|听闻|谣传|播报|报道|(?:广播|电台)[^。！？]*(?:报|说|传来|宣布)/u
+const report = /据说|据传|传闻|传言|听说|听闻|谣传|有人说|都说|播报|报道|(?:广播|电台)[^。！？]*(?:报|说|传来|宣布)/u
 const transfer = /^(?:交|递|送|转交|还|借|托付|转|交还|传递|移交|转赠)给?$/u
 const naming =
   /^(?:[，,]\s*)?(?:又名|又叫|也叫|名叫|名唤|人称|就是|化名为?|被?称[为作]|的?(?:本名|原名|别名|绰号|外号|小名)(?:是|叫|叫作)?)$/u
-const uncertain = /[?？]|如果|假如|假设|或许|也许|可能是|说不定|似乎|假冒|冒充|假扮|谎称/u
+const uncertain = /[?？]|如果|假如|假设|或许|也许|可能是|说不定|似乎|未必|假冒|冒充|假扮|谎称/u
 const intent =
   /(?:没|未|不曾|否认|打算|想要?|准备|计划|取消|拒绝|明天|明日|后天)[有再曾能]?(?:把[^，。；！？]*)?$/u
 const unrealized =
@@ -93,7 +94,7 @@ function fixedPosition({ subject, action, object }, quotes) {
     if (!/东|南|西|北|侧|旁|对面|隔壁|附近|上方|下方/u.test(action)) return false
     // The two landmarks must participate in the same spatial predicate.
     // "北桥东边有旅馆，南仓在西边" does not place 南仓 east of 北桥.
-    for (const reference of [object + action, object + '的' + action]) {
+    for (const reference of [object + action, object + '的' + action, object + '以' + action]) {
       const i = q.indexOf(reference)
       if (i < 0) continue
       const before = q.slice(0, i)
@@ -137,7 +138,7 @@ function namesSamePerson(q, first, second) {
   return naming.test(link) || (!link && /(?:都|也|常)叫$/u.test(before))
 }
 
-function apprenticeship(quotes, pupil, teacher, samePart) {
+function apprenticeship(quotes, pupil, teacher, refs) {
   // A bystander in the same sentence is not the apprentice.
   for (const q of quotes) {
     const after = (name) =>
@@ -156,20 +157,18 @@ function apprenticeship(quotes, pupil, teacher, samePart) {
       return true
   }
   // Two lines of dialogue can have different first-person speakers.
-  const narrator =
-    samePart &&
-    quotes.some(
-      (q) =>
-        !/[“「『"]/u.test(q) && q.split(/[，,]/u).some((s) => s === '我叫' + pupil || s === '我是' + pupil),
-    )
-  return quotes.some((q) =>
+  const ordered = refs.slice().sort((a, b) => a.hit.offset - b.hit.offset)
+  const continuous = ordered.every((r, i) =>
+    r.part === ordered[0].part && (!i || r.hit.offset - ordered[i - 1].hit.end <= 2),
+  )
+  const clauses = quotes.flatMap((q) => q.split(/[，,]/u))
+  return clauses.some((q, i) =>
     ['师父', '师傅', '老师', '师尊'].some(
       (title) =>
         ['是', '就是'].some((v) => q.includes(pupil + '的' + title + v + teacher)) ||
         q.includes(teacher + '是' + pupil + '的' + title) ||
-        (narrator &&
-          !/[“「『"]/u.test(q) &&
-          ['我', '我的'].some((me) => ['是', '就是', ''].some((v) => q.includes(me + title + v + teacher)))),
+        (continuous && ['我叫' + pupil, '我是' + pupil].includes(clauses[i - 1]) &&
+          ['我', '我的'].some((me) => ['是', '就是'].some((v) => q.startsWith(me + title + v + teacher)))),
     ),
   )
 }
@@ -207,7 +206,8 @@ function supported(row, quotes, refs) {
     )
   }
   if (kind === 'alias')
-    return quotes.some((q) => namesSamePerson(q, subject, object) || namesSamePerson(q, object, subject))
+    return !personalTitle.test(subject) && !personalTitle.test(object) &&
+      quotes.some((q) => namesSamePerson(q, subject, object) || namesSamePerson(q, object, subject))
   if (kind === 'place') return fixedPosition(row, quotes)
   if (kind === 'rule')
     return quotes.some(
@@ -221,7 +221,7 @@ function supported(row, quotes, refs) {
       quotes.filter((q) => !/(?:拒绝|未|不曾|没|打算|准备)(?:有)?(?:拜|收|师从)/u.test(q)),
       subject,
       object,
-      refs.every((r) => r.part === refs[0].part),
+      refs,
     )
 
   const proof = quotes.filter((q) => predicate(q, subject, action))

@@ -22,7 +22,11 @@
 
 ### 读到的位置与地点
 
-`readingPositions.pieces` 只交出已读区间。`readingClues` 在已有缓存页中保存方向、规则原句与偏移。遇到缺口便清空前文。`bookWorld` 结合读者隐藏、别名、确认及删除记录投影 `placeIndex` 与 `readingScenes`。`ReadingMap` 沿用世界页 `Atlas` 的触摸、缩放和标记选择。无方位时 `PlaceChapters` 按本机轨迹计数。这些投影随阅读位置重算，不写正式世界档案。
+`readingPositions.pieces` 只交出已读区间。`readingAtlas.localLines` 识别方向、行程和规则，`readingNames` 标记重名出处。连续分块传递至多 112 个字符与引语状态。遇到缺口清空前文。`bookWorld` 合入读者校正，再按当前范围投影地图、同段提及和行程。这些投影不写入正式世界档案。
+
+`ReadingMap` 沿用 `world/public/Atlas` 的触摸、缩放和选择。`placeIndex` 只认有出处的直接方位。`scenePassages` 把同一句中写明的行程与 `worldGraph` 中同段提及的原文分开展示。总览用最近 16 条方位和 16 条行程补充候选名，查人和地点时从对应记录补充。`useClueTrail` 在面板内保存每一步的中心、筛选和滚动位置，查证时不改停读点。
+
+`studyTarget` 提供协议版本、请求目标与连续翻章判定。普通阅读不加载 `readingStudy` 的请求代码。`knownPeople` 只从本次之前读者已确认的记录组装名册，另按本次已读范围排除明确重名和依赖说话人的称呼。共享别名的卡片统一取舍，不能因为读者排除一张卡就认定另一个人。`groundedDelta` 在写入前也会核对本次原文中的重名提示。
 
 `studyPlan` 先扣掉已经处理的区间。手动选节只在已有预览内切分，重新估算并核对发送原文。随读只接收已经连续读完的这一章。已手工读到某一页时，按最近一次完整整理的终点确认新增范围。跳过的片段和长章余文留在手动入口。`reserve` 和 `settle` 继续由书籍事务记录实际请求和回执。
 

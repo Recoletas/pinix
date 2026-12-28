@@ -57,7 +57,11 @@ function amend(c) {
   editing.value = c.id
   value.value = c.kind === 'identity' ? c.object : c.action
 }
+function ambiguous(c) {
+  return [c.subject, c.object].some((name) => props.data.names.get(name)?.homonym)
+}
 function caption(c) {
+  if (ambiguous(c)) return [kinds[c.kind], c.status === '明示' ? '' : c.status, '有重名，按原词查看'].filter(Boolean).join(' · ')
   if (c.kind === 'alias') return c.confirmed ? '已合并称呼' : '可能是同一人'
   return [
     transfer(c) ? c.action : kinds[c.kind],
@@ -141,7 +145,7 @@ function display(c) {
         </form>
         <div v-else class="review">
           <template v-if="c.kind === 'alias' && !c.confirmed">
-            <template v-if="c.status === '明示'">
+            <template v-if="c.status === '明示' && !ambiguous(c)">
               <button
                 v-for="w in [c.subject, c.object]"
                 :key="w"
